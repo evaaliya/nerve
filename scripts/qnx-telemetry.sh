@@ -3,6 +3,13 @@
 # after it has read snapshots, killed telemetry, and continued it.
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 echo "guest: $(uname -a)"
 
 slay -Q -f supervisor >/dev/null 2>&1 || true
@@ -25,7 +32,7 @@ rm -f /tmp/supervisor.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out \
     /tmp/source.out /tmp/telemetry.out /tmp/telemetry-done
 
 /tmp/qnx-late-check.sh start 300 || exit 1
-/tmp/supervisor -k 3 -u 12 -c 6 -b 6 -g 200 -w 2000 -L >/tmp/supervisor.out 2>&1 &
+$(nerve_on nerve_supervisor_t) /tmp/supervisor -k 3 -u 12 -c 6 -b 6 -g 200 -w 2000 -L >/tmp/supervisor.out 2>&1 &
 sup=$!
 
 i=0

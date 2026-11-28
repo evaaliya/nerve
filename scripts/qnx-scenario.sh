@@ -11,6 +11,13 @@
 # caused on purpose, or the run fails (qnx-late-check.sh, D-064).
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 LATE=/tmp/qnx-late-check.sh
 
 # Waits until a node has registered its name, as the supervisor does
@@ -49,28 +56,28 @@ run_chain() {
 
     "$LATE" start 300 || exit 1
     if [ "$pin" = "pin" ]; then
-        /tmp/sink -c 0 "$total" > /tmp/sink.out 2>&1 &
+        $(nerve_on nerve_sink_t) /tmp/sink -c 0 "$total" > /tmp/sink.out 2>&1 &
     else
-        /tmp/sink "$total" > /tmp/sink.out 2>&1 &
+        $(nerve_on nerve_sink_t) /tmp/sink "$total" > /tmp/sink.out 2>&1 &
     fi
     sink_pid=$!
     wait_name signal-sink || exit 1
-    /tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
+    $(nerve_on nerve_relay_b_t) /tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
     relay_b=$!
     wait_name signal-relay-b || exit 1
     if [ "$mode" = "flood" ]; then
-        /tmp/relay signal-relay-a signal-relay-b -q "$queue" > /tmp/relay-a.out 2>&1 &
+        $(nerve_on nerve_relay_a_t) /tmp/relay signal-relay-a signal-relay-b -q "$queue" > /tmp/relay-a.out 2>&1 &
     else
-        /tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
+        $(nerve_on nerve_relay_a_t) /tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
     fi
     relay_a=$!
     wait_name signal-relay-a || exit 1
 
     set +e
     if [ -n "$seed" ]; then
-        /tmp/source -s "$seed" "$urgent" "$command" "$background" signal-relay-a > /tmp/source.out 2>&1
+        $(nerve_on nerve_source_t) /tmp/source -s "$seed" "$urgent" "$command" "$background" signal-relay-a > /tmp/source.out 2>&1
     else
-        /tmp/source "$urgent" "$command" "$background" signal-relay-a > /tmp/source.out 2>&1
+        $(nerve_on nerve_source_t) /tmp/source "$urgent" "$command" "$background" signal-relay-a > /tmp/source.out 2>&1
     fi
     source_status=$?
     sink_status=0
@@ -166,7 +173,7 @@ slay -Q -f -s SIGKILL qconn >/dev/null 2>&1 || true
 rm -f /tmp/supervisor.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out /tmp/source.out
 
 "$LATE" start 300 || exit 1
-/tmp/supervisor -k "$k" -u "$urgent" -c "$command" -b "$background" -g 200 -w 2000 >/tmp/supervisor.out 2>&1 &
+$(nerve_on nerve_supervisor_t) /tmp/supervisor -k "$k" -u "$urgent" -c "$command" -b "$background" -g 200 -w 2000 >/tmp/supervisor.out 2>&1 &
 sup=$!
 
 i=0

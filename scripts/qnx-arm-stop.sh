@@ -15,6 +15,13 @@
 #   qnx-arm-stop.sh calm|flood [run-number] [BINDIR] [random|plan]
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 mode=${1:-calm}
 case "$mode" in
     calm | flood) ;;
@@ -65,13 +72,13 @@ rm -f /tmp/source.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out
 
 export SIGNAL_QUIET=1
 /tmp/qnx-late-check.sh start 60 || fail "the stall probe did not start"
-"$bindir/sink" 64 2000 > /tmp/sink.out 2>&1 &
+$(nerve_on nerve_sink_t) "$bindir/sink" 64 2000 > /tmp/sink.out 2>&1 &
 sink_pid=$!
-"$bindir/relay" signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
+$(nerve_on nerve_relay_b_t) "$bindir/relay" signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
 relay_b=$!
-"$bindir/relay" signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
+$(nerve_on nerve_relay_a_t) "$bindir/relay" signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
 relay_a=$!
-"$bindir/source" live signal-relay-a > /tmp/source.out 2>&1 &
+$(nerve_on nerve_source_t) "$bindir/source" live signal-relay-a > /tmp/source.out 2>&1 &
 source_pid=$!
 
 i=0
