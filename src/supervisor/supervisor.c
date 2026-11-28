@@ -716,6 +716,18 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
+    /* Switch to the run security type now that init is done (B39, D-106). */
+    if (secpol_transition_type(NULL, NULL, 0) == 0) {
+        const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
+
+        printf("supervisor: security type %s\n",
+               type_name != NULL ? type_name : "?");
+        fflush(stdout);
+    } else if (errno != ENOTSUP) {
+        fprintf(stderr, "supervisor: security type unchanged: %s\n",
+                strerror(errno));
+    }
+
     for (;;) {
         struct _pulse pulse;
         uint64_t timeout = TICK_NS;

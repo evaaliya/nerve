@@ -17,6 +17,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <secpol/secpol.h>
 #include <sys/neutrino.h>
 #include <sys/socket.h>
 
@@ -244,6 +245,18 @@ int main(void)
     printf("telemetry: listening on tcp %d and udp %d\n", TELEM_TCP_PORT,
            TELEM_UDP_PORT);
     fflush(stdout);
+
+    /* Switch to the run security type now that init is done (B39, D-106). */
+    if (secpol_transition_type(NULL, NULL, 0) == 0) {
+        const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
+
+        printf("telemetry: security type %s\n",
+               type_name != NULL ? type_name : "?");
+        fflush(stdout);
+    } else if (errno != ENOTSUP) {
+        fprintf(stderr, "telemetry: security type unchanged: %s\n",
+                strerror(errno));
+    }
 
     for (;;) {
         struct pollfd fds[3];

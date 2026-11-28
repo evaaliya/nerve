@@ -23,6 +23,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <secpol/secpol.h>
 #include <sys/dispatch.h>
 #include <sys/iomsg.h>
 #include <sys/neutrino.h>
@@ -770,6 +771,18 @@ int main(int argc, char **argv)
         fprintf(stderr, "sink: could not register the name %s: %s\n",
                 SIGNAL_ATTACH_NAME, strerror(errno));
         return EXIT_FAILURE;
+    }
+
+    /* Switch to the run security type now that init is done (B39, D-106). */
+    if (secpol_transition_type(NULL, NULL, 0) == 0) {
+        const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
+
+        printf("sink: security type %s\n",
+               type_name != NULL ? type_name : "?");
+        fflush(stdout);
+    } else if (errno != ENOTSUP) {
+        fprintf(stderr, "sink: security type unchanged: %s\n",
+                strerror(errno));
     }
 
     alarm(SAFETY_SECONDS);

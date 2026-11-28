@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <secpol/secpol.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -1733,6 +1734,18 @@ static int run_live(int argc, char **argv)
     g_watch_started = 1;
     start_plan();
 
+    /* Switch to the run security type now that init is done (B39, D-106). */
+    if (secpol_transition_type(NULL, NULL, 0) == 0) {
+        const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
+
+        printf("source: security type %s\n",
+               type_name != NULL ? type_name : "?");
+        fflush(stdout);
+    } else if (errno != ENOTSUP) {
+        fprintf(stderr, "source: security type unchanged: %s\n",
+                strerror(errno));
+    }
+
     for (;;) {
         struct _pulse pulse;
         rcvid_t rcvid;
@@ -2019,6 +2032,19 @@ int main(int argc, char **argv)
         name_close(coid);
         return EXIT_FAILURE;
     }
+
+    /* Switch to the run security type now that init is done (B39, D-106). */
+    if (secpol_transition_type(NULL, NULL, 0) == 0) {
+        const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
+
+        printf("source: security type %s\n",
+               type_name != NULL ? type_name : "?");
+        fflush(stdout);
+    } else if (errno != ENOTSUP) {
+        fprintf(stderr, "source: security type unchanged: %s\n",
+                strerror(errno));
+    }
+
     for (step = 0; step < planned; step++) {
         if (send_recorded(coid, &manifest, &recorded, &number, plan[step],
                           gap_ms) != 0) {
