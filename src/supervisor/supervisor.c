@@ -18,6 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <secpol/secpol.h>
 #include <sys/dispatch.h>
 #include <sys/neutrino.h>
 
@@ -117,10 +118,16 @@ static int open_name(const char *name)
     return -1;
 }
 
+/*
+ * Spawn a child with its own security type (B39, D-106). Without a
+ * policy secpol_posix_spawnattr_settypeid() does nothing; if it fails
+ * the child still starts, because QNX says such a failure is not fatal.
+ */
 static pid_t spawn_logged(const char *path, char *const argv[], const char *log,
-                          int truncate)
+                          int truncate, const char *type)
 {
     posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attr;
     pid_t pid;
     int rc;
     int flags = O_WRONLY | O_CREAT | (truncate ? O_TRUNC : O_APPEND);
@@ -143,7 +150,18 @@ static pid_t spawn_logged(const char *path, char *const argv[], const char *log,
         posix_spawn_file_actions_destroy(&actions);
         return -1;
     }
-    rc = posix_spawn(&pid, path, &actions, NULL, argv, environ);
+    rc = posix_spawnattr_init(&attr);
+    if (rc != 0) {
+        fprintf(stderr, "supervisor: spawn attributes failed: %s\n", strerror(rc));
+        posix_spawn_file_actions_destroy(&actions);
+        return -1;
+    }
+    if (secpol_posix_spawnattr_settypeid(NULL, &attr, type, SECPOL_TYPE_NAME) == -1) {
+        fprintf(stderr, "supervisor: no security type for %s: %s\n",
+                path, strerror(errno));
+    }
+    rc = posix_spawn(&pid, path, &actions, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&actions);
     if (rc != 0) {
         fprintf(stderr, "supervisor: starting %s failed: %s\n", path, strerror(rc));
@@ -164,6 +182,7 @@ static int start_node(enum role role, int restarted)
     char next_buf[32];
     char *argv[12];
     char *path;
+    const char *type;
     pid_t pid;
     int truncate = node->starts == 0;
 
@@ -177,6 +196,7 @@ static int start_node(enum role role, int restarted)
         }
         snprintf(window_buf, sizeof window_buf, "%lu", window_ms);
         path = "/tmp/sink";
+        type = "nerve_sink_t";
         argv[0] = path;
         /* -r: go on with the dead node's books (D-063). */
         argv[1] = restarted ? "-r" : count_buf;
@@ -186,6 +206,7 @@ static int start_node(enum role role, int restarted)
         break;
     case ROLE_RELAY_B:
         path = "/tmp/relay";
+        type = "nerve_relay_b_t";
         argv[0] = path;
         argv[1] = "signal-relay-b";
         argv[2] = "signal-sink";
@@ -194,6 +215,7 @@ static int start_node(enum role role, int restarted)
         break;
     case ROLE_RELAY_A:
         path = "/tmp/relay";
+        type = "nerve_relay_a_t";
         argv[0] = path;
         argv[1] = "signal-relay-a";
         argv[2] = "signal-relay-b";
@@ -202,6 +224,8 @@ static int start_node(enum role role, int restarted)
         break;
     case ROLE_SOURCE: {
         int n = 0;
+
+        type = "nerve_source_t";
 
         if (live_source) {
             path = "/tmp/source";
@@ -240,7 +264,7 @@ static int start_node(enum role role, int restarted)
         return -1;
     }
 
-    pid = spawn_logged(path, argv, node->log_path, truncate);
+    pid = spawn_logged(path, argv, node->log_path, truncate, type);
     if (pid < 0) {
         return -1;
     }
@@ -523,7 +547,8 @@ static int start_telemetry(int restarted)
 {
     char *path = "/tmp/telemetry";
     char *argv[] = {"/tmp/telemetry", NULL};
-    pid_t pid = spawn_logged(path, argv, "/tmp/telemetry.out", telem_starts == 0);
+    pid_t pid = spawn_logged(path, argv, "/tmp/telemetry.out", telem_starts == 0,
+                             "nerve_telemetry_t");
 
     if (pid < 0) {
         return -1;

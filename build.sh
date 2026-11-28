@@ -13,16 +13,16 @@ SINK_SRC=(src/sink/sink.c src/common/signal_msg.c src/common/net_state.c
     src/common/telemetry_snap.c src/common/telemetry_pub.c
     src/common/latency_stats.c src/common/node_store.c
     src/common/arm_model.c src/common/arm_drive.c src/common/arm_plan.c
-    -lsocket -lm)
+    -lsocket -lm -lsecpol)
 SOURCE_SRC=(src/source/source.c src/common/signal_msg.c src/common/issue_order.c
     src/common/issued_log.c src/common/source_ctl.c
     src/common/net_state.c src/common/telemetry_snap.c
     src/common/telemetry_pub.c src/common/latency_stats.c
     src/common/close_list.c src/common/live_book.c src/common/node_store.c
-    src/common/arm_model.c src/common/arm_plan.c -lsocket -lm)
+    src/common/arm_model.c src/common/arm_plan.c -lsocket -lm -lsecpol)
 RELAY_SRC=(src/relay/relay.c src/common/signal_msg.c src/common/signal_queue.c
     src/common/close_list.c src/common/drop_book.c src/common/node_store.c
-    src/common/drop_notes.c)
+    src/common/drop_notes.c -lsecpol)
 
 # The naive network (D-084): the same source, relay and sink, built with
 # -DSIGNAL_NAIVE=1: one priority, the relay queue in arrival order, and
@@ -44,11 +44,11 @@ ntoaarch64-gcc "${CFLAGS[@]}" -o build/supervisor \
     src/common/node_fault.c src/common/issued_log.c \
     src/common/signal_msg.c src/common/net_state.c \
     src/common/telemetry_snap.c src/common/telemetry_pub.c \
-    src/common/latency_stats.c -lsocket
+    src/common/latency_stats.c -lsocket -lsecpol
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/telemetry \
     src/telemetry/telemetry.c src/common/telemetry_snap.c \
     src/common/latency_stats.c src/common/net_state.c \
-    src/common/signal_msg.c -lsocket
+    src/common/signal_msg.c -lsocket -lsecpol
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/stall-probe src/stall-probe/stall_probe.c
 # Test tool: a next node that takes one URGENT and never answers (F-033).
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/hold-next tests/qnx/hold_next.c
