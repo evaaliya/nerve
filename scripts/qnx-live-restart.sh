@@ -9,6 +9,13 @@
 # Big logs are read only after the network has stopped.
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 RUN_S=${1:-300}
 PLAN=${2:-all}
 K=3
@@ -70,7 +77,7 @@ if ! /tmp/qnx-late-check.sh start $((RUN_S + 120)); then
     echo "live-restart: FAIL the stall probe did not start" >&2
     exit 1
 fi
-/tmp/supervisor -k "$K" -w "$WINDOW_MS" -L > /tmp/supervisor.out 2>&1 &
+$(nerve_on nerve_supervisor_t) /tmp/supervisor -k "$K" -w "$WINDOW_MS" -L > /tmp/supervisor.out 2>&1 &
 sup=$!
 
 i=0

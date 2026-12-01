@@ -3,6 +3,13 @@
 # Two runs with the same argument have the same live length (S4).
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 seconds=${1:-}
 case "$seconds" in
     ''|*[!0-9]*|0)
@@ -32,7 +39,7 @@ rm -f /tmp/supervisor.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out \
     /tmp/source.out /tmp/telemetry.out
 
 /tmp/qnx-late-check.sh start 120 || exit 1
-/tmp/supervisor -k 3 -u 12 -c 6 -b 6 -w 2000 -L >/tmp/supervisor.out 2>&1 &
+$(nerve_on nerve_supervisor_t) /tmp/supervisor -k 3 -u 12 -c 6 -b 6 -w 2000 -L >/tmp/supervisor.out 2>&1 &
 sup=$!
 
 i=0

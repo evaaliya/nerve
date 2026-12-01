@@ -5,6 +5,13 @@
 # going, and every signal is accounted (D-062).
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 FLOOD_S=${1:-60}
 # No line per signal: a minute of flood would fill /tmp (D-062).
 SIGNAL_QUIET=1
@@ -34,13 +41,13 @@ rm -f /tmp/source.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out \
     /tmp/dev-status.txt /tmp/dev-status-again.txt
 
 /tmp/qnx-late-check.sh start $((FLOOD_S + 120)) || fail "the stall probe did not start"
-/tmp/sink 64 1500 > /tmp/sink.out 2>&1 &
+$(nerve_on nerve_sink_t) /tmp/sink 64 1500 > /tmp/sink.out 2>&1 &
 sink_pid=$!
-/tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
+$(nerve_on nerve_relay_b_t) /tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
 relay_b=$!
-/tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
+$(nerve_on nerve_relay_a_t) /tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
 relay_a=$!
-/tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
+$(nerve_on nerve_source_t) /tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
 source_pid=$!
 
 i=0

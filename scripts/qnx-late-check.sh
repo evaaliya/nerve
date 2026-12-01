@@ -24,6 +24,13 @@
 # The probe, the sink, and the fault marks all print CLOCK_MONOTONIC ms.
 set -u
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 # LATE_CHECK_DIR lets the host tests run the same rule on fixtures.
 DIR=${LATE_CHECK_DIR:-/tmp}
 PROBE=${STALL_PROBE:-/tmp/stall-probe}
@@ -59,7 +66,7 @@ start)
         echo "late-check: no stall probe at $PROBE; late signals cannot be checked" >&2
         exit 1
     fi
-    "$PROBE" "$seconds" "$THRESHOLD_MS" > "$PROBE_OUT" 2>&1 &
+    $(nerve_on nerve_stall_probe_t) "$PROBE" "$seconds" "$THRESHOLD_MS" > "$PROBE_OUT" 2>&1 &
     echo "$!" > "$PROBE_PID"
     i=0
     while [ "$i" -lt 30 ]; do

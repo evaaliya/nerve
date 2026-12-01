@@ -4,6 +4,13 @@
 # This is not the counted pack used by make run-flood.
 set -eu
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 # 5 s at a 20 ms URGENT period is at least 100 URGENT, so p99 has a sample.
 WINDOW_S=5
 
@@ -34,13 +41,13 @@ slay -Q -f sink >/dev/null 2>&1 || true
 rm -f /tmp/source.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out
 
 /tmp/qnx-late-check.sh start 120 || fail "the stall probe did not start"
-/tmp/sink 64 2000 > /tmp/sink.out 2>&1 &
+$(nerve_on nerve_sink_t) /tmp/sink 64 2000 > /tmp/sink.out 2>&1 &
 sink_pid=$!
-/tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
+$(nerve_on nerve_relay_b_t) /tmp/relay signal-relay-b signal-sink > /tmp/relay-b.out 2>&1 &
 relay_b=$!
-/tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
+$(nerve_on nerve_relay_a_t) /tmp/relay signal-relay-a signal-relay-b > /tmp/relay-a.out 2>&1 &
 relay_a=$!
-/tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
+$(nerve_on nerve_source_t) /tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
 source_pid=$!
 
 i=0

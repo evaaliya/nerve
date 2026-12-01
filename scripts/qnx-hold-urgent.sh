@@ -7,6 +7,13 @@
 # taken while it hangs, before anything is killed.
 set -u
 
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+nerve_on() {
+    if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
+        echo "on -T $1"
+    fi
+}
+
 fail() {
     echo "hold-urgent: FAIL $1"
     echo "--- pidin, before any kill ---"
@@ -24,10 +31,10 @@ for p in supervisor telemetry source relay sink hold-next; do
 done
 rm -f /tmp/source.out /tmp/hold-next.out
 
-/tmp/hold-next signal-relay-a > /tmp/hold-next.out 2>&1 &
+$(nerve_on nerve_hold_next_t) /tmp/hold-next signal-relay-a > /tmp/hold-next.out 2>&1 &
 hold=$!
 sleep 0.5
-/tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
+$(nerve_on nerve_source_t) /tmp/source live signal-relay-a > /tmp/source.out 2>&1 &
 source_pid=$!
 
 i=0
