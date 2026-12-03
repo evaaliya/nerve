@@ -247,6 +247,8 @@ int main(void)
     fflush(stdout);
 
     /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
+    (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {
         const char *type_name = secpol_get_type_name(NULL, secpol_type_id());
 
