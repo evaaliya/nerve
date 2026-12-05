@@ -182,20 +182,6 @@ def events(run):
     return sorted(marks, key=lambda m: m["t_ns"])
 
 
-def series_totals(report_path):
-    """B29 series lines: touched the eye X of N, per network and mode."""
-    out = {}
-    with open(report_path, encoding="utf-8") as f:
-        for line in f:
-            m = re.match(r"arm-precise (\w+) (\w+) closest to the eye .*touched "
-                         r"the eye (\d+) of (\d+)", line)
-            if m:
-                out[(m.group(1), m.group(2))] = (int(m.group(3)), int(m.group(4)))
-    if len(out) != 4:
-        raise ReplayError("series report: %d of 4 touch lines" % len(out))
-    return out
-
-
 def summary(run):
     """Numbers shown on screen, all from the journal."""
     log = run["logged"]

@@ -330,7 +330,7 @@ run-arm-stop: upload
 arm-telemetry-check: upload
 	python3 scripts/arm-telemetry-check.py
 
-# Replay of two real B29 runs in Rerun (B31). rerun-sdk is pinned in
+# Replay of a real B29 run in Rerun (B31). rerun-sdk is pinned in
 # scripts/replay-requirements.txt and lives in a venv under build/
 # (Python >= 3.11; nothing is installed globally). Wheels already fetched
 # into build/replay/wheels are used without the network.

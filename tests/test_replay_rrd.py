@@ -23,7 +23,7 @@ import replay_model as rm  # noqa: E402
 RUNS = os.path.join(ROOT, "replay", "b29")
 POSE = os.path.join(ROOT, "build", "replay", "arm-replay-pose")
 RRD = os.path.join(ROOT, "build", "replay", "b29.rrd")
-SIDES = (("naive", "naive-flood-75"), ("ours", "ours-flood-11"))
+SIDES = (("ours", "ours-flood-11"),)
 
 
 def gap_rows(path):
@@ -118,7 +118,7 @@ class VideoTimeline(unittest.TestCase):
                    for net, _ in SIDES}
 
     def test_clock_is_a_journal_frame_at_its_real_time(self):
-        journal = set(self.frames["naive"]) | set(self.frames["ours"])
+        journal = set(self.frames["ours"])
         self.assertEqual(len(self.clock), len(journal))
         for replay_ns, _, text in self.clock:
             self.assertIn(replay_ns, journal)
@@ -131,7 +131,7 @@ class VideoTimeline(unittest.TestCase):
             self.assertEqual(real, sorted(real), net)
             self.assertEqual(len(set(video)), len(video), net)
 
-    def test_each_video_instant_is_the_same_frame_in_both_scenes_and_the_clock(self):
+    def test_each_video_instant_is_the_same_frame_in_the_scene_and_the_clock(self):
         clock = {v: r for r, v, _ in self.clock}
         for net, rows in self.gap.items():
             self.assertEqual([r[0] for r in rows], self.frames[net], net)

@@ -26,7 +26,7 @@ def load(name):
 
 class ZeroIsTheEvent(unittest.TestCase):
     def test_zero_of_the_timeline_is_person_in(self):
-        for name in ("ours-flood-11", "naive-flood-75"):
+        for name in ("ours-flood-11",):
             run, pose = load(name)
             log = run["logged"]
             marks = rm.events(run)
@@ -44,7 +44,7 @@ class ZeroIsTheEvent(unittest.TestCase):
 
 class ModelMatchesJournal(unittest.TestCase):
     def test_every_frame_within_0_01_mm(self):
-        for name in ("ours-flood-11", "naive-flood-75"):
+        for name in ("ours-flood-11",):
             _, pose = load(name)
             self.assertLessEqual(pose["worst_diff_mm"], rm.POSE_TOLERANCE_MM, name)
             for f in pose["frames"]:
@@ -66,14 +66,13 @@ class ModelMatchesJournal(unittest.TestCase):
             rm.poses(bad, POSE)
 
     def test_log_and_json_must_agree(self):
-        run = rm.load_run(RUNS, "naive-flood-75")
+        run = rm.load_run(RUNS, "ours-flood-11")
         self.assertEqual(run["logged"]["track_samples"], len(run["samples"]))
 
 
 class NumbersOfB29(unittest.TestCase):
     """D-092: ours-flood-11 rests 6.91 mm from the eye, 0.84 mm past the
-    plan, delay 3.360 ms; naive-flood-75 touches, delay 35.194 ms, extra
-    path 8.80 mm, stop signal late."""
+    plan, delay 3.360 ms."""
 
     def test_ours_stops_where_b29_says(self):
         run, pose = load("ours-flood-11")
@@ -89,27 +88,8 @@ class NumbersOfB29(unittest.TestCase):
         self.assertEqual(len(stop), 1)
         self.assertEqual(stop[0]["t_ns"], last["t_ns"])
 
-    def test_naive_touches_where_b29_says(self):
-        run, pose = load("naive-flood-75")
-        s = rm.summary(run)
-        self.assertEqual(run["track_end"], "touch")
-        self.assertAlmostEqual(s["delay_ms"], 35.194, places=3)
-        self.assertEqual(round(s["extra_path_mm"], 2), 8.80)
-        self.assertEqual(s["rest_mm"], 0.0)
-        self.assertEqual(s["stop_fate"], "late")
-        # The touch frame: the first at the eye, the last of the journal.
-        at_eye = [f for f in pose["frames"] if f["eye_mm"] == 0.0]
-        self.assertEqual(at_eye[0]["index"], len(pose["frames"]) - 1)
-        self.assertEqual(at_eye[0]["model_eye_mm"], 0.0)
-        touch = [m for m in rm.events(run) if m["kind"] == "touch"]
-        self.assertEqual(len(touch), 1)
-        # The touch lies inside the last 2 ms step, as the sink computed it.
-        self.assertLess(pose["frames"][-2]["t_ns"], touch[0]["t_ns"])
-        self.assertLessEqual(touch[0]["t_ns"], pose["frames"][-1]["t_ns"])
-
     def test_stop_signal_marks(self):
-        for name, number, fate in (("ours-flood-11", 2259, "delivered"),
-                                   ("naive-flood-75", 2262, "late")):
+        for name, number, fate in (("ours-flood-11", 2259, "delivered"),):
             run = rm.load_run(RUNS, name)
             marks = rm.events(run)
             arrived = [m for m in marks if m["kind"] == "urgent_arrived"]
@@ -120,18 +100,12 @@ class NumbersOfB29(unittest.TestCase):
             self.assertLess(0, issued["t_ns"])
             self.assertLess(issued["t_ns"], arrived[0]["t_ns"])
 
-    def test_series_totals(self):
-        t = rm.series_totals(os.path.join(RUNS, "series-report.txt"))
-        self.assertEqual(t[("naive", "flood")], (16, 97))
-        self.assertEqual(t[("ours", "flood")], (0, 34))
-        self.assertEqual(t[("ours", "calm")], (0, 34))
-
 
 class GapLabelIsTheJournal(unittest.TestCase):
     """B32: the gap line's text in every frame is the journal's distance."""
 
     def test_every_frame_label_is_the_journal_distance(self):
-        for name in ("ours-flood-11", "naive-flood-75"):
+        for name in ("ours-flood-11",):
             run, pose = load(name)
             labels = rm.gap_labels(run, pose)
             self.assertEqual(len(labels), len(run["samples"]), name)
@@ -151,11 +125,6 @@ class GapLabelIsTheJournal(unittest.TestCase):
         labels = rm.gap_labels(rm.load_run(RUNS, "ours-flood-11"), pose)
         self.assertEqual(labels[-1]["text"], "6.91 mm")
         self.assertNotIn("contact", [l["text"] for l in labels])
-        run, pose = load("naive-flood-75")
-        labels = rm.gap_labels(run, pose)
-        self.assertEqual(labels[-1]["text"], "contact")
-        self.assertEqual([l["text"] for l in labels].count("contact"), 1)
-        self.assertNotEqual(labels[-2]["eye_mm"], 0.0)
 
     def test_zero_without_a_touch_fails(self):
         run, pose = load("ours-flood-11")

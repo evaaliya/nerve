@@ -1,11 +1,10 @@
-"""Replay of two real B29 runs as a Rerun recording (B31).
+"""Replay of a real B29 run as a Rerun recording (B31).
 
     build/replay/venv/bin/python scripts/replay_rrd.py \
         --runs replay/b29 --pose build/replay/arm-replay-pose \
         --out build/replay/b29.rrd
 
-Left: naive-flood-75 (same QNX, naive network). Right: ours-flood-11.
-Both under flood, chosen in D-092.
+The run: ours-flood-11, our network under flood (D-092, D-121).
 B32: the default layout is a close-up from the side of the eye (tab
 "close-up"); the B31 layout stays as the tab "overview". One timeline "replay", zero at the
 "person in" event, times in integer ns from the journals (no rescaling).
@@ -41,13 +40,10 @@ TIMELINE = "replay"
 PLAYBACK_SPEED = 0.02
 LOOP_FROM_NS = -100_000_000
 LOOP_TO_NS = 250_000_000
-# The last journal frame of the two runs (ours at rest; naive touched at
-# +194.304 ms). main() checks it against the journals.
+# The last journal frame: the first 2 ms frame with the arm at rest.
+# main() checks it against the journal.
 LAST_FRAME_NS = 203_858_899
-# The naive run's last frame: the 2 ms frame where the journal has the
-# touch (touch_ns +194.304 ms lies inside it). Checked in main().
-NAIVE_TOUCH_FRAME_NS = 195_858_899
-# The first journal frame of both runs: the start of the approach.
+# The first journal frame: the start of the approach.
 FIRST_FRAME_NS = -668_141_101
 
 # B33, the "video" timeline (screen time). Integer slowdowns, so every
@@ -109,11 +105,10 @@ HOLDER_RADIUS_MM = 7.0
 HOLDER_LENGTH_MM = 40.0
 HOUSING_COLOR = [70, 78, 92]
 LINK_COLOR = [214, 219, 226]
-NET_COLOR = {"naive": [230, 90, 70], "ours": [70, 190, 120]}
+NET_COLOR = {"ours": [70, 190, 120]}
 PLAN_COLOR = [240, 200, 60]
 
 SIDES = (
-    ("naive", "naive-flood-75"),
     ("ours", "ours-flood-11"),
 )
 
@@ -145,26 +140,19 @@ def at(ns):
     rr.set_time(VIDEO_TIMELINE, duration=np.timedelta64(video_ns(ns), "ns"))
 
 
-def caption(net, run, s, totals):
-    touched, n = totals[(net, "flood")]
+def caption(run, s):
+    """Facts of this run only, all from its journal."""
     head = "**Replay of a real run** · `%s` · B29, 2026-11-25, under flood" % run["name"]
-    if net == "naive":
-        who = ("**Same QNX, naive network: one priority, first-come queue.** "
-               "Touch when the delay exceeds the URGENT deadline (31 ms).")
-        end = "**touched the eye** at +%.1f ms" % s["touch_ms"]
-    else:
-        who = ("**Same QNX, our network: URGENT first, on its own priority "
-               "and its own relay thread.**")
-        end = "**rests %.2f mm from the eye** (%.2f mm past the plan)" % (
-            s["rest_mm"], s["past_plan_mm"])
+    who = ("**Our network: URGENT first, on its own priority and its own "
+           "relay thread.**")
     run_line = ("person in → brake **%.3f ms** · stop signal URGENT #%d **%s** · "
-                "extra path %.2f mm · %s"
+                "extra path %.2f mm · **rests %.2f mm from the eye** "
+                "(%.2f mm past the plan)"
                 % (s["delay_ms"], s["stop_number"], s["stop_fate"],
-                   s["extra_path_mm"], end))
-    series = ("Series under flood: touched the eye in %d of %d runs. "
-              "Yellow ring: planned stop, %.2f mm from the eye (31 ms × 250 mm/s)."
-              % (touched, n, s["plan_point_mm"]))
-    return "\n\n".join([head, who, run_line, series])
+                   s["extra_path_mm"], s["rest_mm"], s["past_plan_mm"]))
+    ring = ("Yellow ring: planned stop, %.2f mm from the eye (31 ms × 250 mm/s)."
+            % s["plan_point_mm"])
+    return "\n\n".join([head, who, run_line, ring])
 
 
 def unit(v):
@@ -175,7 +163,7 @@ def unit(v):
 def eye_mesh(eye_mm, toward, rings=96, segments=192):
     """A stylized eye as one shaded sphere (B32): sclera, a dark limbus,
     iris and pupil coloured by the angle from the axis that faces the arm.
-    The front of the pupil is the eye point itself (where touch is counted).
+    The front of the pupil is the eye point itself (distances end there).
     No blood, no texture (PLAN, scene rules)."""
     u = unit(toward)  # from the arm into the eye
     front = -u
@@ -322,7 +310,7 @@ def log_scene(net, run, pose, marks, s):
         at(m["t_ns"])
         rr.log("events/%s" % net, rr.TextLog(
             m["text"],
-            level="WARN" if m["kind"] in ("touch",) or "late" in m["text"] else "INFO"))
+            level="WARN" if "late" in m["text"] else "INFO"))
 
 
 def log_chart(net, pose, marks, s):
@@ -383,7 +371,7 @@ def closeup_distance_mm():
 
 
 def closeup_frame(eye_mm, toward, tool_dir):
-    """One camera for both close-ups (B32): from the side of the eye, so
+    """The close-up camera (B32): from the side of the eye, so
     the gap between the tip and the eye is seen against the background,
     tilted CLOSEUP_TILT_DEG towards the arm so the iris shows; the tool
     enters from the upper right at CLOSEUP_TOOL_SCREEN_DEG. Returns the
@@ -447,7 +435,7 @@ def camera_at(s_video, over, close):
 
 def log_camera(over, close):
     """A Pinhole camera on the "video" timeline only (it is staging, not
-    journal data), for both scenes; the close-up views track it. The
+    journal data); the close-up view tracks it. The
     field of view is Rerun's 55 degrees, so the end is the B32 frame."""
     rot = np.column_stack([close["right"], close["up"], close["back"]])
     end_s = video_end_ns() / 1e9
@@ -491,16 +479,12 @@ def blueprint(eye_mm, home_tip_mm, toward, tool_dir):
     # The close-up keeps the captions and the clock, without title bars so
     # they fit at a larger UI zoom; the event log stays in the overview.
     closeup = rrb.Vertical(
-        rrb.Horizontal(
-            side("naive", "naive network (same QNX)", close, [3, 2], False),
-            side("ours", "our network (same QNX)", close, [3, 2], False)),
+        side("ours", "our network", close, [3, 2], False),
         rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
         row_shares=[9, 2], name="close-up")
 
     overview = rrb.Vertical(
-        rrb.Horizontal(
-            side("naive", "naive network (same QNX)", eye, [3, 2]),
-            side("ours", "our network (same QNX)", eye, [3, 2])),
+        side("ours", "our network", eye, [3, 2]),
         rrb.Horizontal(
             rrb.TextDocumentView(name="clock", origin="/clock"),
             rrb.TextLogView(name="events", origin="/events"),
@@ -537,7 +521,6 @@ def main(argv=None):
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
 
-    totals = rm.series_totals(os.path.join(a.runs, "series-report.txt"))
     data = []
     for net, name in SIDES:
         run = rm.load_run(a.runs, name)
@@ -551,17 +534,15 @@ def main(argv=None):
     last = max(d[2]["frames"][-1]["t_ns"] for d in data)
     if last != LAST_FRAME_NS:
         raise rm.ReplayError("last frame at %d ns, LAST_FRAME_NS is %d" % (last, LAST_FRAME_NS))
-    naive_last = [d for d in data if d[0] == "naive"][0][2]["frames"][-1]["t_ns"]
-    if naive_last != NAIVE_TOUCH_FRAME_NS:
-        raise rm.ReplayError("naive last frame at %d ns, NAIVE_TOUCH_FRAME_NS is %d"
-                             % (naive_last, NAIVE_TOUCH_FRAME_NS))
+    if data[0][1]["track_end"] != "stop":
+        raise rm.ReplayError("%s: track ended %r, not at rest"
+                             % (data[0][1]["name"], data[0][1]["track_end"]))
     for net, _, pose, _, _ in data:
         if pose["frames"][0]["t_ns"] != FIRST_FRAME_NS:
             raise rm.ReplayError("%s first frame at %d ns, FIRST_FRAME_NS is %d"
                                  % (net, pose["frames"][0]["t_ns"], FIRST_FRAME_NS))
     eye = mm(data[0][2]["eye_point"])
     home_tip = mm(data[0][2]["frames"][0]["joints"][2])
-    # Both runs share the eye and the approach up to the event: one camera.
     at_event = min(data[0][2]["frames"], key=lambda f: abs(f["t_ns"]))
     tip0, j0 = mm(at_event["joints"][2]), mm(at_event["joints"][1])
     toward = [eye[0] - tip0[0], eye[1] - tip0[1], 0.0]
@@ -596,7 +577,7 @@ def main(argv=None):
     log_clock_and_plan(longest[2]["frames"], longest[4]["plan_point_mm"])
     for net, run, pose, marks, s in data:
         rr.log("%s/caption" % net, rr.TextDocument(
-            caption(net, run, s, totals), media_type=rr.MediaType.MARKDOWN),
+            caption(run, s), media_type=rr.MediaType.MARKDOWN),
             static=True)
         log_scene(net, run, pose, marks, s)
         log_chart(net, pose, marks, s)

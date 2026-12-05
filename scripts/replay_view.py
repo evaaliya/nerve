@@ -3,9 +3,9 @@
     build/replay/venv/bin/python scripts/replay_view.py --rrd build/replay/b29.rrd
         opens the window on the close-up tab and plays the take in a loop
         from its start (B33); Space pauses;
-    ... --shot evidence/replay-b29-stop.png
-        opens the window at the last frame (both arms at their end: ours
-        at rest, naive at the eye), saves a screenshot, closes the window;
+    ... --shot evidence/replay-ours-stop.png
+        opens the window at the last frame (our arm at rest), saves a
+        screenshot, closes the window;
     ... --shot FILE --at-video-s 0
         the same at a screen time of the take (0: the first shot).
 
