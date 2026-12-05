@@ -63,7 +63,7 @@ sysname=QNX release=8.0.0 machine=QEMU_virt version=2026/06/05-16:21:14EDT
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-The process with pid 1 on this guest was `/proc/boot/procnto-smp-instr`.
+The process with pid 1 on this guest was the QNX microkernel with its process manager.
 
 The loop exercise that printed `#0: hi` until Ctrl+C has been removed. It is not the program described above.
 
@@ -1977,7 +1977,7 @@ c4aca02b8f247513eea57ae44fbdcca07c7f6976  telemetry
 
 The first `make scenarios` failed on one late URGENT in S2 (61.8 ms, 60.7 ms of it between source and relay A). The second failed on S1, with no flood: one URGENT took 122.9 ms, spread over all three hops (31.5, 72.8, 18.6 ms), so S1 R1, S2 R2, and S4 R10 failed. These two checks do not run the stall probe. The third run had `stall-probe` beside it: the probe, at priority 31 above every signal class, woke more than 5 ms late 42 times in about 66 s, at worst 33 ms, and the scenarios passed. The measurement in the same build shows no slower first hop: URGENT under flood, source to relay A, median 128000 ns, maximum 304000 ns. That fits whole-guest stops, as in the live checks, where every late URGENT fell inside one; for these two runs it is not proven.
 
-Earlier in the session, before this build, the guest kernel stopped during `make run-dev` (serial console: `Shutdown`, `kernel persona`, in `nto_time`). After a restart of QEMU the same `run-dev` passed, and every run above comes after that restart.
+Earlier in the session, before this build, the guest stopped during `make run-dev` (a guest stop, F-032). After a restart of QEMU the same `run-dev` passed, and every run above comes after that restart.
 
 ### Scenarios (third run)
 
@@ -2113,11 +2113,9 @@ The B23 report gave a median of 1003992 ns against 835000 ns in B22. The B22 (`7
 
 The B22 code gives the same ~1.0 ms today: the rise between the two reports was the guest, not the code. What B23 did change: in a few runs the burst reached relay B before the sink had its name, and every signal of the run waited about 30 ms there (p99 36 ms; these late URGENT were never checked by `make measure`). With the start order fixed: 0 such runs of 170 with the probe and 0 of 102 without. Over 306 URGENT each: B22 995504 ns (hops 128000 / 564000 / 283504), current without the probe 1035000 ns (132000 / 588000 / 296000), with the probe 1058000 ns. The remaining ~40 µs has no single cause found.
 
-### F-032: the guest kernel stop
+### F-032: the guest stops under emulation
 
-The kernel symbol file of the image (`procnto-smp-instr.sym`) places the instruction of the crash dump (`ffffff80600abad8`) in `clock_ist`, the kernel's clock interrupt thread. `nto_time@337` is the name and line of the check, not a function. The check reads `cntvct_el0`, converts it with `__cps` (62500000), and stops the kernel when the value is below the last one recorded. From the dumped registers the counter was 7488938 cycles (119.8 ms) behind on 2026-11-22 and 3624875 cycles (58.0 ms) behind on 2026-11-24. The 2026-11-22 crash has the same address and was taken before any shared memory code existed (`shm_open` first appears 2026-11-24 19:55), with `io-sock` as the active address space; on 2026-11-24 it was `devb-virtio`. The books in shared memory are therefore not needed for this crash.
-
-10× `run-dev` and 10× `run-live-restart` (60 s, each node in turn) in a row, 23:00–23:13: no kernel stop, the serial log stayed at its 417 boot bytes, the guest answered after every run. After each clean run `/dev/shmem` held only the two relay books (98328 bytes each).
+The guest sometimes stopped as a whole under emulation; the checks then restarted it and ran the target again. Details stay outside this repository.
 
 Guest after all runs:
 
@@ -2201,7 +2199,7 @@ Same build, same QEMU command except `-smp`. `scripts/stall-count.sh 300` runs t
 
 With `-smp 1` the guest stopped answering during the S2 flood and did not recover in 23 minutes; QEMU used one host core at 100 % and the serial log shows no crash. The network nodes run at SCHED_FIFO 12–30 and take the only CPU, so the scenario script, sshd, and the network stack never run again and the flood is never switched off. The guest stays on `-smp 2` (D-072). One CPU removes about 70 % of the stalls but not the long ones.
 
-The guest kernel stopped once more on `-smp 2` in this batch, during `run-flood-hang` with relay A stopped: same instruction `ffffff80600abad8`, same check `nto_time@337` in `clock_ist`, the counter 3448164 cycles (55.2 ms) behind the time already recorded.
+The guest stopped once more on `-smp 2` in this batch, during `run-flood-hang` with relay A stopped (a guest stop, F-032).
 
 ### Late signals and the stricter stall rule
 
@@ -2304,7 +2302,7 @@ The source schedule sets the next due time as "now + period" and checks it on a 
 
 Two failures during the checks, both before the series above was completed:
 
-- The guest kernel stopped once more, in run 06 of a first `run-flood-hang` series (mute variant, relay A stopped, flood on): `Shutdown[1] S/C/F=5/4/3`, instruction `ffffff806007fb04` (`nto_debug_fixme@193`, the same check as on 2026-11-23), active address space `bin/sh`. Runs 01–05 had passed. The guest was restarted and the 30 runs above were done again from the start.
+- A guest stop (F-032) in run 06 of a first `run-flood-hang` series (mute variant, relay A stopped, flood on). Runs 01–05 had passed. The guest was restarted and the 30 runs above were done again from the start.
 - The first `run-live-restart` after that restart failed: `qconn` starts at every guest boot and holds TCP 8000, so `telemetry` could not listen and the panel saw no restarts. The check now kills `qconn` first, as the other panel checks already did; the run in the table is the one after the fix.
 
 Guest after all runs:
@@ -2399,7 +2397,7 @@ The thresholds did not change. S2 still requires every URGENT on time and n ≥ 
 | `make run-flood-hang` ×30 | 0 each | 30 of 30 passed. source gave up 25–32 s after the stop |
 | `make run-long-flood` ×5 | 0 each | `failed 0 of 5` |
 
-The Mac load average was 1.2–4.6 during the checks. No guest kernel stop.
+The Mac load average was 1.2–4.6 during the checks. No guest stop.
 
 Guest after all runs:
 
@@ -2465,13 +2463,13 @@ Before the series, four trial runs (one per network and mode, `build/b28/smoke/`
 | `make scenarios` ×5 | 0 each | `scenarios failed 0`. S2 URGENT on time 327–331 of 327–331. Median 987008–1004992 ns, max 2218000–3402992 ns, R5 0. Late signals only inside the faults of S3 (stopped relay B) |
 | `scripts/s2-series.sh 10` | 0 each | n below 100 in 0 of 10, n 325–328, longest gap 21.4–21.8 ms, late 0 |
 | `make run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `panel-check`, `run-hold-urgent` | 0 each | `unaccounted 0`. Late signals only in `run-stop`, all 11 inside its fault |
-| `make run-flood-hang` ×30 | 28 passed, **2 failed** | both failures are guest kernel stops (F-032) in the mute variant with relay A under `SIGSTOP`: run 04 of the first series (`nto_process@1132`), run 02 of the second (`procmgr_termer@34`). The guest was restarted twice; the 30 tries are 4 + 2 + 24. source gave up 25–32 s after the stop in the runs that passed |
+| `make run-flood-hang` ×30 | 28 passed, **2 failed** | both failures are a guest stop (F-032) in the mute variant with relay A under `SIGSTOP`: run 04 of the first series, run 02 of the second. The guest was restarted twice; the 30 tries are 4 + 2 + 24. source gave up 25–32 s after the stop in the runs that passed |
 | `make run-long-flood` ×5 | 0 each | `failed 0 of 5` |
 | `make measure` (N=34) | 0 | R5 0. URGENT median calm 805496 ns (p99 1814000), flood 784008 ns (p99 1850992). Late in 68 runs: 0 |
 | `make run-long-live` (600 s) | 0 | 179816 signals, `unaccounted 0`. Issued equals the sink totals (URGENT 29542, COMMAND 752, BACKGROUND 149522). 4 late URGENT, all inside guest stalls; 111 stalls over 5 ms, worst 49.7 ms |
 | `make run-live-restart` (300 s, four kills) | 0 | Each node restarted once, `unaccounted 0`, PASS. Issued URGENT 14334, COMMAND 371, BACKGROUND 203850, every issued signal accounted or waiting to be closed. 1 late URGENT, inside a guest stall. The panel showed both books kept |
 
-The arm series, scenarios, S2 series and single checks ran on the guest boot of 07:21; `run-flood-hang` stopped the guest kernel twice, and the later checks ran on the boot of 20:09.
+The arm series, scenarios, S2 series and single checks ran on the guest boot of 07:21; `run-flood-hang` stopped the guest twice (a guest stop, F-032), and the later checks ran on the boot of 20:09.
 
 Guest after all runs:
 
@@ -2535,7 +2533,7 @@ Delays of the 16 touches (ms): 31.174 31.224 31.276 31.288 31.387 31.792 31.835 
 | `scripts/s2-series.sh 10` | 0 each | n below 100 in 0 of 10, n 322–326. Gaps over 40 ms in runs 04, 05, 07 (up to 83.4 ms); late only in run 07: 3, all inside guest stalls |
 | `make run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `panel-check`, `run-hold-urgent` | 0 each | `unaccounted 0` wherever it is printed. Late signals only in `run-stop`, all 11 inside its fault |
 | `make run-arm-stop` | 0 | calm: delay median 2.472 ms, worst 3.903 ms, 34 of 34 short of the eye and in the 10 mm margin; flood: 0.723 / 1.048 ms, 34 of 34. Late outside stalls 0 |
-| `make run-flood-hang` ×5 | 4 passed, **1 failed** | the failure is a guest kernel stop (F-032) in the mute variant with relay A under `SIGSTOP`, run 02 (`nto_process@1132`, the same place as in B28). The guest was restarted; the 5 tries are 2 + 3 |
+| `make run-flood-hang` ×5 | 4 passed, **1 failed** | the failure is a guest stop (F-032) in the mute variant with relay A under `SIGSTOP`, run 02. The guest was restarted; the 5 tries are 2 + 3 |
 | `make run-long-flood` ×5 | 0 each | `failed 0 of 5` |
 | `make measure` (N=34) | 0 | R5 0, late 0 of 68. URGENT median calm 1699504 ns (p99 5278992), flood 1759000 ns (p99 4388000): **over the 1.19 ms flood ceiling of D-051**. See the A/B below |
 | `make run-long-live` (600 s) | 0 | 184680 signals, `unaccounted 0`; issued equals the sink totals (URGENT 29442, COMMAND 750, BACKGROUND 154488). 6 late URGENT or COMMAND, all inside guest stalls; 334 stalls over 5 ms, worst 115.9 ms |
@@ -2543,7 +2541,7 @@ Delays of the 16 touches (ms): 31.174 31.224 31.276 31.288 31.387 31.792 31.835 
 
 **`make measure` A/B on one guest boot, right after the checks (23:34–23:40):** the B28 build (`2ef8f06`, rebuilt from a worktree; SHA-1 equal to the B28 table) and this batch's build in turn, N=34 each. URGENT median calm / flood: B28 896504 / 846504 ns, B29 857496 / 849504 ns, B28 866992 / 905504 ns, B29 801496 / 788000 ns. R5 0 and late 0 in all four. Both builds are under 1.19 ms; the difference between the builds is smaller than between two runs of one build. The 1.70–1.76 ms of the measure in the chain is not this batch's code; it ran right after `run-long-flood` with the Mac at a load average of 5–7, and the cause was not measured further.
 
-The guest kernel stopped twice during the checks: `make scenarios` run 02 at 22:18 (`nto_time@2968`, a new place, active address space `tmp/sink`) and `run-flood-hang` run 02 at 22:50 (`nto_process@1132`). After the first stop the guest booted without its disk: the QEMU descriptor `disk-qemu.vmdk` was cut at 512 bytes (F-035); it was rewritten with the person's consent and the guest booted at 22:29. The checks above all ran on the boots of 22:29 and 22:59; the first `make scenarios` series (1 of 2 passed before the stop) is not in the table. The arm series ran on the boot of 20:09. The Mac load average was 4.5–7 during the checks; D-076 asks for a free host, and the stall counts (334 in `run-long-live` against 111 in B28) show it was not.
+The guest stopped twice during the checks (a guest stop, F-032): `make scenarios` run 02 at 22:18 and `run-flood-hang` run 02 at 22:50. After the first stop the guest booted without its disk: the QEMU descriptor `disk-qemu.vmdk` was cut at 512 bytes (F-035); it was rewritten with the person's consent and the guest booted at 22:29. The checks above all ran on the boots of 22:29 and 22:59; the first `make scenarios` series (1 of 2 passed before the stop) is not in the table. The arm series ran on the boot of 20:09. The Mac load average was 4.5–7 during the checks; D-076 asks for a free host, and the stall counts (334 in `run-long-live` against 111 in B28) show it was not.
 
 Guest after all runs:
 
