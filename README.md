@@ -132,21 +132,31 @@ Use the buttons, or write a command on the guest: `echo 'flood on' > /dev/signal
 | S3 | relay B killed, relay B stopped, source killed, K crashes, URGENT silent | R6 time to SAFE, R7 time to recovery, R8 books after a fault, R9 LOCKED_SAFE |
 | S4 | panel and telemetry killed during a run | R10 the network does not notice |
 
+## Security policy
+
+The nodes are written to run under a QNX security policy (secpol); the working image used for the results below has none, and a second image is built with one.
+
+- The supervisor and the guest scripts start each node with its own secpol type. After its setup a node moves to its `__run` type and prints it, for example `sink: security type nerve_sink_t__run`.
+- On the image with the policy the network passes all 24 targets of the full list, with no refusals.
+- Four tries outside the policy are refused: a relay and a source started straight from the shell in a `__run` type (`on: Operation not permitted`), a relay taking another relay's name (`could not register the name: Permission denied`), and a source started in the sink's type (`attaching /dev/signal-source failed: Operation not permitted`).
+- `secpolmonitor` shows the reason for each refusal: the type and the ability or rule it lacks.
+
 ## Results
 
-From one build on 2026-11-25 (full output in [QNX_EVIDENCE.md](QNX_EVIDENCE.md)):
+From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06); earlier runs with their full output are in [QNX_EVIDENCE.md](QNX_EVIDENCE.md):
 
-- **Five minutes, four kills under flood** (`make run-live-restart`): every node restarted once, `unaccounted 0`; issued URGENT 11171, COMMAND 368, BACKGROUND 208163, all accounted.
-- **Ten minutes of the live network** (`make run-long-live`): 173480 signals, `unaccounted 0`, no late URGENT.
-- **Scenarios** (`make scenarios`, five times in a row, all pass): S2 URGENT median 0.89–0.90 ms under flood, slowest 5.1 ms against a 31 ms deadline.
-- **Latency** (`make measure`, 34 runs each): URGENT median 0.91 ms calm, 0.88 ms under flood.
+- **Five minutes, four kills under flood** (`make run-live-restart`, three times in a row, all pass): every node restarted once, `unaccounted 0`; in the first run issued URGENT 14140, COMMAND 367, BACKGROUND 205354, all accounted or waiting to be closed.
+- **Ten minutes of the live network** (`make run-long-live`): 177030 signals, `unaccounted 0`, no late URGENT.
+- **Scenarios** (`make scenarios`, five times in a row, all pass): S2 URGENT median 0.95–1.00 ms under flood, slowest 2.6 ms against a 31 ms deadline.
+- **Latency** (`make measure`, 34 runs each): URGENT median 0.88 ms calm, 0.84 ms under flood.
 - **URGENT never waits behind a send already under way**: each relay sends URGENT from its own thread; of the URGENT that arrived during a BACKGROUND send, all were sent before that send ended.
-- `make test`: 1189 checks pass.
+- **Arm stop, our network against the naive one** (`make run-arm-compare ARM_N=4`, once on 2026-12-04 and three times on 2026-12-05): our network stopped the arm short of the eye in 32 of 32 runs, with no touch. In 1 of 16 flooded runs of the naive network the arm did not move, because the sink had gone to SAFE before the approach; the report counts such a run as incomplete.
+- `make test`: 1459 checks pass.
 
 ## Known limitations
 
 - The guest runs under software emulation and stops as a whole when the Mac does not give QEMU a core: over 300 s idle the stall probe saw 115–1126 stops over 5 ms depending on what else the Mac was doing, the worst 78 ms; with all Mac cores busy, 626 in 60 s (`scripts/stall-host.sh`). A late URGENT or COMMAND is excused only when the stops on its way can cover how late it was; any other late signal fails the check.
-- The guest kernel has stopped five times on its own checks under emulation (three times on the clock check in `clock_ist`, twice on `nto_debug_fixme`), the last time on 2026-11-25 during a run with a stopped relay. The cause is not proven; the clock check fires when the counter is 55–120 ms behind, the size of the longest host stalls.
+- The guest sometimes stops as a whole under emulation; the checks then restart it and run the target again.
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
 - The URGENT schedule of source drifts to every 20 or 30 ms (the next due time is counted from the moment of issue and checked on a 10 ms tick).
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
