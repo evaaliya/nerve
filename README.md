@@ -94,11 +94,8 @@ In the live network the source closes issued numbers while it runs, so a run has
 | `make run-live-restart` | 5 minutes under the supervisor; relay A, relay B, sink, and source each killed once |
 | `make panel-check` | Presses the panel buttons against the live network |
 | `make run-arm-stop` | 34 calm and 34 flooded runs of the simulated arm: "person in" at a random moment of the approach to the eye; delay to the brake, reaction and braking path, whether the arm stopped short of the eye |
-| `make naive` | Builds the same `source`, `relay` and `sink` as a naive network into `build/naive/`: one priority for everything, the relay queue in arrival order, the arriving signal of any class dropped when the queue is full |
-| `make run-arm-compare` | The arm stop on our network and on the naive one in one guest boot, in alternating blocks: 34 calm and 34 flooded runs of each; names the worst run of each network and writes the track of every run to `build/arm/latest/replay/` |
-| `make run-arm-precise` | The planned stop at the eye on both networks in one guest boot: "person in" comes when the tool is 7.75 mm (31 ms URGENT deadline x 250 mm/s) plus the 25 mm braking path from the eye, so any delay shows as extra path past the planned point. 34 calm and 34 flooded runs of ours, 34 calm and 100 flooded runs of the naive one; touches of the eye, URGENT lost in a row, replay files in `build/arm/latest/replay/` |
-| `make replay-rrd` | Writes `build/replay/b29.rrd`: a Rerun replay of two real B29 runs kept in `replay/b29/` (naive network touching the eye, ours stopping at the planned point), one timeline from "person in", 0.02x playback in the stored layout. Fails if the arm model and a run log differ by more than 0.01 mm in any frame. Rerun 0.44.0 is pinned in a venv under `build/replay/` |
-| `make replay-view` | Opens that replay in a Rerun window (listening on 127.0.0.1 only), paused 100 ms before "person in"; Space plays the loop |
+| `make replay-rrd` | Writes `build/replay/b29.rrd`: a Rerun replay of a real B29 run kept in `replay/b29/` (our network under flood stops the arm at the planned point), timed from "person in". Fails if the arm model and the run log differ by more than 0.01 mm in any frame. Rerun 0.44.0 is pinned in a venv under `build/replay/` |
+| `make replay-view` | Opens that replay in a Rerun window (listening on 127.0.0.1 only) and plays the take in a loop: the approach 10 times slower, from 20 ms before "person in" 50 times slower; Space pauses. Snapshots: [the first shot](evidence/replay-ours-start.png), [the arm at rest](evidence/replay-ours-stop.png) |
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
 
@@ -150,8 +147,8 @@ From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06)
 - **Scenarios** (`make scenarios`, five times in a row, all pass): S2 URGENT median 0.95–1.00 ms under flood, slowest 2.6 ms against a 31 ms deadline.
 - **Latency** (`make measure`, 34 runs each): URGENT median 0.88 ms calm, 0.84 ms under flood.
 - **URGENT never waits behind a send already under way**: each relay sends URGENT from its own thread; of the URGENT that arrived during a BACKGROUND send, all were sent before that send ended.
-- **Arm stop, our network against the naive one** (`make run-arm-compare ARM_N=4`, once on 2026-12-04 and three times on 2026-12-05): our network stopped the arm short of the eye in 32 of 32 runs, with no touch. In 1 of 16 flooded runs of the naive network the arm did not move, because the sink had gone to SAFE before the approach; the report counts such a run as incomplete.
-- `make test`: 1459 checks pass.
+- **Arm stop** (`make run-arm-stop`, 34 calm and 34 flooded runs): the arm stops before the eye in 34 of 34 runs, calm and under flood. Delay from "person in" to the brake, median / worst: 1.003 / 2.043 ms calm, 0.754 / 1.100 ms under flood. Checked again after the image rebuild on 2026-12-05 (`ARM_N=4`): 4 of 4 and 4 of 4, under flood 0.746 / 0.889 ms.
+- `make test`: 1381 checks pass.
 
 ## Known limitations
 
@@ -176,7 +173,7 @@ src/latency-report/  host latency report
 scripts/         guest checks (qnx-*.sh), host panel, scenario report
 tests/           host tests and fixtures
 docker-mac/      build container
-evidence/        panel screenshot
+evidence/        panel screenshot, replay snapshots
 QNX_EVIDENCE.md  what ran on QNX, with output
 ```
 

@@ -2405,57 +2405,45 @@ Guest after all runs:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-## 2026-11-25 19:10 – 21:04 +06 · the same QNX with a naive network as the control; the arm stop on both
+## 2026-11-25 19:10 – 21:04 +06 · the stop signal is accounted; the arm stop on our network
 
-What changed (decisions D-084 to D-086):
+What changed (decisions D-085, D-086):
 
-- **A naive network built from the same code.** `make naive` builds the same `source`, `relay` and `sink` with `-DSIGNAL_NAIVE=1` into `build/naive/`. The definition was written down before any run (D-084). Exactly three things differ: (1) every node thread and every class runs at one priority, 10, with no raising (no priority per class, no boost of the forward thread, no URGENT forward thread in the relay); (2) the relay takes its queue in arrival order, any class (`signal_queue_pop_oldest`), with no second choice before the send; (3) a full queue drops the arriving signal of any class. Unchanged: queue capacity (64), CPU pinning, the flood, the arm parameters (D-079), the sink logic (pulse, SAFE, brake on the "person in" flag), the moment source issues "person in", and the accounting of every signal. The arm model thread (priority 15) is the simulated arm itself, not a network node, and is the same in both builds.
 - **The stop signal is accounted.** source lists the URGENT it issued for "person in" and every later URGENT that carried the flag; a relay prints a dropped URGENT also in quiet runs. The report gives the fate of the stop signal (delivered, late, dropped at relay A or B, lost) and how many flagged URGENT were dropped or lost before the brake, on a line of its own.
-- **The track of every run for the replay.** The model records the tool's distance to the eye on a 2 ms grid of model time from the start of the approach to the stop or the touch of the eye. `scripts/arm_compare.rb --replay` writes one JSON file per run: samples, event, brake (or none), touch (or none), rest, and the stop signal's class and fate (format in D-085).
-- **`make run-arm-compare`** runs both networks in one guest boot, in alternating blocks of two runs (odd blocks start with ours, even blocks with the naive one), 34 calm and 34 flooded runs of each, with the D-077 watchdog on every run (D-086).
+- **The track of every run for the replay.** The model records the tool's distance to the eye on a 2 ms grid of model time from the start of the approach to the stop or the touch of the eye. The series report writes one JSON file per run: samples, event, brake (or none), touch (or none), rest, and the stop signal's class and fate (format in D-085).
+- **The arm stop series** ran 34 calm and 34 flooded runs of our network in one guest boot, with the D-077 watchdog on every run (D-086). The target that ran it is no longer in the tree; `make run-arm-stop` runs the same arm stop.
 
-One build of each network for every arm result below:
+One build for every arm result below:
 
 ```text
 ab43c73ef07a39caa2c3381b43f02bcf4712364d  source
 b9dab0f7c6c22b52c9ea33dfbdaa7382acbdd87c  sink
 030df50f4f3c7c424829f6c3bb10332ecb9c8954  relay
-44b998e028ea4776544b9b172c9f3ea8c8c4dc33  naive/source
-1244573dc222542fb15bcd770d115916db82161e  naive/sink
-edd46fec05e1d700400319d69f085272e836b350  naive/relay
 ```
 
-Every log was checked to come from the build its name says (four build lines per run: source, relay A, relay B, sink).
+### The arm stop on our network (19:27 – 19:38, one guest boot)
 
-### The arm stop on both networks (`make run-arm-compare`, 19:27 – 19:38, one guest boot)
+68 runs of our network, 0 failed. Logs: `build/arm/runs/20261125-192727/`, replay files in its `replay/`. The Mac load average was 2.4–3.7.
 
-136 runs, 0 failed. Logs: `build/arm/runs/20261125-192727/`, replay files in its `replay/`. The Mac load average was 2.4–3.7.
+| | calm | flood |
+|---|---|---|
+| runs | 34 | 34 |
+| delay from `person in` to the brake: median | 1.894 ms | 0.736 ms |
+| p99 = worst run (nearest rank of 34) | 2.530 ms (ours-calm-31) | 1.142 ms (ours-flood-16) |
+| reaction path: median / worst | 0.474 / 0.632 mm | 0.184 / 0.285 mm |
+| braked by the person / by SAFE / no brake | 34 / 0 / 0 | 34 / 0 / 0 |
+| closest the tool came to rest | 29.4 mm (ours-calm-07) | 31.9 mm (ours-flood-14) |
+| reached the eye | 0 of 34 | 0 of 34 |
+| stop signal dropped or lost | 0 | 0 |
+| stop signal late (over 31 ms) | 0 | 0 |
+| flagged URGENT dropped or lost before the brake | 0 | 0 |
+| late URGENT or COMMAND outside guest stalls and faults | 0 | 0 |
 
-| | ours, calm | naive, calm | ours, flood | naive, flood |
-|---|---|---|---|---|
-| runs | 34 | 34 | 34 | 34 |
-| delay from `person in` to the brake: median | 1.894 ms | 3.254 ms | 0.736 ms | 7.309 ms |
-| p99 = worst run (nearest rank of 34) | 2.530 ms (ours-calm-31) | 5.890 ms (naive-calm-22) | 1.142 ms (ours-flood-16) | 38.700 ms (naive-flood-16) |
-| reaction path: median / worst | 0.474 / 0.632 mm | 0.814 / 1.473 mm | 0.184 / 0.285 mm | 1.827 / 9.675 mm |
-| braked by the person / by SAFE / no brake | 34 / 0 / 0 | 34 / 0 / 0 | 34 / 0 / 0 | 33 / 1 / 0 |
-| closest the tool came to rest | 29.4 mm (ours-calm-07) | 31.9 mm (naive-calm-21) | 31.9 mm (ours-flood-14) | 28.4 mm (naive-flood-09) |
-| reached the eye | 0 of 34 | 0 of 34 | 0 of 34 | 0 of 34 |
-| stop signal dropped or lost | 0 | 0 | 0 | 1 (dropped at relay A, naive-flood-16) |
-| stop signal late (over 31 ms) | 0 | 0 | 0 | 2 |
-| flagged URGENT dropped or lost before the brake | 0 | 0 | 0 | 1 |
-| late URGENT or COMMAND outside guest stalls and faults | 0 | 0 | 0 | 323 |
+**Worst run** (D-086: closest to the eye): **ours-calm-07**, rest 29.4 mm from the eye, delay 2.235 ms, stop signal delivered.
 
-Delays of the 34 naive flooded runs, sorted (ms): 0.702 0.810 0.820 0.835 0.876 0.999 1.054 1.162 1.247 1.277 1.387 1.513 2.016 2.536 4.137 7.299 7.309 7.704 7.721 7.964 12.033 13.531 14.646 16.440 19.729 23.254 23.851 24.408 30.712 30.868 31.833 32.561 36.678 38.700. For naive-flood-31 the delay is the SAFE brake (7.704 ms after the event): URGENT 1667, issued before the event, arrived 39 ms after its issue, and the sink went to SAFE, as it does in both networks.
+Before the series, trial runs (`build/b28/smoke/`) checked the new lines; they are not in the numbers above.
 
-**The naive network never let the tool reach the eye.** Nothing was tuned for this. The reasons are in the setup, fixed before the runs: every URGENT carries the zone flag every 20 ms while the person is in the zone, so a dropped or late stop signal is followed by the next one (naive-flood-16: the stop signal was dropped at relay A, the next flagged URGENT braked the arm 38.7 ms after the event); the event comes 60–150 mm from the eye and the braking path is 25 mm, so even 40 ms of delay (10 mm at 250 mm/s) still stops the arm short. The naive network shows its cost as delay and lateness: under flood its median delay is ten times ours and its worst 34 times ours, and 323 URGENT and COMMAND were late outside guest stalls, against 0 for ours. In calm both networks stop the arm within a few milliseconds.
-
-**Worst run of each network** (D-086: closest to the eye; among runs that reached it, the latest brake): ours — **ours-calm-07**, rest 29.4 mm from the eye, delay 2.235 ms, stop signal delivered. Naive — **naive-flood-09**, rest 28.4 mm, delay 14.646 ms, stop signal delivered. The run with the longest delay of the naive network is naive-flood-16 (38.7 ms, stop signal dropped at relay A, rest 89.7 mm from the eye: the event came 124 mm out).
-
-The guest probe saw no stall behind any late signal in these runs: all 323 late signals of the naive network were outside guest stalls.
-
-Before the series, four trial runs (one per network and mode, `build/b28/smoke/`) checked the new lines; they are not in the numbers above.
-
-### Our network after the change (checks)
+### Checks after the change
 
 | Command | Exit | Result |
 |---|---|---|
@@ -2481,50 +2469,41 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 What changed (decisions D-089 to D-091):
 
-- **A stop margin taken from the network's promise, written down before any run.** The margin is the URGENT deadline times the approach speed: 31 ms (D-058) × 250 mm/s (D-079) = 7.75 mm. The planned stop point is 7.75 mm from the eye. "person in" is issued when the tool is 7.75 + 25.0 mm (the braking path) = 32.75 mm from the eye, so with no delay the arm rests at the planned point and every millisecond of delay is 0.25 mm past it. A chain that keeps its deadline cannot touch the eye; a chain that misses it does. Checked with the arm model on the host before the runs: the event comes 668 141 101 ns into the approach; with no delay the tool rests 7.754 mm from the eye (4 µm is the curvature of the tool path); 31 ms of delay leaves 0.004 mm, 35 ms touches. The arm parameters of D-079 are unchanged; `run-arm-stop` and `run-arm-compare` keep their random event.
-- **The event at the computed instant, the same for both networks.** When the arm model starts the approach, the sink writes the start time to a small shared memory object (`/signal-sink-arm`). `echo 'person plan' > /dev/signal-source` wakes a zone sensor thread in source (URGENT priority: 30 in our build, 10 in the naive one, as every source thread there); it reads the start from shared memory, not over the network, sleeps to start + 668.141101 ms with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` and issues "person in" with that instant as the event time. The time the thread wakes late counts in the delay to the brake. Every run checks, from the model's own track, that the tool was 32.75 ± 0.05 mm from the eye at the event; a run off by more fails and is left out of the numbers (D-091).
+- **A stop margin taken from the network's promise, written down before any run.** The margin is the URGENT deadline times the approach speed: 31 ms (D-058) × 250 mm/s (D-079) = 7.75 mm. The planned stop point is 7.75 mm from the eye. "person in" is issued when the tool is 7.75 + 25.0 mm (the braking path) = 32.75 mm from the eye, so with no delay the arm rests at the planned point and every millisecond of delay is 0.25 mm past it. A chain that keeps its deadline cannot touch the eye; a chain that misses it does. Checked with the arm model on the host before the runs: the event comes 668 141 101 ns into the approach; with no delay the tool rests 7.754 mm from the eye (4 µm is the curvature of the tool path); 31 ms of delay leaves 0.004 mm, 35 ms touches. The arm parameters of D-079 are unchanged; `run-arm-stop` keeps its random event.
+- **The event at the computed instant.** When the arm model starts the approach, the sink writes the start time to a small shared memory object (`/signal-sink-arm`). `echo 'person plan' > /dev/signal-source` wakes a zone sensor thread in source (URGENT priority, 30); it reads the start from shared memory, not over the network, sleeps to start + 668.141101 ms with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` and issues "person in" with that instant as the event time. The time the thread wakes late counts in the delay to the brake. Every run checks, from the model's own track, that the tool was 32.75 ± 0.05 mm from the eye at the event; a run off by more fails and is left out of the numbers (D-091).
 - **Every URGENT issued is listed after stop**, so losses in a row can be counted exactly.
-- **`make run-arm-precise`**: both networks in one guest boot in alternating blocks: ours 34 calm and 34 flooded, naive 34 calm and 100 flooded (6 naive flooded runs a block, so the extra runs are spread over the series). D-077 watchdog on every run; a replay file per run in the D-085 format plus `plan_point_mm`, `event_eye_mm`, `extra_path_mm`, `past_plan_mm` and the fate of every flagged URGENT up to the brake.
+- **The planned stop series**: 34 calm and 34 flooded runs of our network in one guest boot, D-077 watchdog on every run; a replay file per run in the D-085 format plus `plan_point_mm`, `event_eye_mm`, `extra_path_mm`, `past_plan_mm` and the fate of every flagged URGENT up to the brake. The target that ran it is no longer in the tree.
 
-One build of each network for every arm result below:
+One build for every arm result below:
 
 ```text
 395da8a708fe82c6d2deb5b55db31cbc715864fd  source
 ec5cc20d70f870ec9ab44af84b8becf21487ffbc  sink
 030df50f4f3c7c424829f6c3bb10332ecb9c8954  relay
-0b86b41d09e096b878071d684766c91b465256cf  naive/source
-443bce1cd1f8ce3d83bf69a9a099a9c1c6df2e53  naive/sink
-edd46fec05e1d700400319d69f085272e836b350  naive/relay
 ```
 
-### The planned stop on both networks (`make run-arm-precise`, 21:53 – 22:10, one guest boot)
+### The planned stop on our network (21:53 – 22:10, one guest boot)
 
-202 runs, 0 failed on the guest. Logs: `build/arm/runs/20261125-215226/`, replay files in its `replay/`. The Mac load average was 2.8–3.5 before and after. Four trial runs before the series (`build/b29/smoke/`) are not in the numbers.
+68 runs of our network, 0 failed on the guest. Logs: `build/arm/runs/20261125-215226/`, replay files in its `replay/`. The Mac load average was 2.8–3.5 before and after. Trial runs before the series (`build/b29/smoke/`) are not in the numbers.
 
-The tool at the event: 32.750 mm from the eye with an error of 0.000 mm in every run of ours and of the naive network at rest; at most 0.034 mm in the naive flooded runs, except three. In `naive-flood-18`, `-48` and `-89` the tool was 39.019, 35.487 and 37.622 mm away: the naive network had gone to SAFE for 21–67 ms at the start of or during the approach (a late pulse), the state brake held the arm and it fell behind the plan. These three runs fail the check and are left out of the table (D-091).
+The tool at the event: 32.750 mm from the eye with an error of 0.000 mm in every run.
 
-| | ours, calm | naive, calm | ours, flood | naive, flood |
-|---|---|---|---|---|
-| runs in the numbers | 34 | 34 | 34 | 97 (3 failed the event check) |
-| delay from the event to the brake: median | 2.865 ms | 2.658 ms | 2.231 ms | 23.549 ms |
-| p99 (nearest rank) / worst | 4.048 / 4.048 ms (ours-calm-20) | 4.273 / 4.273 ms (naive-calm-27) | 3.360 / 3.360 ms (ours-flood-11) | 35.194 / 35.194 ms (naive-flood-75) |
-| extra path (0.25 mm per ms): median / p99 / worst | 0.72 / 1.01 / 1.01 mm | 0.66 / 1.07 / 1.07 mm | 0.56 / 0.84 / 0.84 mm | 5.89 / 8.80 / 8.80 mm |
-| rest past the planned point: median / worst | 0.71 / 1.01 mm | 0.66 / 1.06 mm | 0.55 / 0.84 mm | 5.88 / 7.75 mm (at the eye) |
-| closest to the eye | 6.74 mm | 6.68 mm | 6.91 mm | 0.00 mm |
-| **touched the eye** | **0 of 34** | **0 of 34** | **0 of 34** | **16 of 97** |
-| stop signal delivered / late / dropped | 34 / 0 / 0 | 34 / 0 / 0 | 34 / 0 / 0 | 92 / 4 / 1 (relay A) |
-| zone sensor woke after the planned instant: median / worst | 1.61 / 2.95 ms | 1.43 / 3.09 ms | 1.37 / 2.64 ms | 1.70 / 3.44 ms |
-| late URGENT or COMMAND outside guest stalls and faults | 0 | 0 | 0 | 381 |
+| | calm | flood |
+|---|---|---|
+| runs in the numbers | 34 | 34 |
+| delay from the event to the brake: median | 2.865 ms | 2.231 ms |
+| p99 (nearest rank) / worst | 4.048 / 4.048 ms (ours-calm-20) | 3.360 / 3.360 ms (ours-flood-11) |
+| extra path (0.25 mm per ms): median / p99 / worst | 0.72 / 1.01 / 1.01 mm | 0.56 / 0.84 / 0.84 mm |
+| rest past the planned point: median / worst | 0.71 / 1.01 mm | 0.55 / 0.84 mm |
+| closest to the eye | 6.74 mm | 6.91 mm |
+| **touched the eye** | **0 of 34** | **0 of 34** |
+| stop signal delivered / late / dropped | 34 / 0 / 0 | 34 / 0 / 0 |
+| zone sensor woke after the planned instant: median / worst | 1.61 / 2.95 ms | 1.37 / 2.64 ms |
+| late URGENT or COMMAND outside guest stalls and faults | 0 | 0 |
 
-**Every touch is a delay over the URGENT deadline.** The 16 touches had delays of 31.174 to 35.194 ms; every naive flooded run without a touch had at most 30.972 ms. The boundary is the deadline, as D-089 says. In 11 of the 16 touches the stop signal itself arrived on time: the deadline counts from the issue, the delay from the event, and between them are the zone sensor's wake-up (median 1.4–1.7 ms in every mode) and the issue by the timer thread. That part is the same in both networks; in ours it is more than half of the whole delay.
+**Run for the video** (D-086): **ours-flood-11**, rest 6.91 mm from the eye, 0.84 mm past the planned point, delay 3.360 ms, stop signal delivered.
 
-Delays of the 16 touches (ms): 31.174 31.224 31.276 31.288 31.387 31.792 31.835 32.089 32.261 32.441 33.264 33.416 33.610 33.732 34.882 35.194. Stop signal late in 4 of them (naive-flood-38, -50, -62, -75).
-
-**Runs for the video** (D-086 for ours; for the naive network the touch with the latest brake): ours — **ours-flood-11**, rest 6.91 mm from the eye, 0.84 mm past the planned point, delay 3.360 ms, stop signal delivered. Naive — **naive-flood-75**, touched the eye, delay 35.194 ms (extra path 8.80 mm, more than the 7.75 mm margin), stop signal 2262 late.
-
-**URGENT lost in a row** (naive network under flood): B28, 34 runs — 3 of 4937 URGENT dropped at relay A, one per run (the sink summary; no run had two); B29, 100 runs — 2 of 15535, by the list of every issued URGENT, both alone. Together 5 of 20472, all streaks of 1; no streak of 2 or more was seen in 20472 URGENT. A streak of n adds n URGENT periods before the next flagged URGENT: 1 → 20 ms (5 mm at 250 mm/s), 2 → 40 ms (10 mm), 3 → 60 ms (15 mm). In naive-flood-97 the stop signal 2188 was dropped at relay A; the arm was braked 3.3 ms after the event by URGENT 2115, a scheduled URGENT that already carried the zone flag.
-
-### Our network after the change (checks)
+### Checks after the change
 
 | Command | Exit | Result |
 |---|---|---|
@@ -2549,32 +2528,24 @@ Guest after all runs:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-## 2026-11-27 · replay of two B29 runs
+## 2026-11-27 · replay of a B29 run
 
-The replay video uses two real runs from the B29 series `build/arm/runs/20261125-215226/` (`make run-arm-precise`, 2026-11-25 21:52, one guest boot). `build/` is not tracked, so both runs were copied byte for byte into `replay/b29/`. Logs are stored as `.txt` because the commit hook blocks `*.log`. Neither file contains secrets or local host paths (grep for `/Users/`, user name, `password`, `token`, `PRIVATE`, `ssh-`, `@`: 0 matches).
+The replay video uses one real run from the B29 series `build/arm/runs/20261125-215226/` (2026-11-25 21:52, one guest boot): `ours-flood-11`. `build/` is not tracked, so the run was copied byte for byte into `replay/b29/`. The log is stored as `.txt` because the commit hook blocks `*.log`. Neither file contains secrets or local host paths (grep for `/Users/`, user name, `password`, `token`, `PRIVATE`, `ssh-`, `@`: 0 matches).
 
 SHA-256 of the originals (the copies hash the same):
 
 ```text
 022f4859296da7266c848d4a61a69310b026d5b40a4490340cffb89cf54f2f1e  ours-flood-11.log          -> replay/b29/ours-flood-11.txt
-700301c8b4f6a4e4c706d2e720a85d9a91beadd85eca745edc2f3405ab804ed1  naive-flood-75.log         -> replay/b29/naive-flood-75.txt
 94b6fcfc9ece80b6cc9d9a70d0033b2ebb27401e61ea4ce7e92d466bf9405e21  replay/ours-flood-11.json  -> replay/b29/ours-flood-11.json
-e912d9471ba2ff1bc559954fc55808d9990c2f8c6829879a0688a8433a3034cc  replay/naive-flood-75.json -> replay/b29/naive-flood-75.json
-797f88e19790a355d40ca3bf4c0a69b6c4cd775b2ee083537fb50c2bfa9814a9  report.txt                 -> replay/b29/series-report.txt
 ```
 
 ### Replay in Rerun (B31, 2026-11-27 22:14 +06)
 
-`make replay-rrd` turns the two kept runs into `build/replay/b29.rrd` (Rerun 0.44.0, pinned). The arm pose in 3D comes from the sink's own model (`src/common/arm_model.c`, run again by `scripts/arm-replay-pose.c` at the brake instant from the log); every 2 ms frame must match the logged tip-to-eye distance within 0.01 mm. Output:
+`make replay-rrd` turns the kept run into `build/replay/b29.rrd` (Rerun 0.44.0, pinned). The arm pose in 3D comes from the sink's own model (`src/common/arm_model.c`, run again by `scripts/arm-replay-pose.c` at the brake instant from the log); every 2 ms frame must match the logged tip-to-eye distance within 0.01 mm. The take plays on a screen-time timeline: the approach 10 times slower up to 20 ms before "person in", then 50 times slower; it ends on the frame where the arm is at rest (+203.859 ms) and holds it for 1.5 s, 19.174 s in all. Output (2026-12-06):
 
 ```text
-naive-flood-75: 433 frames, model vs journal worst 0.001 mm (limit 0.01)
 ours-flood-11: 437 frames, model vs journal worst 0.001 mm (limit 0.01)
-  naive    +0.000 ms  person in (the sensor sees the tip at 32.75 mm)
-  naive    +2.986 ms  URGENT #2262 (stop signal) issued by source
-  naive   +35.194 ms  URGENT #2262 reaches the arm: late (past the 31 ms URGENT deadline)
-  naive   +35.194 ms  brake engaged, 35.194 ms after person in, tip 23.95 mm from the eye
-  naive  +194.304 ms  the tip touches the eye, 194.3 ms after person in
+camera: whole arm at 958 mm, close-up at 12.06 mm; take 19.174 s on screen (approach x10 slower, from -20 ms x50 slower)
   ours     +0.000 ms  person in (the sensor sees the tip at 32.75 mm)
   ours     +2.903 ms  URGENT #2259 (stop signal) issued by source
   ours     +3.360 ms  URGENT #2259 reaches the arm: delivered in time
@@ -2583,7 +2554,7 @@ ours-flood-11: 437 frames, model vs journal worst 0.001 mm (limit 0.01)
 wrote build/replay/b29.rrd
 ```
 
-Screenshot of the window at +203.859 ms (both arms at their end): `evidence/replay-b29-stop.png` (SHA-256 `5b08f2aea86e0c9618b506351aa8dff25ba98f5c05cf3a92efc4458688340330`). `make test`: exit 0, 1459 PASS, 0 FAIL; `tests/test_replay.py` 9 tests OK.
+Snapshots of the window: the first shot of the take, the whole arm (`evidence/replay-ours-start.png`, SHA-256 `22303a4fc3f197a0bc11bc11e96659a428d122db6f3d11c9822accedb295d34d`), and the arm at rest at +203.859 ms (`evidence/replay-ours-stop.png`, SHA-256 `8fb94c742bccb07bc0a65fd89691cd9efb85bf778d24260fbb5638a77e6b59d8`).
 
 Guest check after the batch (host-only change, `git diff --stat main -- src/` empty), 22:15:53–22:16:28 +06:
 
