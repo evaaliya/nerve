@@ -4,15 +4,15 @@
 # at a random moment 200-560 ms into the approach. The sink prints one
 # "sink: arm-stop" line with the delay from the event to the brake and
 # both paths. Quiet logs (SIGNAL_QUIET=1): no line per signal.
-# BINDIR holds source, relay and sink: /tmp for our network, /tmp/naive
-# for the naive one (D-084). The run passes when the nodes exit 0, every
-# signal is accounted, and the track of the approach ended with a stop
-# or a touch of the eye (D-085); the report judges the stop.
+# source, relay and sink are taken from /tmp, where make upload puts
+# them. The run passes when the nodes exit 0, every signal is accounted,
+# and the track of the approach ended with a stop or a touch of the eye
+# (D-085); the report judges the stop.
 # EVENT random (default) is the B27 scene: "person in" at a random moment.
 # EVENT plan (D-089, D-090): "person plan" asks the zone sensor in source
 # to issue "person in" when the tool is 7.75 + 25.0 mm from the eye; the
 # run then also needs the source line "person-plan approach_start_ns".
-#   qnx-arm-stop.sh calm|flood [run-number] [BINDIR] [random|plan]
+#   qnx-arm-stop.sh calm|flood [run-number] [random|plan]
 set -eu
 
 # Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
@@ -31,8 +31,8 @@ case "$mode" in
         ;;
 esac
 run=${2:-1}
-bindir=${3:-/tmp}
-event=${4:-random}
+bindir=/tmp
+event=${3:-random}
 case "$event" in
     random | plan) ;;
     *)

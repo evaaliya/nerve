@@ -24,18 +24,6 @@ RELAY_SRC=(src/relay/relay.c src/common/signal_msg.c src/common/signal_queue.c
     src/common/close_list.c src/common/drop_book.c src/common/node_store.c
     src/common/drop_notes.c -lsecpol)
 
-# The naive network (D-084): the same source, relay and sink, built with
-# -DSIGNAL_NAIVE=1: one priority, the relay queue in arrival order, and
-# the arriving signal of any class dropped when the queue is full.
-if [ "${1:-}" = naive ]; then
-    mkdir -p build/naive
-    NAIVE=("${CFLAGS[@]}" -DSIGNAL_NAIVE=1)
-    ntoaarch64-gcc "${NAIVE[@]}" -o build/naive/sink "${SINK_SRC[@]}"
-    ntoaarch64-gcc "${NAIVE[@]}" -o build/naive/source "${SOURCE_SRC[@]}"
-    ntoaarch64-gcc "${NAIVE[@]}" -o build/naive/relay "${RELAY_SRC[@]}"
-    exit 0
-fi
-
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/sink "${SINK_SRC[@]}"
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/source "${SOURCE_SRC[@]}"
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/relay "${RELAY_SRC[@]}"

@@ -953,7 +953,7 @@ static void *plan_thread(void *arg)
 {
     (void)arg;
     (void)pin_cpu0();
-    /* SIGNAL_PRIO_URGENT: 30 in our build, 10 in the naive one (D-084). */
+    /* SIGNAL_PRIO_URGENT: 30 (D-033). */
     if (set_fifo(SIGNAL_PRIO_URGENT) != 0) {
         return NULL;
     }
