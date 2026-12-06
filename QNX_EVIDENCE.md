@@ -2560,7 +2560,7 @@ camera: whole arm at 958 mm, close-up at 12.06 mm; take 19.174 s on screen (appr
 wrote build/replay/ours-flood-11.rrd
 ```
 
-Snapshots of the window: the first shot of the take, the whole arm (`evidence/replay-ours-start.png`, SHA-256 `22303a4fc3f197a0bc11bc11e96659a428d122db6f3d11c9822accedb295d34d`), and the arm at rest at +203.859 ms (`evidence/replay-ours-stop.png`, SHA-256 `8fb94c742bccb07bc0a65fd89691cd9efb85bf778d24260fbb5638a77e6b59d8`).
+Snapshots of the window: the first shot of the take, the whole arm (`evidence/replay-ours-start.png`, SHA-256 `c05b9afb3dca2c4a7422063f95c4744a385110c522d1668c1f1e9ee1dc752853`), and the arm at rest at +203.859 ms (`evidence/replay-ours-stop.png`, SHA-256 `6a25a182760821e8605fe74cba51979c075998b43518a6e0da48d94c5bcc7ad1`).
 
 Guest check after the replay work (host-only change, `git diff --stat main -- src/` empty), 22:15:53–22:16:28 +06:
 
