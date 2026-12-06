@@ -1736,8 +1736,10 @@ scenarios failed 0
 
 `make run-long-flood` turns the flood on and holds it for 20 s, then reads `/dev/signal-source`, tries `flood on` again, and stops. The large logs are read only after the network stops (see the note below).
 
+`[…]` marks the end of a line cut from the quote: an internal note number that the program of that date printed.
+
 ```text
-long-flood: source: flood budget used at 10243 of 12288 issued numbers, 2048 kept for the live schedule; flood off (D-061)
+long-flood: source: flood budget used at 10243 of 12288 issued numbers, 2048 kept for the live schedule; flood off […]
 long-flood: flood on after the budget refused; error flood budget used
 long-flood: URGENT sent after the budget 484
 sink: summary URGENT received 804, on time 804, late 0, lost 0, dropped 0

@@ -155,7 +155,6 @@ From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06)
 - The guest runs under software emulation and stops as a whole when the Mac does not give QEMU a core: over 300 s idle the stall probe saw 115–1126 stops over 5 ms depending on what else the Mac was doing, the worst 78 ms; with all Mac cores busy, 626 in 60 s (`scripts/stall-host.sh`). A late URGENT or COMMAND is excused only when the stops on its way can cover how late it was; any other late signal fails the check.
 - The guest sometimes stops as a whole under emulation; the checks then restart it and run the target again.
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
-- The URGENT schedule of source drifts to every 20 or 30 ms (the next due time is counted from the moment of issue and checked on a 10 ms tick).
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
 - Both ends of the network are simulated.
 
