@@ -1129,7 +1129,7 @@ static int send_flood_batch(unsigned count)
         live_book_set_mode(g_mode_book, g_ctl.flood, g_ctl.urgent_on);
         ctl_unlock();
         printf("source: flood stopped, %u of %u issued numbers wait to be "
-               "closed, %u kept for the live schedule (D-062)\n",
+               "closed, %u kept for the live schedule\n",
                waiting, (unsigned)SIGNAL_MANIFEST_CAP,
                (unsigned)SOURCE_FLOOD_RESERVE);
         fflush(stdout);

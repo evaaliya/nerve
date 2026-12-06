@@ -60,7 +60,7 @@ expect_line "t: late inside guest stalls whose stall time seen covers the latene
 # probe saw it (4990..5001, 11 ms), so the check fails.
 printf 'sink: late signal 8 class URGENT at 5001 ms, total 80000000 ns\n' > "$dir/sink.out"
 run_check
-expect_status 1 "a grazed stall that does not cover the lateness fails (D-070)"
+expect_status 1 "a grazed stall that does not cover the lateness fails"
 expect_line "t: FAIL late URGENT 8 meets a guest stall of 40 ms at 5000 ms, but the stalls on its way (1.0 ms seen, at most 11.0 ms) do not cover how late it was (49.0 ms over the deadline; on its way 4921 ms to 5001 ms" "graze line"
 expect_line "t: late URGENT 1: inside guest stalls 0, inside faults 0, outside 1" "graze counted outside"
 

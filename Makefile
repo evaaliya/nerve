@@ -247,7 +247,7 @@ measure: upload build/latency-report
 	./build/latency-report $(MEASURE_DIR)/calm-*.log; \
 	echo "=== flood ==="; \
 	./build/latency-report $(MEASURE_DIR)/flood-*.log; \
-	echo "=== late (D-064) ==="; \
+	echo "=== late URGENT and COMMAND: inside guest stalls, inside faults or outside ==="; \
 	grep -h -E '^late-check: late (URGENT|COMMAND) [0-9]+ inside' $(MEASURE_DIR)/calm-*.log $(MEASURE_DIR)/flood-*.log || true; \
 	awk '/^late-check: late URGENT or COMMAND inside/ { s += $$9; f += $$12; o += $$14; n++ } END { printf "measure: late URGENT or COMMAND in %d runs: inside guest stalls %d, inside faults %d, outside %d\n", n, s, f, o }' $(MEASURE_DIR)/calm-*.log $(MEASURE_DIR)/flood-*.log
 
