@@ -330,14 +330,14 @@ run-arm-stop: upload
 arm-telemetry-check: upload
 	python3 scripts/arm-telemetry-check.py
 
-# Replay of a real B29 run in Rerun (B31). rerun-sdk is pinned in
+# Replay of one real arm stop run in Rerun. rerun-sdk is pinned in
 # scripts/replay-requirements.txt and lives in a venv under build/
 # (Python >= 3.11; nothing is installed globally). Wheels already fetched
 # into build/replay/wheels are used without the network.
-# D-095: playback 0.02, set in the blueprint stored in the file.
+# Playback 0.02 (50x slower), set in the blueprint stored in the file.
 REPLAY_PY ?= /opt/homebrew/bin/python3.13
 REPLAY_VENV := build/replay/venv
-REPLAY_RRD := build/replay/b29.rrd
+REPLAY_RRD := build/replay/ours-flood-11.rrd
 REPLAY_WHEELS := $(if $(wildcard build/replay/wheels/*.whl),--no-index --find-links build/replay/wheels)
 
 $(REPLAY_VENV)/bin/rerun: scripts/replay-requirements.txt
@@ -354,11 +354,11 @@ build/replay/arm-replay-pose: scripts/arm-replay-pose.c src/common/arm_model.c s
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o $@ \
 		scripts/arm-replay-pose.c src/common/arm_model.c -lm
 
-# Writes build/replay/b29.rrd from replay/b29/; fails if the model and a
-# journal differ by more than 0.01 mm in any frame. Then reads the file
-# back and checks the gap label of every frame against the journal (B32).
+# Writes build/replay/ours-flood-11.rrd from replay/kept-run/; fails if the
+# model and a journal differ by more than 0.01 mm in any frame. Then reads
+# the file back and checks the gap label of every frame against the journal.
 replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
-	$(REPLAY_VENV)/bin/python scripts/replay_rrd.py --runs replay/b29 \
+	$(REPLAY_VENV)/bin/python scripts/replay_rrd.py --runs replay/kept-run \
 		--pose build/replay/arm-replay-pose --out $(REPLAY_RRD)
 	$(REPLAY_VENV)/bin/python tests/test_replay_rrd.py $(REPLAY_RRD)
 

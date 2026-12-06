@@ -1,6 +1,7 @@
-"""Replay data for the B31 video, without Rerun (standard library only).
+"""Replay data for the replay video, without Rerun (standard library only).
 
-Reads one kept run (replay/b29/<run>.json and <run>.txt, D-085), runs the
+Reads one kept run (replay/kept-run/<run>.json and <run>.txt: the series
+report's per-run file and the run log), runs the
 sink's arm model again through build/replay/arm-replay-pose to get the
 joint angles, checks the model against the journal in every frame, and
 builds the event marks. scripts/replay_rrd.py turns this into a .rrd.
@@ -200,10 +201,10 @@ def summary(run):
 
 
 def gap_labels(run, pose):
-    """B32: the text on the gap line in every frame, from the journal.
+    """The text on the gap line in every frame, from the journal.
 
     The number is the journal's tip-to-eye distance of that 2 ms frame
-    (D-085), printed to 0.01 mm, not measured from the drawing. "contact"
+    (the sink records it on a 2 ms grid of model time), printed to 0.01 mm, not measured from the drawing. "contact"
     only in the frame where the journal ends with a touch (distance 0).
     """
     frames = pose["frames"]

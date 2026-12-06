@@ -1,11 +1,11 @@
-"""B32: the gap line in the written .rrd, frame by frame, against the journal.
+"""The gap line in the written .rrd, frame by frame, against the journal.
 
-    build/replay/venv/bin/python tests/test_replay_rrd.py build/replay/b29.rrd
+    build/replay/venv/bin/python tests/test_replay_rrd.py build/replay/ours-flood-11.rrd
 
 Needs Rerun (the replay venv); `make replay-rrd` runs it right after it
 writes the file. Reads the recording back with rerun.chunk.RrdReader, so
 what is checked is what the viewer shows, not what the script meant to log.
-The expected text is built here from the journal samples (D-085), not by
+The expected text is built here from the journal samples (the 2 ms track in the run file), not by
 replay_model.gap_labels, so the two are independent.
 """
 
@@ -20,9 +20,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import replay_model as rm  # noqa: E402
 
-RUNS = os.path.join(ROOT, "replay", "b29")
+RUNS = os.path.join(ROOT, "replay", "kept-run")
 POSE = os.path.join(ROOT, "build", "replay", "arm-replay-pose")
-RRD = os.path.join(ROOT, "build", "replay", "b29.rrd")
+RRD = os.path.join(ROOT, "build", "replay", "ours-flood-11.rrd")
 SIDES = (("ours", "ours-flood-11"),)
 
 
@@ -76,7 +76,7 @@ class GapLineInTheRecording(unittest.TestCase):
 
     def test_line_is_the_measured_gap(self):
         # The line runs from the tip to the eye point; its length is the
-        # model's distance, which is the journal's within 0.01 mm (D-095).
+        # model's distance, which is the journal's within 0.01 mm (replay_model.POSE_TOLERANCE_MM).
         for net, name in SIDES:
             run = rm.load_run(RUNS, name)
             for (_, _, strips), (_, eye_mm) in zip(self.rows[net], run["samples"]):
@@ -102,7 +102,7 @@ def timed_rows(path, suffix, column):
 
 
 class VideoTimeline(unittest.TestCase):
-    """B33: screen time ("video") only re-times journal frames. Every
+    """Screen time ("video") only re-times journal frames. Every
     instant of it shows a frame of the journal with that frame's own real
     time; the clock prints that real time; the gap labels stay the
     journal's (GapLineInTheRecording above checks the text)."""

@@ -1,8 +1,9 @@
-"""Host tests for the B31 replay (scripts/replay_model.py).
+"""Host tests for the replay data (scripts/replay_model.py).
 
 Run from the project root after build/replay/arm-replay-pose is built
 (make test does both). Standard library only; Rerun is not needed.
-Expected numbers are the B29 results written in D-092, not read back from
+Expected numbers are the results of this run in the planned-stop series
+(QNX_EVIDENCE.md, "The planned stop on our network"), not read back from
 the files under test.
 """
 
@@ -15,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import replay_model as rm  # noqa: E402
 
-RUNS = os.path.join(ROOT, "replay", "b29")
+RUNS = os.path.join(ROOT, "replay", "kept-run")
 POSE = os.path.join(ROOT, "build", "replay", "arm-replay-pose")
 
 
@@ -70,11 +71,11 @@ class ModelMatchesJournal(unittest.TestCase):
         self.assertEqual(run["logged"]["track_samples"], len(run["samples"]))
 
 
-class NumbersOfB29(unittest.TestCase):
-    """D-092: ours-flood-11 rests 6.91 mm from the eye, 0.84 mm past the
+class NumbersOfTheSeries(unittest.TestCase):
+    """The series result: ours-flood-11 rests 6.91 mm from the eye, 0.84 mm past the
     plan, delay 3.360 ms."""
 
-    def test_ours_stops_where_b29_says(self):
+    def test_ours_stops_where_the_series_says(self):
         run, pose = load("ours-flood-11")
         s = rm.summary(run)
         self.assertEqual(run["track_end"], "stop")
@@ -102,7 +103,7 @@ class NumbersOfB29(unittest.TestCase):
 
 
 class GapLabelIsTheJournal(unittest.TestCase):
-    """B32: the gap line's text in every frame is the journal's distance."""
+    """The gap line's text in every frame is the journal's distance."""
 
     def test_every_frame_label_is_the_journal_distance(self):
         for name in ("ours-flood-11",):
@@ -120,7 +121,7 @@ class GapLabelIsTheJournal(unittest.TestCase):
                 shown_um = round(float(lab["text"][:-3]) * 1000)
                 self.assertLessEqual(abs(shown_um - round(eye_mm * 1000)), 5, (name, lab))
 
-    def test_ends_where_b29_says(self):
+    def test_ends_where_the_series_says(self):
         _, pose = load("ours-flood-11")
         labels = rm.gap_labels(rm.load_run(RUNS, "ours-flood-11"), pose)
         self.assertEqual(labels[-1]["text"], "6.91 mm")

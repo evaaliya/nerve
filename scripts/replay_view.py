@@ -1,15 +1,15 @@
-"""Open the B31 replay in a Rerun window, with the cursor where it belongs.
+"""Opens the replay recording in a Rerun window at the right moment and can save a screenshot of it.
 
-    build/replay/venv/bin/python scripts/replay_view.py --rrd build/replay/b29.rrd
+    build/replay/venv/bin/python scripts/replay_view.py --rrd build/replay/ours-flood-11.rrd
         opens the window on the close-up tab and plays the take in a loop
-        from its start (B33); Space pauses;
+        from its start; Space pauses;
     ... --shot evidence/replay-ours-stop.png
         opens the window at the last frame (our arm at rest), saves a
         screenshot, closes the window;
     ... --shot FILE --at-video-s 0
         the same at a screen time of the take (0: the first shot).
 
-B32: the window opens on the "close-up" tab; the UI zoom is set to
+The window opens on the "close-up" tab; the UI zoom is set to
 100 % + UI_ZOOM_STEPS x 10 % so the text is readable on a 1080p video.
 
 The blueprint (layout, camera, playback 0.02) is inside the .rrd; the
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay_rrd  # noqa: E402
 
 PORT = 9876
-# B32: the whole interface (captions, clock, labels) larger for a 1080p
+# The whole interface (captions, clock, labels) larger for a 1080p
 # video: the viewer's own UI zoom, from 100 % in steps of 10 %.
 UI_ZOOM_STEPS = 3
 
@@ -79,7 +79,7 @@ def main(argv=None):
     client.run_command("ui.reset_ui_zoom")
     for _ in range(UI_ZOOM_STEPS):
         client.run_command("ui.zoom_in_ui")
-    # B33: the cursor is on the "video" timeline (screen time); a real
+    # The cursor is on the "video" timeline (screen time); a real
     # time is put at its own screen time (replay_rrd.video_ns).
     if a.at_video_s is not None:
         video_ns = int(round(a.at_video_s * 1e9))

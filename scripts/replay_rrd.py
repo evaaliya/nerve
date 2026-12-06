@@ -1,23 +1,25 @@
-"""Replay of a real B29 run as a Rerun recording (B31).
+"""Replay of one real arm stop run as a Rerun recording.
 
     build/replay/venv/bin/python scripts/replay_rrd.py \
-        --runs replay/b29 --pose build/replay/arm-replay-pose \
-        --out build/replay/b29.rrd
+        --runs replay/kept-run --pose build/replay/arm-replay-pose \
+        --out build/replay/ours-flood-11.rrd
 
-The run: ours-flood-11, our network under flood (D-092, D-121).
-B32: the default layout is a close-up from the side of the eye (tab
-"close-up"); the B31 layout stays as the tab "overview". One timeline "replay", zero at the
+The run: ours-flood-11, our network under flood, from the planned-stop
+series of 2026-11-25 21:52 (replay/kept-run/README.md).
+The default layout is a close-up from the side of the eye (tab
+"close-up"); a view of the last part of the approach stays as the tab
+"overview". One timeline "replay", zero at the
 "person in" event, times in integer ns from the journals (no rescaling).
 The arm pose comes from the sink's own model (scripts/replay_model.py);
 the replay fails if the model differs from the journal by more than
-0.01 mm in any frame. Playback speed 0.02 (D-095) is set in the
+0.01 mm in any frame. Playback speed 0.02 (PLAYBACK_SPEED) is set in the
 blueprint stored in the file.
-B33: one take on the close-up tab. A second timeline "video" holds
+The close-up tab plays one take. A second timeline "video" holds
 screen time: the approach at 1/APPROACH_SLOWDOWN, from SLOW_FROM_NS on
-at 1/EVENT_SLOWDOWN (0.02, D-095); it plays at speed 1 and starts by
+at 1/EVENT_SLOWDOWN (the same 0.02); it plays at speed 1 and starts by
 itself. Every frame is logged on both timelines, so a "video" instant
 always shows a journal frame with its own real time. A Pinhole camera
-on "video" goes from a view of the whole arm to the B32 close-up; the
+on "video" goes from a view of the whole arm to the close-up; the
 close-up views track it. The arm is drawn as a manipulator (base, thick
 links, joint housings); its pose is the same model output as before.
 """
@@ -34,9 +36,9 @@ import rerun.blueprint as rrb
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay_model as rm  # noqa: E402
 
-APP_ID = "nerve_replay_b29"
+APP_ID = "nerve_replay"
 TIMELINE = "replay"
-# D-095: 50x slower; the 200 ms from the event to the stop take ~10 s.
+# 50x slower, so the 200 ms from the event to the stop take ~10 s on screen.
 PLAYBACK_SPEED = 0.02
 LOOP_FROM_NS = -100_000_000
 LOOP_TO_NS = 250_000_000
@@ -46,8 +48,8 @@ LAST_FRAME_NS = 203_858_899
 # The first journal frame: the start of the approach.
 FIRST_FRAME_NS = -668_141_101
 
-# B33, the "video" timeline (screen time). Integer slowdowns, so every
-# video time is an exact number of ns. The event part keeps D-095.
+# The "video" timeline (screen time). Integer slowdowns, so every
+# video time is an exact number of ns. The event part keeps PLAYBACK_SPEED.
 VIDEO_TIMELINE = "video"
 APPROACH_SLOWDOWN = 10
 EVENT_SLOWDOWN = 50
@@ -55,7 +57,7 @@ assert abs(PLAYBACK_SPEED * EVENT_SLOWDOWN - 1.0) < 1e-12
 SLOW_FROM_NS = -20_000_000
 # After the last frame the picture stays this long before the loop restarts.
 VIDEO_TAIL_NS = 1_500_000_000
-# The camera: the whole arm until CAM_DOLLY_FROM_S, the dolly to the B32
+# The camera: the whole arm until CAM_DOLLY_FROM_S, the dolly to the
 # close-up until CAM_DOLLY_TO_S, then the close-up (screen seconds).
 CAM_DOLLY_FROM_S = 2.0
 CAM_DOLLY_TO_S = 6.0
@@ -64,7 +66,7 @@ CAM_STEP_S = 1.0 / 60.0
 OVERVIEW_MARGIN = 1.15
 
 EYE_RADIUS_MM = 12.0
-# Eye drawing (B32): angles from the axis of the eye that faces the arm.
+# Eye drawing: angles from the axis of the eye that faces the arm.
 PUPIL_RADIUS_MM = 2.2
 IRIS_RADIUS_MM = 5.5
 SCLERA_COLOR = [236, 233, 226]
@@ -78,7 +80,7 @@ TOOL_SHAFT_RADIUS_MM = 0.9
 TOOL_TIP_RADIUS_MM = 0.05
 TOOL_TAPER_MM = 10.0
 GAP_COLOR = [250, 250, 250]
-# The close-up camera (B32, chosen by look, D-096): Rerun's 3D eye has a
+# The close-up camera, chosen by how the picture looks: Rerun's 3D eye has a
 # fixed vertical field of view of 55 degrees (DEFAULT_FOV_Y, re_view_spatial
 # eye.rs, checked with a 10 mm ruler); the camera distance gives
 # CLOSEUP_WIDTH_MM across a scene view of CLOSEUP_ASPECT (width / height),
@@ -94,13 +96,14 @@ CLOSEUP_TOOL_SCREEN_DEG = 45.0
 CLOSEUP_TARGET_MM = (5.0, 2.5)
 ARM_COLOR = [176, 184, 196]
 JOINT_COLOR = [90, 98, 112]
-# B33: the manipulator's look (drawing only; lengths and poses are D-079).
+# The manipulator's look: drawing only; link lengths and poses come from
+# the arm model (src/common/arm_model.h).
 LINK_RADII_MM = (26.0, 20.0)
 # Joint housings: drums across the arm plane, on the joint axes.
 HOUSING_RADII_MM = (42.0, 34.0, 24.0)
 HOUSING_LENGTHS_MM = (96.0, 80.0, 58.0)
 # The instrument holder: a sleeve on the last link from its joint; the
-# rest of the last link is the B32 tool, tip unchanged.
+# rest of the last link is the thin tool, tip unchanged.
 HOLDER_RADIUS_MM = 7.0
 HOLDER_LENGTH_MM = 40.0
 HOUSING_COLOR = [70, 78, 92]
@@ -142,7 +145,7 @@ def at(ns):
 
 def caption(run, s):
     """Facts of this run only, all from its journal."""
-    head = "**Replay of a real run** · `%s` · B29, 2026-11-25, under flood" % run["name"]
+    head = "**Replay of a real run** · `%s` · 2026-11-25, under flood" % run["name"]
     who = ("**Our network: URGENT first, on its own priority and its own "
            "relay thread.**")
     run_line = ("person in → brake **%.3f ms** · stop signal URGENT #%d **%s** · "
@@ -161,10 +164,10 @@ def unit(v):
 
 
 def eye_mesh(eye_mm, toward, rings=96, segments=192):
-    """A stylized eye as one shaded sphere (B32): sclera, a dark limbus,
+    """A stylized eye as one shaded sphere: sclera, a dark limbus,
     iris and pupil coloured by the angle from the axis that faces the arm.
     The front of the pupil is the eye point itself (distances end there).
-    No blood, no texture (PLAN, scene rules)."""
+    No blood and no texture."""
     u = unit(toward)  # from the arm into the eye
     front = -u
     a = unit(np.cross(front, [0.0, 0.0, 1.0]))
@@ -256,11 +259,11 @@ def log_scene(net, run, pose, marks, s):
     ring = [[eye[0] + s["plan_point_mm"] * math.cos(a),
              eye[1] + s["plan_point_mm"] * math.sin(a), 0.0]
             for a in np.linspace(0, 2 * math.pi, 129)]
-    # The planned stop (D-089): a ring at plan_point_mm around the eye
+    # The planned stop: a ring at plan_point_mm around the eye
     # point; explained in the caption, no label over the place of contact.
     rr.log(root + "/plan", rr.LineStrips3D(
         [ring], radii=[0.12], colors=[PLAN_COLOR]), static=True)
-    # The base: a pedestal under the first joint (drawing only, B33).
+    # The base: a pedestal under the first joint (drawing only).
     rr.log(root + "/base", rr.Boxes3D(
         centers=[[0.0, -HOUSING_RADII_MM[0] - 40.0, 0.0]],
         half_sizes=[[70.0, 40.0, 70.0]],
@@ -275,7 +278,7 @@ def log_scene(net, run, pose, marks, s):
         at(f["t_ns"])
         pts = [[0.0, 0.0, 0.0]] + [mm(j) for j in f["joints"]]
         trail.append(pts[-1])
-        # B33: the same joint points as before, drawn as a manipulator:
+        # The joint points from the model, drawn as a manipulator:
         # thick links between the joints, a housing on each joint axis
         # (across the arm plane), a holder on the start of the last link.
         rr.log(root + "/arm/links", rr.Capsules3D(
@@ -352,7 +355,7 @@ def clock_text(t_ns):
 
 
 def camera(eye_mm, home_tip_mm):
-    """The B31 camera (tab "overview"): looking at the last part of the
+    """The camera of the tab "overview": looking at the last part of the
     approach (eye and forearm), slightly from above and from the side."""
     e = np.array(eye_mm)
     h = np.array(home_tip_mm)
@@ -371,7 +374,7 @@ def closeup_distance_mm():
 
 
 def closeup_frame(eye_mm, toward, tool_dir):
-    """The close-up camera (B32): from the side of the eye, so
+    """The close-up camera: from the side of the eye, so
     the gap between the tip and the eye is seen against the background,
     tilted CLOSEUP_TILT_DEG towards the arm so the iris shows; the tool
     enters from the upper right at CLOSEUP_TOOL_SCREEN_DEG. Returns the
@@ -396,7 +399,7 @@ def closeup_frame(eye_mm, toward, tool_dir):
 
 
 def overview_frame(close, points_mm):
-    """B33, the first shot: the close-up's own direction, pulled back so
+    """The first shot of the take: the close-up's own direction, pulled back so
     every point (base, joints of all frames, eye) fits with a margin."""
     p = np.array(points_mm, dtype=float)
     r = p @ close["right"]
@@ -436,7 +439,7 @@ def camera_at(s_video, over, close):
 def log_camera(over, close):
     """A Pinhole camera on the "video" timeline only (it is staging, not
     journal data); the close-up view tracks it. The
-    field of view is Rerun's 55 degrees, so the end is the B32 frame."""
+    field of view is Rerun's 55 degrees, so the end is the close-up frame."""
     rot = np.column_stack([close["right"], close["up"], close["back"]])
     end_s = video_end_ns() / 1e9
     steps = int(math.ceil(CAM_DOLLY_TO_S / CAM_STEP_S))
@@ -461,7 +464,7 @@ def blueprint(eye_mm, home_tip_mm, toward, tool_dir):
     eye = camera(eye_mm, home_tip_mm)
 
     def close(net):
-        # B33: the view takes the pose and the 55 degree field of view of
+        # The view takes the pose and the 55 degree field of view of
         # the scene's Pinhole camera, frame by frame on "video".
         return rrb.EyeControls3D(tracking_entity="/%s/scene/camera" % net)
 
@@ -502,7 +505,7 @@ def blueprint(eye_mm, home_tip_mm, toward, tool_dir):
         rrb.Tabs(closeup, overview, active_tab=0),
         rrb.TimePanel(
             state="collapsed",
-            # B33: screen time at speed 1 (the slowdowns are inside the
+            # Screen time at speed 1 (the slowdowns are inside the
             # timeline), playing from the start, the whole take in a loop.
             timeline=VIDEO_TIMELINE, playback_speed=1.0,
             play_state="playing", loop_mode="selection",
@@ -554,7 +557,7 @@ def main(argv=None):
     # The viewer remembers a layout per application; the .rbl next to the
     # .rrd, opened with it, puts this layout back (scripts/replay_view.py).
     bp.save(APP_ID, os.path.splitext(a.out)[0] + ".rbl")
-    # B33: the first shot holds the whole arm in every frame, the base
+    # The first shot holds the whole arm in every frame, the base
     # and the housings around the joints included.
     close = closeup_frame(eye, toward, tool_dir)
     pts = [eye]
