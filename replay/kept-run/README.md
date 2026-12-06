@@ -1,6 +1,6 @@
 # The run kept for the replay video
 
-This folder holds one real run of the simulated arm on the QNX 8.0 guest, so that the replay can be rebuilt from a clean clone. The run comes from the planned-stop series of 2026-11-25 21:52 (one guest boot, 34 calm and 34 flooded runs of our network; the results are in `QNX_EVIDENCE.md`, section "The planned stop on our network").
+This folder holds one real run of the simulated arm on the QNX 8.0 guest, so that the replay can be rebuilt from a clean clone. The run comes from the planned-stop series of 2026-11-25 21:52 (one guest boot, 34 calm and 34 flooded runs of our network; the results are in `QNX_EVIDENCE.md`, section "The planned stop on our network (21:53 – 22:10, one guest boot)").
 
 In that series the arm moves its tool toward a point called the eye. When the tool is 32.75 mm from the eye, the zone sensor in `source` issues "person in", and the network carries an URGENT stop signal to the arm in `sink`, which brakes. The stop point is planned so that, with no delay, the arm rests 7.75 mm from the eye (the URGENT deadline of 31 ms times the approach speed of 250 mm/s); every millisecond of delay moves the rest point 0.25 mm closer.
 

@@ -1,8 +1,12 @@
 # QNX evidence
 
-## 2026-11-16, between 23:40 and 23:46 +06 · P0 from this folder
+This file records runs of the signal network on the QNX 8.0 guest: the commands, their output, what was compared, and what came out. Sections are headed by the date and time (+06) of their runs and, apart from the earlier hello from another repository, follow the order of the work; a section that builds on an earlier one names it by its heading. "Calm" is the configuration of `make run` and "flood" the configuration of `make run-flood`; in the live network (from 2026-11-24 on) "flood" means `flood on`: batches of 72 BACKGROUND signals, from 2026-11-24 01:52 on sent faster than the relay chain can carry them. R1–R10 and S1–S4 are the requirements and scenarios in README.md, "Scenarios and requirements".
 
-Commands from `project-kit`. The guest was already running. This is the program `my-project.c` before `make` was switched to `source` and `sink` (D-019).
+Paths under build/ are written by the make commands and are not in the repository.
+
+## 2026-11-16, between 23:40 and 23:46 +06 · the first program from this folder
+
+Commands from `project-kit`. The guest was already running. This is the program `my-project.c` before `make` was switched to build the network programs `source` and `sink`.
 
 ### make
 
@@ -32,7 +36,7 @@ ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost "chmod +x /tmp/my-project && /tm
 Hello QNX!
 ```
 
-P0 per D-003 is closed by this line.
+This line closes the first requirement of the project: a program built in this folder is copied to the QNX 8.0 guest and runs there.
 
 ## 2026-11-16 23:51 +06 · one signal, source → sink
 
@@ -665,7 +669,7 @@ The same session's `make run-flood` with the default queue of 8 exited 0 and did
 
 `make measure` from `<project-dir>`. `date` printed `2026-11-21 19:29:11 +0600` before the command and `2026-11-21 19:29:48 +0600` after it. Exit code 0. N is 34: 34 calm logs and 34 flood logs, 68 files, each containing `sink: unaccounted 0`. The host report printed `latency unparsed 0` for each scenario. URGENT n is 102 in both scenarios, so the nearest-rank 99th percentile is printed. BACKGROUND under flood has n 84, so its 99th percentile is `n/a`.
 
-This is not a threshold and the 1 second signal deadline was not changed. The relay code was not changed. The CPU 0 pin (D-036) is a condition of these numbers.
+This is not a threshold and the 1 second signal deadline was not changed. The relay code was not changed. Source and both relays run only on CPU 0; that pin is a condition of these numbers.
 
 Conditions, read in this session, not from an earlier note:
 
@@ -691,13 +695,13 @@ The median move matches a wait in relay A's queue. Flood's URGENT total median i
 
 The maximum does not match "flood is when URGENT waits the longest." Calm's URGENT total maximum, 55128992 ns, is above flood's maximum, 21518000 ns. The calm 99th percentile, 54946000 ns, is likewise above flood's 21396000 ns. Three calm URGENT signals sit on that tail, and the time is hop 3, not A→B: hops 42000 + 857008 + 54012992 (total 54912000), hops 44992 + 1228000 + 53856000 (total 55128992), and hops 44000 + 1660000 + 53242000 (total 54946000). Flood has no URGENT hop 3 at or above 2 ms. Flood's own maximum is on A→B (20945008 ns), and it is still below those three calm totals.
 
-Every hop and total printed in the 68 logs, 2376 numbers, ends in 000, 008, or 992. No other residue modulo 1000 appears. The unit on the line is nanoseconds. The values are coarser than 1 ns. That limit is F-022. The table keeps the printed integers.
+Every hop and total printed in the 68 logs, 2376 numbers, ends in 000, 008, or 992. No other residue modulo 1000 appears. The unit on the line is nanoseconds. The values are coarser than 1 ns. The table keeps the printed integers.
 
 Separate from `make measure`, this session ran `make run` and `make run-flood` once each. Both exited 0 with `sink: unaccounted 0`. `make run` printed 9 signals on time, signal 1 `on time, held`, and no dropped line. `make run-flood` dropped 37 signals, all `class BACKGROUND`, and sink printed URGENT on time 3, COMMAND on time 3, BACKGROUND received 3, dropped 37. That is the other drop count already seen for queue 8, not a new shape. `make run-kill` exited 0 and printed `sink: state SAFE`, `supervisor: restarted relay-b`, `sink: state NORMAL` again, `lost signal` 6 through 18, and `sink: unaccounted 0`. `make run-lock` exited 0, restarted relay B once, printed `supervisor: LOCKED_SAFE` and `sink: state LOCKED_SAFE`, did not start relay B a third time, and sink printed that the manifest did not arrive.
 
 ## Relay forward thread inherits its queue priority
 
-`make measure` from `<project-dir>`, N=34. `date` printed `2026-11-21 21:51:54 +0600` before the command and `2026-11-21 21:52:32 +0600` after it. Exit code 0. 34 calm logs and 34 flood logs, 68 files, each containing `sink: unaccounted 0`. The host report printed `latency unparsed 0` for each scenario. URGENT n is 102 in both scenarios. BACKGROUND under flood has n 1144, so its 99th percentile is printed. The B10 logs in `build/measure-b10-thin/` were not modified. The same host report, run again on those logs, reproduced the B10 table below.
+`make measure` from `<project-dir>`, N=34. `date` printed `2026-11-21 21:51:54 +0600` before the command and `2026-11-21 21:52:32 +0600` after it. Exit code 0. 34 calm logs and 34 flood logs, 68 files, each containing `sink: unaccounted 0`. The host report printed `latency unparsed 0` for each scenario. URGENT n is 102 in both scenarios. BACKGROUND under flood has n 1144, so its 99th percentile is printed. The logs of the baseline measure (section "Baseline latency, current relay") were not modified. The same host report, run again on those logs, reproduced the baseline rows below.
 
 The forward thread now runs at the priority of the most urgent signal in its queue. The success lines were fixed before this run: (a) flood URGENT total median at most twice the calm URGENT total median from this same session; (b) under flood the total medians go URGENT, then COMMAND, then BACKGROUND; (c) no dropped URGENT or COMMAND at queue 8, and `unaccounted 0` in every run. The CPU 0 pin and the class priorities are unchanged. The 1 second deadline is unchanged.
 
@@ -708,22 +712,22 @@ Conditions, read in this session:
 - Mac model from `sysctl -n hw.model`: `MacBookAir10,1`.
 - Calm is the `make run` configuration: 3 URGENT, 3 COMMAND, 3 BACKGROUND, relay A queue left at its default. Flood is the `make run-flood` configuration: 3, 3, and 40, relay A queue 8.
 
-`sink` prints three hop segments. The second is A→B. Time in relay A's queue is inside A→B. The table is full latency and A→B, B10 against this run.
+`sink` prints three hop segments. The second is A→B. Time in relay A's queue is inside A→B. The table is full latency and A→B. In the column Run, *baseline* is the measure of section "Baseline latency, current relay", where the forward thread ran at its own priority; *queue prio* is this run, where it runs at the priority of the most urgent signal in its queue.
 
 | Class | Scenario | Run | n | total median ns | total p99 ns | total max ns | A→B median ns | A→B p99 ns | A→B max ns |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| URGENT | calm | B10 | 102 | 3527008 | 54946000 | 55128992 | 2373504 | 6058000 | 8658000 |
-| URGENT | calm | B11 | 102 | 3531496 | 5656992 | 8290000 | 1923504 | 3527008 | 3528000 |
-| URGENT | flood | B10 | 102 | 16741496 | 21396000 | 21518000 | 15600008 | 20699008 | 20945008 |
-| URGENT | flood | B11 | 102 | 3571496 | 51014992 | 51112000 | 1405008 | 2916000 | 4442000 |
-| COMMAND | calm | B10 | 102 | 5919000 | 56667008 | 56878992 | 4872000 | 12032992 | 14420000 |
-| COMMAND | calm | B11 | 102 | 2231504 | 7258000 | 7548992 | 1343008 | 3840992 | 4026000 |
-| COMMAND | flood | B10 | 102 | 19187008 | 24148000 | 24712000 | 18187000 | 23146000 | 23372000 |
-| COMMAND | flood | B11 | 102 | 2219504 | 53213008 | 54646992 | 1222504 | 2396000 | 3700000 |
-| BACKGROUND | calm | B10 | 102 | 7646496 | 58452992 | 58687008 | 6597000 | 16296000 | 16522992 |
-| BACKGROUND | calm | B11 | 102 | 4501504 | 9318000 | 9455008 | 2279504 | 5246000 | 5455008 |
-| BACKGROUND | flood | B10 | 84 | 20860496 | n/a | 25476000 | 20198504 | n/a | 24568000 |
-| BACKGROUND | flood | B11 | 1144 | 7668000 | 55028000 | 56994992 | 5910000 | 11999008 | 17996000 |
+| URGENT | calm | baseline | 102 | 3527008 | 54946000 | 55128992 | 2373504 | 6058000 | 8658000 |
+| URGENT | calm | queue prio | 102 | 3531496 | 5656992 | 8290000 | 1923504 | 3527008 | 3528000 |
+| URGENT | flood | baseline | 102 | 16741496 | 21396000 | 21518000 | 15600008 | 20699008 | 20945008 |
+| URGENT | flood | queue prio | 102 | 3571496 | 51014992 | 51112000 | 1405008 | 2916000 | 4442000 |
+| COMMAND | calm | baseline | 102 | 5919000 | 56667008 | 56878992 | 4872000 | 12032992 | 14420000 |
+| COMMAND | calm | queue prio | 102 | 2231504 | 7258000 | 7548992 | 1343008 | 3840992 | 4026000 |
+| COMMAND | flood | baseline | 102 | 19187008 | 24148000 | 24712000 | 18187000 | 23146000 | 23372000 |
+| COMMAND | flood | queue prio | 102 | 2219504 | 53213008 | 54646992 | 1222504 | 2396000 | 3700000 |
+| BACKGROUND | calm | baseline | 102 | 7646496 | 58452992 | 58687008 | 6597000 | 16296000 | 16522992 |
+| BACKGROUND | calm | queue prio | 102 | 4501504 | 9318000 | 9455008 | 2279504 | 5246000 | 5455008 |
+| BACKGROUND | flood | baseline | 84 | 20860496 | n/a | 25476000 | 20198504 | n/a | 24568000 |
+| BACKGROUND | flood | queue prio | 1144 | 7668000 | 55028000 | 56994992 | 5910000 | 11999008 | 17996000 |
 
 (a) met. Flood URGENT total median is 3571496 ns. Calm URGENT total median in this session is 3531496 ns. Twice that is 7062992 ns. 3571496 is below 7062992.
 
@@ -731,11 +735,11 @@ Conditions, read in this session:
 
 (c) met. The 34 flood logs contain 216 `dropped signal` lines, every one `class BACKGROUND`. No dropped URGENT and no dropped COMMAND. Sink summaries in those logs show dropped 0 for URGENT and for COMMAND. All 68 logs contain `sink: unaccounted 0`. Every flood log prints `relay signal-relay-a: boosts N` with N of 9, 10, or 11.
 
-The B10 calm stall on hop 3 happened again, in `build/measure/flood-22.log`. All 46 signals in that log have hop 3 from 49066000 ns to 55266992 ns. Their A→B hops stay near 1 ms, so the time is relay B to sink, not relay A's queue. One URGENT line is hops 77008 + 1026992 + 50008000, total 51112000. That single run is why flood p99 and maximum sit near 51 ms while the medians do not. No other measure log has a hop 3 at or above 20 ms. The separate `make run` after the measure showed the same shape on all 9 signals: hop 3 from 46038992 ns to 51074000 ns, totals from 46984992 ns to 53318000 ns, A→B still near 1 ms. Those nine were on time because the deadline is 1 second.
+The calm stall on hop 3 seen in the baseline happened again, in `build/measure/flood-22.log`. All 46 signals in that log have hop 3 from 49066000 ns to 55266992 ns. Their A→B hops stay near 1 ms, so the time is relay B to sink, not relay A's queue. One URGENT line is hops 77008 + 1026992 + 50008000, total 51112000. That single run is why flood p99 and maximum sit near 51 ms while the medians do not. No other measure log has a hop 3 at or above 20 ms. The separate `make run` after the measure showed the same shape on all 9 signals: hop 3 from 46038992 ns to 51074000 ns, totals from 46984992 ns to 53318000 ns, A→B still near 1 ms. Those nine were on time because the deadline is 1 second.
 
-Every hop and total printed in the 68 logs, 6616 numbers, ends in 000, 008, or 992. No other residue modulo 1000 appears. That is the same limit as F-022.
+Every hop and total printed in the 68 logs, 6616 numbers, ends in 000, 008, or 992. No other residue modulo 1000 appears, as in the baseline: the printed values are coarser than 1 ns.
 
-Separate from `make measure`, this session ran the regression after the code change. `make run-flood` exited 0, source exit 0, dropped signals 10 through 46, all `class BACKGROUND` (37 lines), URGENT on time 3, COMMAND on time 3, BACKGROUND received 3, dropped 37, `unaccounted 0`. `make run-flood FLOOD_QUEUE=4` exited 0, source exit 0, 9 dropped lines, all `class BACKGROUND`, URGENT and COMMAND dropped 0, BACKGROUND received 31, `unaccounted 0`. The queue 4 and queue 6 drop tables from the earlier batch no longer apply, because the forward thread drains the queue during the burst. `make run` exited 0 with 9 signals on time, dropped 0, lost 0, `unaccounted 0`, and the hop 3 stall described above. `make run-kill` exited 0 and printed `sink: state SAFE`, `supervisor: restarted relay-b`, `sink: state NORMAL` again, `lost signal` 6 through 18, and `sink: unaccounted 0`. `make run-lock` exited 0, restarted relay B once, printed `supervisor: LOCKED_SAFE` and `sink: state LOCKED_SAFE`, did not start relay B a third time, and sink printed that the manifest did not arrive.
+Separate from `make measure`, this session ran the regression after the code change. `make run-flood` exited 0, source exit 0, dropped signals 10 through 46, all `class BACKGROUND` (37 lines), URGENT on time 3, COMMAND on time 3, BACKGROUND received 3, dropped 37, `unaccounted 0`. `make run-flood FLOOD_QUEUE=4` exited 0, source exit 0, 9 dropped lines, all `class BACKGROUND`, URGENT and COMMAND dropped 0, BACKGROUND received 31, `unaccounted 0`. The queue 4 and queue 6 drop tables of the two sections of 2026-11-21 18:19 no longer apply, because the forward thread drains the queue during the burst. `make run` exited 0 with 9 signals on time, dropped 0, lost 0, `unaccounted 0`, and the hop 3 stall described above. `make run-kill` exited 0 and printed `sink: state SAFE`, `supervisor: restarted relay-b`, `sink: state NORMAL` again, `lost signal` 6 through 18, and `sink: unaccounted 0`. `make run-lock` exited 0, restarted relay B once, printed `supervisor: LOCKED_SAFE` and `sink: state LOCKED_SAFE`, did not start relay B a third time, and sink printed that the manifest did not arrive.
 
 ## R5 and the wait behind a send
 
@@ -815,7 +819,7 @@ stall run build/stall/free-04.log median 49935008 ns
 stall runs 0
 ```
 
-Those two medians match the sink lines: free-01 hop 3 from 52943008 ns to 58604000 ns, median 56589008 ns; free-04 hop 3 from 46762000 ns to 52669008 ns, median 49935008 ns. The rule fired. Sink now pins its thread to CPU 0 with `ThreadCtl`. `-c 0` is still accepted and is the same pin. The follow-up measure in the previous section is that default. One later shuffled calm log, `calm-31`, still has a hop-3 median above 20 ms, so the pin removed the stalls inside this 20-and-20 experiment and did not remove every later stall.
+Those two medians match the sink lines: free-01 hop 3 from 52943008 ns to 58604000 ns, median 56589008 ns; free-04 hop 3 from 46762000 ns to 52669008 ns, median 49935008 ns. The rule fired. Sink now pins its thread to CPU 0 with `ThreadCtl`. `-c 0` is still accepted and is the same pin. The pinned rows of sections "R5 and the wait behind a send" and "Shuffled issue order, full latency" are that default. One later shuffled calm log, `calm-31`, still has a hop-3 median above 20 ms, so the pin removed the stalls inside this 20-and-20 experiment and did not remove every later stall.
 
 After that pin was the default, regression on the guest exited 0. `make run` at 22:50:07 +06: source order background, command, urgent; 9 signals on time; dropped 0; lost 0; `unaccounted 0`. `make run-flood`: source exit 0; the same fixed order; dropped signals 28, 31, 36, 39, 42, and 45, all `class BACKGROUND`; URGENT on time 3; COMMAND on time 3; BACKGROUND received 34, dropped 6; `unaccounted 0`. `make run-kill`: `sink: state SAFE`, `supervisor: restarted relay-b`, `sink: state NORMAL` again, `lost signal` 6 through 18, `unaccounted 0`. `make run-lock`: one `supervisor: restarted relay-b`, then `supervisor: LOCKED_SAFE` and `sink: state LOCKED_SAFE`, no third start, and sink printed that the manifest did not arrive.
 
@@ -823,21 +827,21 @@ After that pin was the default, regression on the guest exited 0. `make run` at 
 
 The receive thread on an accepted signal now replies, enqueues, then sets its own priority. The reply is still first. The priority drop is what moved. Class priorities, the forward-thread boost, the hop stamp, the relay line format, and the sink CPU 0 pin are unchanged.
 
-`make measure` from `<project-dir>`, N=34, seed equal to the run number. `date` printed `2026-11-22 00:11:17 +0600` before the guest loops and `2026-11-22 00:11:56 +0600` after the report. Exit code 0. 34 calm logs and 34 flood logs. Each log contains `sink: unaccounted 0`. The host report printed `latency unparsed 0` and `relay unparsed 0` for each scenario. URGENT n is 102 in both scenarios. Guest, from `uname -a` on the same ssh port before this run: `QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le`. Source, both relays, and sink stay pinned to CPU 0. This is QEMU TCG, not hardware. The comparison column is the pinned-sink measure from the previous section (calm 68/77, flood 64/106, sum 315).
+`make measure` from `<project-dir>`, N=34, seed equal to the run number. `date` printed `2026-11-22 00:11:17 +0600` before the guest loops and `2026-11-22 00:11:56 +0600` after the report. Exit code 0. 34 calm logs and 34 flood logs. Each log contains `sink: unaccounted 0`. The host report printed `latency unparsed 0` and `relay unparsed 0` for each scenario. URGENT n is 102 in both scenarios. Guest, from `uname -a` on the same ssh port before this run: `QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le`. Source, both relays, and sink stay pinned to CPU 0. This is QEMU TCG, not hardware. The comparison is the pinned-sink measure of section "R5 and the wait behind a send" (calm 68/77, flood 64/106, sum 315).
 
-R5 violations, relay A / relay B. The report printed every B13 line. All 38 remaining lines are relay B. Relay A is 0 in both scenarios.
+R5 violations, relay A / relay B. *Before* is the measure with the sink pinned to CPU 0 in section "R5 and the wait behind a send" (its second run); *after* is this run, with the receive thread queueing before it drops its priority. The report printed every violation line of this run. All 38 remaining lines are relay B. Relay A is 0 in both scenarios.
 
-| Scenario | B12 A | B12 B | B13 A | B13 B |
+| Scenario | before, A | before, B | after, A | after, B |
 | --- | ---: | ---: | ---: | ---: |
 | calm | 68 | 77 | 0 | 17 |
 | flood | 64 | 106 | 0 | 21 |
 | sum | 132 | 183 | 0 | 38 |
 
-The B12 sum is 315. The B13 sum is 38. The line fixed before the run was 31, which is 10% of 315. 38 is above that line, so the R5 criterion is unmet. The criterion was not changed.
+The sum before is 315. The sum after is 38. The line fixed before the run was 31, which is 10% of 315. 38 is above that line, so the R5 criterion is unmet. The criterion was not changed.
 
 Full-latency medians, nanoseconds, from the same two reports:
 
-| Class | Scenario | B12 pinned | B13 |
+| Class | Scenario | before | after |
 | --- | --- | ---: | ---: |
 | URGENT | calm | 2526504 | 1105496 |
 | URGENT | flood | 3065504 | 1085000 |
@@ -846,7 +850,7 @@ Full-latency medians, nanoseconds, from the same two reports:
 | BACKGROUND | calm | 5182496 | 5812504 |
 | BACKGROUND | flood | 8024000 | 6098000 |
 
-Under flood the B13 medians go 1085000, then 2096008, then 6098000. That is URGENT, then COMMAND, then BACKGROUND. The flood URGENT median 1085000 is below twice the calm URGENT median from this same session, 2 × 1105496 = 2210992. Across the 34 flood logs the relay drop lines are 274 BACKGROUND and 0 URGENT or COMMAND. Calm drop lines are 0.
+Under flood the medians after the change go 1085000, then 2096008, then 6098000. That is URGENT, then COMMAND, then BACKGROUND. The flood URGENT median 1085000 is below twice the calm URGENT median from this same session, 2 × 1105496 = 2210992. Across the 34 flood logs the relay drop lines are 274 BACKGROUND and 0 URGENT or COMMAND. Calm drop lines are 0.
 
 One calm line from the report, so the shape is visible: `relay signal-relay-b R5 violation build/measure/calm-22.log signal 1 class COMMAND start 267507464096000; signal 2 class URGENT arrived 267507464020000 start 267507465138000`. There the urgent arrival is 76000 ns before the command start.
 
@@ -1245,7 +1249,7 @@ sink: summary BACKGROUND received 8, on time 8, late 0, lost 0, dropped 0
 sink: unaccounted 0
 ```
 
-### R8, this batch only
+### R8, the runs of this section only
 
 Each cell is from the run that wrote the log named in the row. Lost, late, and unaccounted are the sink summary, summed across URGENT, COMMAND, and BACKGROUND.
 
@@ -1258,7 +1262,7 @@ Each cell is from the run that wrote the log named in the row. Lost, late, and u
 
 The same evening, after these changes, `make run` (log mtime 19:48:06 +06) and `make run-flood` (19:48:13 +06) also exited 0. Calm: 9 signals on time, lost 0, late 0, `unaccounted 0`. Flood: dropped signals 38 and 45, both BACKGROUND; URGENT on time 3; COMMAND on time 3; BACKGROUND received 38, dropped 2; `unaccounted 0`.
 
-## B16: `/dev/signal-source`
+## `/dev/signal-source`
 
 Host clock for this run: 2026-11-23 20:41:03–20:41:16 +06. `make run-dev` from `project-kit`, exit 0. Guest, printed by the scenario before any command:
 
@@ -1550,13 +1554,13 @@ scenarios failed 0
 
 ## 2026-11-24 01:40 +06 · class deadlines and a flood that drops
 
-Class deadlines were set before this run, from the largest calm full latency in the B18 and B19 live windows, doubled and rounded up to 1 ms, then raised so each looser class is at least twice the previous one (D-058). Stall runs are not in that set.
+Class deadlines were set before this run, from the largest calm full latency in the live windows of section "2026-11-23 23:21 +06 · host panel, and S4 with the panel and telemetry killed" and of the first S1–S4 run (section "2026-11-24 00:36 +06 · one command for S1–S4"), doubled and rounded up to 1 ms, then raised so each looser class is at least twice the previous one. Stall runs are not in that set.
 
 | Class | Largest calm full latency | Deadline |
 | --- | --- | --- |
-| URGENT | 15233008 ns, S1 in B19 | 31000000 ns (31 ms) |
-| COMMAND | 8442000 ns, S1 in B19 | 62000000 ns (62 ms) |
-| BACKGROUND | 9860000 ns, B18 telemetry snapshot | 124000000 ns (124 ms) |
+| URGENT | 15233008 ns, S1 of the first S1–S4 run | 31000000 ns (31 ms) |
+| COMMAND | 8442000 ns, S1 of the first S1–S4 run | 62000000 ns (62 ms) |
+| BACKGROUND | 9860000 ns, telemetry snapshot of the host panel run | 124000000 ns (124 ms) |
 
 The live flood is one `SIGNAL_MSG_BATCH` of 72 BACKGROUND signals every 200 ms for the whole window. The relay queue stays 64, the same size as S1 and a calm `make measure`. 72 does not fit, so BACKGROUND is dropped. The counted `make measure` burst and its queue of 8 are unchanged.
 
@@ -1937,7 +1941,7 @@ Before this change a node killed in the live network under `supervisor -L` took 
 - **relay B:** the books stayed whole (relay A's queue was counted lost), but 11 URGENT were late outside guest stalls.
 - **sink:** the new sink started with empty books; URGENT issued 2364, on the sink totals 1274 + 128 lost. 15 URGENT were late outside guest stalls: a close with about 900 losses held the only sink thread for 111–128 ms, because each `lost signal` line was flushed on its own.
 
-Now (decision D-063):
+Now:
 
 - The books of each node live in a named POSIX shared memory object that outlives the process: the source's ring of issued numbers, next number, and closed totals; the sink's ledger; each relay's list of dropped numbers. The supervisor starts a restarted node with `-r`, and it goes on from the dead node's books. A node started without `-r` begins new books.
 - source puts a number on its book before it sends it. A number whose send did not finish stays there and is closed as lost if it did not arrive. A restarted source continues after the last number, closes the dead source's open numbers, and continues the issued totals per class.
@@ -1977,7 +1981,7 @@ c4aca02b8f247513eea57ae44fbdcca07c7f6976  telemetry
 
 The first `make scenarios` failed on one late URGENT in S2 (61.8 ms, 60.7 ms of it between source and relay A). The second failed on S1, with no flood: one URGENT took 122.9 ms, spread over all three hops (31.5, 72.8, 18.6 ms), so S1 R1, S2 R2, and S4 R10 failed. These two checks do not run the stall probe. The third run had `stall-probe` beside it: the probe, at priority 31 above every signal class, woke more than 5 ms late 42 times in about 66 s, at worst 33 ms, and the scenarios passed. The measurement in the same build shows no slower first hop: URGENT under flood, source to relay A, median 128000 ns, maximum 304000 ns. That fits whole-guest stops, as in the live checks, where every late URGENT fell inside one; for these two runs it is not proven.
 
-Earlier in the session, before this build, the guest stopped during `make run-dev` (a guest stop, F-032). After a restart of QEMU the same `run-dev` passed, and every run above comes after that restart.
+Earlier in the session, before this build, the guest stopped during `make run-dev`. After a restart of QEMU the same `run-dev` passed, and every run above comes after that restart.
 
 ### Scenarios (third run)
 
@@ -2058,7 +2062,7 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-24 22:31 – 2026-11-25 00:20 +06 · every late signal held against the stall probe
 
-What changed (decisions D-064 to D-067):
+What changed:
 
 - Every guest check now runs `stall-probe` beside the network and one shared script, `scripts/qnx-late-check.sh`. Each late URGENT or COMMAND gets its own line: inside a fault the check caused on purpose (SIGSTOP or a kill), inside a guest stall the probe saw (with how much stall time fell on its way), or `FAIL … NOT inside a guest stall or a fault of this check`. A late signal outside both fails the check; a check without probe output fails too. The sink prints `sink: late signal N class C at T ms, total X ns` on `CLOCK_MONOTONIC`, the clock of the probe.
 - The scenario report has a `late` row per scenario. R1, R2 share, and R10 count an URGENT that was late inside a guest stall as not breaking them; the thresholds did not change (R1 share 1 and n ≥ 100, S2 median ≤ 2× S1, p99 and max ≤ 31 ms for signals outside stalls, R5 ≤ 31).
@@ -2099,21 +2103,21 @@ Second series (23:39–23:44), every run's logs kept: exit 0 five times, `scenar
 | `make run-long-live` (600 s) | 0 | 171286 signals, `unaccounted 0`, issued equals the sink totals; 4 late URGENT, each inside a guest stall that covers its lateness; 282 stalls over 5 ms, worst 72.8 ms |
 | `make run-live-restart` (300 s, four kills) | 0 | each node restarted once, `unaccounted 0`, issued equals the sink totals (URGENT 11029, COMMAND 368, BACKGROUND 203697); `source: restored the mode of the dead source: flood`, `/dev/signal-source` `mode flood`; 2 late URGENT, inside guest stalls |
 
-`run-flood-hang` failed once: within 45 s of relay A being stopped, source printed no `timed out` line, and its close got `Resource temporarily unavailable` instead of `Connection timed out`. Six more runs of both variants with the same build passed; source gave up 25–32 s after the stop. Likely the race of F-028: if relay A took the URGENT just before SIGSTOP, the sending thread waits for a reply and the send time limit does not free it. Not proven: no `pidin` was taken while it hung.
+`run-flood-hang` failed once: within 45 s of relay A being stopped, source printed no `timed out` line, and its close got `Resource temporarily unavailable` instead of `Connection timed out`. Six more runs of both variants with the same build passed; source gave up 25–32 s after the stop. Likely a race: if relay A took the URGENT just before SIGSTOP, the sending thread waits for a reply and the send time limit does not free it. Not proven: no `pidin` was taken while it hung.
 
-### URGENT under flood: B22 against B23
+### URGENT under flood: before and after the books in shared memory
 
-The B23 report gave a median of 1003992 ns against 835000 ns in B22. The B22 (`774e710`) and B23 (`4568320`) binaries were measured on the same guest in the same session, 34 flood runs per block, blocks interleaved:
+The `make measure` of section "2026-11-24 20:31 +06 · killed nodes of the live network keep the books" gave a flood URGENT median of 1003992 ns, against 835000 ns in section "2026-11-24 18:18 +06 · a live run with no length limit". Between the two, the node books moved into shared memory. To see whether that made URGENT slower, the build before the books (`774e710`) and the build with the books (`4568320`) were measured on the same guest in the same session, `make measure` under flood, 34 runs per block, blocks interleaved. The third row is this section's build before the counted runs started their nodes one after another:
 
 | Build | URGENT median, ns | runs with relay B → sink ≈ 30–36 ms |
 |---|---|---|
-| B22 | 999504, 995504, 1018000, 1011992, 1004496, 990000, 995504 | 0 of 238 |
-| B23 | 998000, 1050504, 1046496 | 2, 3, 4 of 34 |
+| before the books | 999504, 995504, 1018000, 1011992, 1004496, 990000, 995504 | 0 of 238 |
+| with the books | 998000, 1050504, 1046496 | 2, 3, 4 of 34 |
 | current, start order not fixed | 1068000, 1023496 | 4, 4 of 34 |
 
-The B22 code gives the same ~1.0 ms today: the rise between the two reports was the guest, not the code. What B23 did change: in a few runs the burst reached relay B before the sink had its name, and every signal of the run waited about 30 ms there (p99 36 ms; these late URGENT were never checked by `make measure`). With the start order fixed: 0 such runs of 170 with the probe and 0 of 102 without. Over 306 URGENT each: B22 995504 ns (hops 128000 / 564000 / 283504), current without the probe 1035000 ns (132000 / 588000 / 296000), with the probe 1058000 ns. The remaining ~40 µs has no single cause found.
+The build before the books gives the same ~1.0 ms today: the rise between the two reports was the guest, not the code. What the books build did change: in a few runs the burst reached relay B before the sink had its name, and every signal of the run waited about 30 ms there (p99 36 ms; these late URGENT were never checked by `make measure`). With the start order fixed: 0 such runs of 170 with the probe and 0 of 102 without. Over 306 URGENT each: before the books 995504 ns (hops 128000 / 564000 / 283504), current without the probe 1035000 ns (132000 / 588000 / 296000), with the probe 1058000 ns. The remaining ~40 µs has no single cause found.
 
-### F-032: the guest stops under emulation
+### The guest stops under emulation
 
 The guest sometimes stopped as a whole under emulation; the checks then restarted it and ran the target again. Details stay outside this repository.
 
@@ -2125,11 +2129,11 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-25 01:04 – 04:00 +06 · URGENT starved by its own threads, a stuck send, and a stricter stall rule
 
-What changed (decisions D-068 to D-071):
+What changed:
 
 - **The source timer thread waits for its tick at URGENT priority.** It dropped to priority 10 before `MsgReceive`. A pulse raises only a thread already blocked in `MsgReceive`; under the S2 flood the thread stayed READY behind priority-12 work on CPU 0. `pidin -p source` during a failing S2 run showed it `10f READY` in 15 snapshots in a row while no URGENT was issued for 2.8 s.
 - **Relay drop lines and drop notices go out on a separate notice thread.** The single receive thread of relay A printed one flushed line per dropped signal after each flood batch and then waited for relay B to take a drop notice; an URGENT from source waited in SEND all that time. In 17 of 18 URGENT with a source → relay A hop over 10 ms, relay A was printing drop lines until 0.3–1.3 ms before the URGENT arrived.
-- **A late signal is excused by a guest stall only if the stall can cover how late it was.** The stall the probe saw is widened by one probe period (10 ms) before it, because the guest may have stopped any time after the probe's previous wake-up. Before, a stall that merely touched the signal's way excused it; 10 of 61 excused signals in all kept logs had less stall on their way than lateness, two of them in this batch's S2 runs before the relay fix.
+- **A late signal is excused by a guest stall only if the stall can cover how late it was.** The stall the probe saw is widened by one probe period (10 ms) before it, because the guest may have stopped any time after the probe's previous wake-up. Before, a stall that merely touched the signal's way excused it; 10 of 61 excused signals in all kept logs had less stall on their way than lateness, two of them in this session's S2 runs before the relay fix.
 - **source ends its run when the timer thread is stuck in a send.** `issue_live` held the issue lock through the URGENT send; when the next node took the URGENT and never answered, the flood and close threads waited on that lock and no send time limit ever fired. `make run-hold-urgent` (new, with the test program `hold-next`, which takes one URGENT and stops) reproduces it every time on the old code. The lock is now released before the send, and a watch thread ends the run when the timer thread has waited longer than the send limit.
 - Every run of a check series keeps its logs: `build/scenarios/runs/<time>/`, `build/measure/runs/<time>/`, and `scripts/series.sh N TARGET` for any target.
 
@@ -2164,7 +2168,7 @@ In a failing run before the fix, no URGENT reached relay A for 3507.7 ms, until 
 
 (15 snapshots in a row; thread 1 is the timer thread.)
 
-### A send that is never answered (F-033)
+### A send that is never answered
 
 `make run-hold-urgent` starts `hold-next` as relay A: it takes the first URGENT and then neither replies nor receives. On the code before the fix, `pidin` 10 s after the hold:
 
@@ -2186,7 +2190,7 @@ hold-urgent: source exit 1 after the next node died
 hold-urgent: PASS
 ```
 
-The thread waiting for the reply still cannot be freed by its time limit (a `name_attach` channel only gets an unblock pulse); the process finishes exiting when the next node dies. Stopping relay A at random with SIGSTOP did not hit this window in this batch: 26 series of `run-flood-hang` and 20 runs with the earlier relay passed.
+The thread waiting for the reply still cannot be freed by its time limit (a `name_attach` channel only gets an unblock pulse); the process finishes exiting when the next node dies. Stopping relay A at random with SIGSTOP did not hit this window in this session: 26 series of `run-flood-hang` and 20 runs with the earlier relay passed.
 
 ### Guest set-up: `-smp 2` against `-smp 1`
 
@@ -2197,15 +2201,15 @@ Same build, same QEMU command except `-smp`. `scripts/stall-count.sh 300` runs t
 | `-smp 2` | 1126 | 28 | 9 | 1 | 78.4 ms | 6859 ms |
 | `-smp 1` | 309 | 15 | 5 | 1 | 62.3 ms | 2037 ms |
 
-With `-smp 1` the guest stopped answering during the S2 flood and did not recover in 23 minutes; QEMU used one host core at 100 % and the serial log shows no crash. The network nodes run at SCHED_FIFO 12–30 and take the only CPU, so the scenario script, sshd, and the network stack never run again and the flood is never switched off. The guest stays on `-smp 2` (D-072). One CPU removes about 70 % of the stalls but not the long ones.
+With `-smp 1` the guest stopped answering during the S2 flood and did not recover in 23 minutes; QEMU used one host core at 100 % and the serial log shows no crash. The network nodes run at SCHED_FIFO 12–30 and take the only CPU, so the scenario script, sshd, and the network stack never run again and the flood is never switched off. The guest stays on `-smp 2`. One CPU removes about 70 % of the stalls but not the long ones.
 
-The guest stopped once more on `-smp 2` in this batch, during `run-flood-hang` with relay A stopped (a guest stop, F-032).
+The guest stopped once more on `-smp 2` in this session, during `run-flood-hang` with relay A stopped.
 
 ### Late signals and the stricter stall rule
 
-All late URGENT that were not inside a fault of their check, over every log of this batch: 8, all from builds before the relay fix; the largest hop was relay A → relay B for 5, source → relay A for 2, relay B → sink for 1. After the fix: none in 10 S2 runs, 5 scenario series, `make measure`, `run-long-live`, and `run-long-flood`.
+All late URGENT that were not inside a fault of their check, over every log of this session: 8, all from builds before the relay fix; the largest hop was relay A → relay B for 5, source → relay A for 2, relay B → sink for 1. After the fix: none in 10 S2 runs, 5 scenario series, `make measure`, `run-long-live`, and `run-long-flood`.
 
-Under the rule of D-070, in the final runs 4 late URGENT were excused by guest stalls (1 in `run-dev`, 3 in `run-live-restart`); the stall time the probe saw covers the lateness for 3, and URGENT 113 (123.1 ms over the deadline, 119.7 ms seen) is covered only with the probe period (at most 153.7 ms).
+Under the stricter stall rule above, in the final runs 4 late URGENT were excused by guest stalls (1 in `run-dev`, 3 in `run-live-restart`); the stall time the probe saw covers the lateness for 3, and URGENT 113 (123.1 ms over the deadline, 119.7 ms seen) is covered only with the probe period (at most 153.7 ms).
 
 ### Commands and results (one build, guest `-smp 2`, 02:16 – 04:00)
 
@@ -2231,14 +2235,14 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-25 05:27 – 08:40 +06 · guest stalls traced to the host, URGENT no longer waits behind BACKGROUND in the relays
 
-What changed (decisions D-073 to D-077):
+What changed:
 
 - **The relay receive thread waits for the next message at URGENT priority.** It dropped to its own priority (10) after each message and then stayed READY behind the flood work at 12 on CPU 0 before it reached `MsgReceive`; an URGENT sent to it waited too. `pidin` every 0.3 s during the S2 flood (45 snapshots per relay): before, relay A's receive thread was `10f READY` in 41 snapshots and relay B's in 35; after, `30f RECEIVE` in 38 and 40, never at 10. S2 now fails when a receive thread of source or either relay rests at 10.
 - **Each relay sends URGENT from its own forward thread.** With one forward thread an URGENT that arrived during a BACKGROUND send waited for that send to be answered and for the log line written after it. A second thread at URGENT priority takes only URGENT from the queue, in arrival order; the manifest waits for it.
 - **source keeps one timer thread.** Measured, not assumed: the URGENT that follows a scheduled BACKGROUND send left at most 1.87 ms after its tick (119 cases).
 - **Check series stop a run that hangs** (`scripts/watchdog.sh`, used by `scripts/series.sh`, every `make measure` run and every scenario) and keep the QEMU serial log when the guest does not answer.
 
-One build for every result below (relay changed; source and sink are the B25 binaries):
+One build for every result below (relay changed; source and sink are the binaries of section "2026-11-25 01:04 – 04:00 +06 · URGENT starved by its own threads, a stuck send, and a stricter stall rule"):
 
 ```text
 b0b9e08e363cd91e716581cbfb2a6e93419bb9e2  source
@@ -2271,7 +2275,7 @@ QEMU with `-icount shift=auto` (everything else the same, same build), 300 s idl
 | without `-icount` | 148 | 12 | 1 | 62.3 ms | 1586 ms |
 | with `-icount` | 2851 | 1559 | 31 | 75.5 ms | 57745 ms |
 
-With `-icount`, `make scenarios` failed 5 of 5 (in S1 only 91 of 171 URGENT on time, median 23.3 ms) and `make measure` passed with a worse URGENT median (1588664 ns calm, 2004984 ns under flood). The guest stays without `-icount` (D-076).
+With `-icount`, `make scenarios` failed 5 of 5 (in S1 only 91 of 171 URGENT on time, median 23.3 ms) and `make measure` passed with a worse URGENT median (1588664 ns calm, 2004984 ns under flood). The guest stays without `-icount`.
 
 ### URGENT behind a send already under way (S2, 10 runs each)
 
@@ -2302,7 +2306,7 @@ The source schedule sets the next due time as "now + period" and checks it on a 
 
 Two failures during the checks, both before the series above was completed:
 
-- A guest stop (F-032) in run 06 of a first `run-flood-hang` series (mute variant, relay A stopped, flood on). Runs 01–05 had passed. The guest was restarted and the 30 runs above were done again from the start.
+- A guest stop in run 06 of a first `run-flood-hang` series (mute variant, relay A stopped, flood on). Runs 01–05 had passed. The guest was restarted and the 30 runs above were done again from the start.
 - The first `run-live-restart` after that restart failed: `qconn` starts at every guest boot and holds TCP 8000, so `telemetry` could not listen and the panel saw no restarts. The check now kills `qconn` first, as the other panel checks already did; the run in the table is the one after the fix.
 
 Guest after all runs:
@@ -2313,12 +2317,12 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-25 15:47 – 17:09 +06 · the simulated arm stops short of the eye; URGENT every 20 ms
 
-What changed (decisions D-079 to D-083):
+What changed:
 
-- **A simulated arm in sink** (`src/common/arm_model.c`, `arm_drive.c`, no QNX headers, host tests in `tests/test_arm.c`). Planar, three joints, links 0.40 / 0.35 / 0.10 m; approach speed 250 mm/s, braking 1.25 m/s² (25.0 mm), stop margin 10 mm. The parameters were fixed in D-079 before any run and were not changed afterwards.
+- **A simulated arm in sink** (`src/common/arm_model.c`, `arm_drive.c`, no QNX headers, host tests in `tests/test_arm.c`). Planar, three joints, links 0.40 / 0.35 / 0.10 m; approach speed 250 mm/s, braking 1.25 m/s² (25.0 mm), stop margin 10 mm. The parameters were fixed before any run and were not changed afterwards; 250 mm/s is the reduced speed for moving parts near a person in ISO 10218-1.
 - **The brake engages from the sink receive thread.** On an URGENT that carries "person in", the receive thread writes the brake time (its receive time) and a flag with atomic stores before it answers. There is no lock, no print and no wait for the model. The model thread (CPU 0, priority 15, a 2 ms absolute step) computes what follows from that time. The brake also engages when the network state does not allow motion (INIT, SAFE, LOCKED_SAFE).
 - **source takes `person in`, `person out`, `arm eye`, `arm home` and `arm cycle`** on `/dev/signal-source`. The event time is the moment `io_write` takes the command. A pulse at priority 30 makes the timer thread issue the URGENT at once. COMMAND carries the joint target.
-- **The source schedule no longer drifts.** The next due time is the previous due time plus the period, not now plus the period (D-081).
+- **The source schedule no longer drifts.** The next due time is the previous due time plus the period, not now plus the period.
 - **telemetry gives the arm state only to a client that sends `arm`.** The plain snapshot and the panel are unchanged.
 
 One build for every result below:
@@ -2353,7 +2357,7 @@ In each run, the live network starts with a quiet log and the stall probe. The a
 | URGENT that arrived during a model step | 18 | 23 |
 | late URGENT or COMMAND outside guest stalls and faults | 0 | 0 |
 
-The delay is shorter under flood than in calm, for the same reason as in F-031: busy vCPUs do not sleep, and waking a sleeping guest under TCG costs about a millisecond. The model steps over 1 ms match guest stalls; the brake is computed from the receive time, so a late step only catches up.
+The delay is shorter under flood than in calm: busy vCPUs do not sleep, and waking a sleeping guest under TCG costs about a millisecond. The model steps over 1 ms match guest stalls; the brake is computed from the receive time, so a late step only catches up.
 
 ### The model does not delay the URGENT receive
 
@@ -2370,7 +2374,9 @@ The hop-3 medians differ by at most 18 µs. Calm hop-3 p99 is 173 µs higher wit
 
 ### URGENT every 20 ms (S2)
 
-| | B26 | B27 |
+*Before* is the S2 series of section "2026-11-25 05:27 – 08:40 +06 · guest stalls traced to the host, URGENT no longer waits behind BACKGROUND in the relays": the next due time was now plus the period, checked on a 10 ms tick, so URGENT left every 20 or 30 ms. *After* is this build, where the next due time is the previous due time plus the period.
+
+| | before | after |
 |---|---|---|
 | URGENT in the 5 s S2 window (`scripts/s2-series.sh 10`) | 249–256 | 327–328 |
 | in flood | — | 251–254 |
@@ -2407,11 +2413,11 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-25 19:10 – 21:04 +06 · the stop signal is accounted; the arm stop on our network
 
-What changed (decisions D-085, D-086):
+What changed:
 
 - **The stop signal is accounted.** source lists the URGENT it issued for "person in" and every later URGENT that carried the flag; a relay prints a dropped URGENT also in quiet runs. The report gives the fate of the stop signal (delivered, late, dropped at relay A or B, lost) and how many flagged URGENT were dropped or lost before the brake, on a line of its own.
-- **The track of every run for the replay.** The model records the tool's distance to the eye on a 2 ms grid of model time from the start of the approach to the stop or the touch of the eye. The series report writes one JSON file per run: samples, event, brake (or none), touch (or none), rest, and the stop signal's class and fate (format in D-085).
-- **The arm stop series** ran 34 calm and 34 flooded runs of our network in one guest boot, with the D-077 watchdog on every run (D-086). The target that ran it is no longer in the tree; `make run-arm-stop` runs the same arm stop.
+- **The track of every run for the replay.** The model records the tool's distance to the eye on a 2 ms grid of model time from the start of the approach to the stop or the touch of the eye. The series report writes one JSON file per run: samples, event, brake (or none), touch (or none), rest, and the stop signal's class and fate.
+- **The arm stop series** ran 34 calm and 34 flooded runs of our network in one guest boot, with the series watchdog on every run. The target that ran it is no longer in the tree; `make run-arm-stop` runs the same arm stop.
 
 One build for every arm result below:
 
@@ -2439,9 +2445,9 @@ b9dab0f7c6c22b52c9ea33dfbdaa7382acbdd87c  sink
 | flagged URGENT dropped or lost before the brake | 0 | 0 |
 | late URGENT or COMMAND outside guest stalls and faults | 0 | 0 |
 
-**Worst run** (D-086: closest to the eye): **ours-calm-07**, rest 29.4 mm from the eye, delay 2.235 ms, stop signal delivered.
+**Worst run** (the run that rested closest to the eye): **ours-calm-07**, rest 29.4 mm from the eye, delay 2.235 ms, stop signal delivered.
 
-Before the series, trial runs (`build/b28/smoke/`) checked the new lines; they are not in the numbers above.
+Before the series, trial runs checked the new lines; they are not in the numbers above.
 
 ### Checks after the change
 
@@ -2451,13 +2457,13 @@ Before the series, trial runs (`build/b28/smoke/`) checked the new lines; they a
 | `make scenarios` ×5 | 0 each | `scenarios failed 0`. S2 URGENT on time 327–331 of 327–331. Median 987008–1004992 ns, max 2218000–3402992 ns, R5 0. Late signals only inside the faults of S3 (stopped relay B) |
 | `scripts/s2-series.sh 10` | 0 each | n below 100 in 0 of 10, n 325–328, longest gap 21.4–21.8 ms, late 0 |
 | `make run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `panel-check`, `run-hold-urgent` | 0 each | `unaccounted 0`. Late signals only in `run-stop`, all 11 inside its fault |
-| `make run-flood-hang` ×30 | 28 passed, **2 failed** | both failures are a guest stop (F-032) in the mute variant with relay A under `SIGSTOP`: run 04 of the first series, run 02 of the second. The guest was restarted twice; the 30 tries are 4 + 2 + 24. source gave up 25–32 s after the stop in the runs that passed |
+| `make run-flood-hang` ×30 | 28 passed, **2 failed** | both failures are a guest stop in the mute variant with relay A under `SIGSTOP`: run 04 of the first series, run 02 of the second. The guest was restarted twice; the 30 tries are 4 + 2 + 24. source gave up 25–32 s after the stop in the runs that passed |
 | `make run-long-flood` ×5 | 0 each | `failed 0 of 5` |
 | `make measure` (N=34) | 0 | R5 0. URGENT median calm 805496 ns (p99 1814000), flood 784008 ns (p99 1850992). Late in 68 runs: 0 |
 | `make run-long-live` (600 s) | 0 | 179816 signals, `unaccounted 0`. Issued equals the sink totals (URGENT 29542, COMMAND 752, BACKGROUND 149522). 4 late URGENT, all inside guest stalls; 111 stalls over 5 ms, worst 49.7 ms |
 | `make run-live-restart` (300 s, four kills) | 0 | Each node restarted once, `unaccounted 0`, PASS. Issued URGENT 14334, COMMAND 371, BACKGROUND 203850, every issued signal accounted or waiting to be closed. 1 late URGENT, inside a guest stall. The panel showed both books kept |
 
-The arm series, scenarios, S2 series and single checks ran on the guest boot of 07:21; `run-flood-hang` stopped the guest twice (a guest stop, F-032), and the later checks ran on the boot of 20:09.
+The arm series, scenarios, S2 series and single checks ran on the guest boot of 07:21; `run-flood-hang` stopped the guest twice, and the later checks ran on the boot of 20:09.
 
 Guest after all runs:
 
@@ -2467,12 +2473,12 @@ QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 
 ## 2026-11-25 21:38 – 23:40 +06 · the planned stop at the eye: margin from the URGENT deadline, delay as extra path
 
-What changed (decisions D-089 to D-091):
+What changed:
 
-- **A stop margin taken from the network's promise, written down before any run.** The margin is the URGENT deadline times the approach speed: 31 ms (D-058) × 250 mm/s (D-079) = 7.75 mm. The planned stop point is 7.75 mm from the eye. "person in" is issued when the tool is 7.75 + 25.0 mm (the braking path) = 32.75 mm from the eye, so with no delay the arm rests at the planned point and every millisecond of delay is 0.25 mm past it. A chain that keeps its deadline cannot touch the eye; a chain that misses it does. Checked with the arm model on the host before the runs: the event comes 668 141 101 ns into the approach; with no delay the tool rests 7.754 mm from the eye (4 µm is the curvature of the tool path); 31 ms of delay leaves 0.004 mm, 35 ms touches. The arm parameters of D-079 are unchanged; `run-arm-stop` keeps its random event.
-- **The event at the computed instant.** When the arm model starts the approach, the sink writes the start time to a small shared memory object (`/signal-sink-arm`). `echo 'person plan' > /dev/signal-source` wakes a zone sensor thread in source (URGENT priority, 30); it reads the start from shared memory, not over the network, sleeps to start + 668.141101 ms with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` and issues "person in" with that instant as the event time. The time the thread wakes late counts in the delay to the brake. Every run checks, from the model's own track, that the tool was 32.75 ± 0.05 mm from the eye at the event; a run off by more fails and is left out of the numbers (D-091).
+- **A stop margin taken from the network's promise, written down before any run.** The margin is the URGENT deadline times the approach speed: 31 ms (the URGENT deadline, section "2026-11-24 01:40 +06 · class deadlines and a flood that drops") × 250 mm/s (the approach speed) = 7.75 mm. The planned stop point is 7.75 mm from the eye. "person in" is issued when the tool is 7.75 + 25.0 mm (the braking path) = 32.75 mm from the eye, so with no delay the arm rests at the planned point and every millisecond of delay is 0.25 mm past it. A chain that keeps its deadline cannot touch the eye; a chain that misses it does. Checked with the arm model on the host before the runs: the event comes 668 141 101 ns into the approach; with no delay the tool rests 7.754 mm from the eye (4 µm is the curvature of the tool path); 31 ms of delay leaves 0.004 mm, 35 ms touches. The arm parameters are unchanged; `run-arm-stop` keeps its random event.
+- **The event at the computed instant.** When the arm model starts the approach, the sink writes the start time to a small shared memory object (`/signal-sink-arm`). `echo 'person plan' > /dev/signal-source` wakes a zone sensor thread in source (URGENT priority, 30); it reads the start from shared memory, not over the network, sleeps to start + 668.141101 ms with `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` and issues "person in" with that instant as the event time. The time the thread wakes late counts in the delay to the brake. Every run checks, from the model's own track, that the tool was 32.75 ± 0.05 mm from the eye at the event; a run off by more fails and is left out of the numbers.
 - **Every URGENT issued is listed after stop**, so losses in a row can be counted exactly.
-- **The planned stop series**: 34 calm and 34 flooded runs of our network in one guest boot, D-077 watchdog on every run; a replay file per run in the D-085 format plus `plan_point_mm`, `event_eye_mm`, `extra_path_mm`, `past_plan_mm` and the fate of every flagged URGENT up to the brake. The target that ran it is no longer in the tree.
+- **The planned stop series**: 34 calm and 34 flooded runs of our network in one guest boot, series watchdog on every run; a replay file per run in the format of section "2026-11-25 19:10 – 21:04 +06 · the stop signal is accounted; the arm stop on our network" plus `plan_point_mm`, `event_eye_mm`, `extra_path_mm`, `past_plan_mm` and the fate of every flagged URGENT up to the brake. The target that ran it is no longer in the tree.
 
 One build for every arm result below:
 
@@ -2484,7 +2490,7 @@ ec5cc20d70f870ec9ab44af84b8becf21487ffbc  sink
 
 ### The planned stop on our network (21:53 – 22:10, one guest boot)
 
-68 runs of our network, 0 failed on the guest. Logs: `build/arm/runs/20261125-215226/`, replay files in its `replay/`. The Mac load average was 2.8–3.5 before and after. Trial runs before the series (`build/b29/smoke/`) are not in the numbers.
+68 runs of our network, 0 failed on the guest. Logs: `build/arm/runs/20261125-215226/`, replay files in its `replay/`. The Mac load average was 2.8–3.5 before and after. Trial runs before the series are not in the numbers.
 
 The tool at the event: 32.750 mm from the eye with an error of 0.000 mm in every run.
 
@@ -2501,7 +2507,7 @@ The tool at the event: 32.750 mm from the eye with an error of 0.000 mm in every
 | zone sensor woke after the planned instant: median / worst | 1.61 / 2.95 ms | 1.37 / 2.64 ms |
 | late URGENT or COMMAND outside guest stalls and faults | 0 | 0 |
 
-**Run for the video** (D-086): **ours-flood-11**, rest 6.91 mm from the eye, 0.84 mm past the planned point, delay 3.360 ms, stop signal delivered.
+**Run for the video** (the flooded run that came closest to the eye): **ours-flood-11**, rest 6.91 mm from the eye, 0.84 mm past the planned point, delay 3.360 ms, stop signal delivered.
 
 ### Checks after the change
 
@@ -2512,15 +2518,15 @@ The tool at the event: 32.750 mm from the eye with an error of 0.000 mm in every
 | `scripts/s2-series.sh 10` | 0 each | n below 100 in 0 of 10, n 322–326. Gaps over 40 ms in runs 04, 05, 07 (up to 83.4 ms); late only in run 07: 3, all inside guest stalls |
 | `make run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `panel-check`, `run-hold-urgent` | 0 each | `unaccounted 0` wherever it is printed. Late signals only in `run-stop`, all 11 inside its fault |
 | `make run-arm-stop` | 0 | calm: delay median 2.472 ms, worst 3.903 ms, 34 of 34 short of the eye and in the 10 mm margin; flood: 0.723 / 1.048 ms, 34 of 34. Late outside stalls 0 |
-| `make run-flood-hang` ×5 | 4 passed, **1 failed** | the failure is a guest stop (F-032) in the mute variant with relay A under `SIGSTOP`, run 02. The guest was restarted; the 5 tries are 2 + 3 |
+| `make run-flood-hang` ×5 | 4 passed, **1 failed** | the failure is a guest stop in the mute variant with relay A under `SIGSTOP`, run 02. The guest was restarted; the 5 tries are 2 + 3 |
 | `make run-long-flood` ×5 | 0 each | `failed 0 of 5` |
-| `make measure` (N=34) | 0 | R5 0, late 0 of 68. URGENT median calm 1699504 ns (p99 5278992), flood 1759000 ns (p99 4388000): **over the 1.19 ms flood ceiling of D-051**. See the A/B below |
+| `make measure` (N=34) | 0 | R5 0, late 0 of 68. URGENT median calm 1699504 ns (p99 5278992), flood 1759000 ns (p99 4388000): **over the 1.19 ms ceiling for the flood URGENT median of `make measure`**. See the A/B below |
 | `make run-long-live` (600 s) | 0 | 184680 signals, `unaccounted 0`; issued equals the sink totals (URGENT 29442, COMMAND 750, BACKGROUND 154488). 6 late URGENT or COMMAND, all inside guest stalls; 334 stalls over 5 ms, worst 115.9 ms |
 | `make run-live-restart` (300 s, four kills) | 0 | PASS; every issued URGENT, COMMAND and BACKGROUND is accounted or waits to be closed |
 
-**`make measure` A/B on one guest boot, right after the checks (23:34–23:40):** the B28 build (`2ef8f06`, rebuilt from a worktree; SHA-1 equal to the B28 table) and this batch's build in turn, N=34 each. URGENT median calm / flood: B28 896504 / 846504 ns, B29 857496 / 849504 ns, B28 866992 / 905504 ns, B29 801496 / 788000 ns. R5 0 and late 0 in all four. Both builds are under 1.19 ms; the difference between the builds is smaller than between two runs of one build. The 1.70–1.76 ms of the measure in the chain is not this batch's code; it ran right after `run-long-flood` with the Mac at a load average of 5–7, and the cause was not measured further.
+**`make measure` A/B on one guest boot, right after the checks (23:34–23:40):** the build before the planned stop (`2ef8f06`, the build of section "2026-11-25 19:10 – 21:04 +06 · the stop signal is accounted; the arm stop on our network", rebuilt from a worktree; SHA-1 equal to the table there) and the planned-stop build in turn, N=34 each. URGENT median calm / flood: before 896504 / 846504 ns, planned stop 857496 / 849504 ns, before 866992 / 905504 ns, planned stop 801496 / 788000 ns. R5 0 and late 0 in all four. Both builds are under 1.19 ms; the difference between the builds is smaller than between two runs of one build. The 1.70–1.76 ms of the measure in the chain is not the planned-stop code; it ran right after `run-long-flood` with the Mac at a load average of 5–7, and the cause was not measured further.
 
-The guest stopped twice during the checks (a guest stop, F-032): `make scenarios` run 02 at 22:18 and `run-flood-hang` run 02 at 22:50. After the first stop the guest booted without its disk: the QEMU descriptor `disk-qemu.vmdk` was cut at 512 bytes (F-035); it was rewritten with the person's consent and the guest booted at 22:29. The checks above all ran on the boots of 22:29 and 22:59; the first `make scenarios` series (1 of 2 passed before the stop) is not in the table. The arm series ran on the boot of 20:09. The Mac load average was 4.5–7 during the checks; D-076 asks for a free host, and the stall counts (334 in `run-long-live` against 111 in B28) show it was not.
+The guest stopped twice during the checks: `make scenarios` run 02 at 22:18 and `run-flood-hang` run 02 at 22:50. After the first stop the guest booted without its disk: the QEMU descriptor `disk-qemu.vmdk` was cut at 512 bytes; it was rewritten with the person's consent and the guest booted at 22:29. The checks above all ran on the boots of 22:29 and 22:59; the first `make scenarios` series (1 of 2 passed before the stop) is not in the table. The arm series ran on the boot of 20:09. The Mac load average was 4.5–7 during the checks; the guest numbers assume a free Mac (section "Where the guest stalls come from"), and the stall counts (334 in `run-long-live` against 111 in section "2026-11-25 19:10 – 21:04 +06 · the stop signal is accounted; the arm stop on our network") show it was not.
 
 Guest after all runs:
 
@@ -2528,20 +2534,20 @@ Guest after all runs:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-## 2026-11-27 · replay of a B29 run
+## 2026-11-27 · replay of one run of the planned-stop series
 
-The replay video uses one real run from the B29 series `build/arm/runs/20261125-215226/` (2026-11-25 21:52, one guest boot): `ours-flood-11`. `build/` is not tracked, so the run was copied byte for byte into `replay/b29/`. The log is stored as `.txt` because the commit hook blocks `*.log`. Neither file contains secrets or local host paths (grep for `/Users/`, user name, `password`, `token`, `PRIVATE`, `ssh-`, `@`: 0 matches).
+The replay video uses one real run from the planned-stop series of the section above, `build/arm/runs/20261125-215226/` (2026-11-25 21:52, one guest boot): `ours-flood-11`. `build/` is not tracked, so the run was copied byte for byte into `replay/kept-run/`. The log is stored as `.txt` because the commit hook blocks `*.log`. Neither file contains secrets or local host paths (grep for `/Users/`, user name, `password`, `token`, `PRIVATE`, `ssh-`, `@`: 0 matches).
 
 SHA-256 of the originals (the copies hash the same):
 
 ```text
-022f4859296da7266c848d4a61a69310b026d5b40a4490340cffb89cf54f2f1e  ours-flood-11.log          -> replay/b29/ours-flood-11.txt
-94b6fcfc9ece80b6cc9d9a70d0033b2ebb27401e61ea4ce7e92d466bf9405e21  replay/ours-flood-11.json  -> replay/b29/ours-flood-11.json
+022f4859296da7266c848d4a61a69310b026d5b40a4490340cffb89cf54f2f1e  ours-flood-11.log          -> replay/kept-run/ours-flood-11.txt
+94b6fcfc9ece80b6cc9d9a70d0033b2ebb27401e61ea4ce7e92d466bf9405e21  replay/ours-flood-11.json  -> replay/kept-run/ours-flood-11.json
 ```
 
-### Replay in Rerun (B31, 2026-11-27 22:14 +06)
+### Replay in Rerun (2026-11-27 22:14 +06)
 
-`make replay-rrd` turns the kept run into `build/replay/b29.rrd` (Rerun 0.44.0, pinned). The arm pose in 3D comes from the sink's own model (`src/common/arm_model.c`, run again by `scripts/arm-replay-pose.c` at the brake instant from the log); every 2 ms frame must match the logged tip-to-eye distance within 0.01 mm. The take plays on a screen-time timeline: the approach 10 times slower up to 20 ms before "person in", then 50 times slower; it ends on the frame where the arm is at rest (+203.859 ms) and holds it for 1.5 s, 19.174 s in all. Output (2026-12-06):
+`make replay-rrd` turns the kept run into `build/replay/ours-flood-11.rrd` (Rerun 0.44.0, pinned). The arm pose in 3D comes from the sink's own model (`src/common/arm_model.c`, run again by `scripts/arm-replay-pose.c` at the brake instant from the log); every 2 ms frame must match the logged tip-to-eye distance within 0.01 mm. The take plays on a screen-time timeline: the approach 10 times slower up to 20 ms before "person in", then 50 times slower; it ends on the frame where the arm is at rest (+203.859 ms) and holds it for 1.5 s, 19.174 s in all. Output (2026-12-06):
 
 ```text
 ours-flood-11: 437 frames, model vs journal worst 0.001 mm (limit 0.01)
@@ -2551,12 +2557,12 @@ camera: whole arm at 958 mm, close-up at 12.06 mm; take 19.174 s on screen (appr
   ours     +3.360 ms  URGENT #2259 reaches the arm: delivered in time
   ours     +3.360 ms  brake engaged, 3.360 ms after person in, tip 31.91 mm from the eye
   ours   +203.859 ms  arm at rest 6.91 mm from the eye (first 2 ms frame at rest)
-wrote build/replay/b29.rrd
+wrote build/replay/ours-flood-11.rrd
 ```
 
 Snapshots of the window: the first shot of the take, the whole arm (`evidence/replay-ours-start.png`, SHA-256 `22303a4fc3f197a0bc11bc11e96659a428d122db6f3d11c9822accedb295d34d`), and the arm at rest at +203.859 ms (`evidence/replay-ours-stop.png`, SHA-256 `8fb94c742bccb07bc0a65fd89691cd9efb85bf778d24260fbb5638a77e6b59d8`).
 
-Guest check after the batch (host-only change, `git diff --stat main -- src/` empty), 22:15:53–22:16:28 +06:
+Guest check after the replay work (host-only change, `git diff --stat main -- src/` empty), 22:15:53–22:16:28 +06:
 
 ```text
 up.sh exit 0

@@ -3,7 +3,8 @@
 Run from the project root after build/replay/arm-replay-pose is built
 (make test does both). Standard library only; Rerun is not needed.
 Expected numbers are the results of this run in the planned-stop series
-(QNX_EVIDENCE.md, "The planned stop on our network"), not read back from
+(QNX_EVIDENCE.md, "The planned stop on our network (21:53 – 22:10, one
+guest boot)"), not read back from
 the files under test.
 """
 
