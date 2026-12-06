@@ -38,5 +38,6 @@ ntoaarch64-gcc "${CFLAGS[@]}" -o build/telemetry \
     src/common/latency_stats.c src/common/net_state.c \
     src/common/signal_msg.c -lsocket -lsecpol
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/stall-probe src/stall-probe/stall_probe.c
-# Test tool: a next node that takes one URGENT and never answers (F-033).
+# Test tool: a next node that takes one URGENT and never answers, for
+# make run-hold-urgent.
 ntoaarch64-gcc "${CFLAGS[@]}" -o build/hold-next tests/qnx/hold_next.c

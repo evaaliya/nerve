@@ -2,7 +2,7 @@
 # Runs on the QNX guest. Live source: path, commands, flood, mute.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -41,7 +41,7 @@ slay -Q -f telemetry >/dev/null 2>&1 || true
 slay -Q -f source >/dev/null 2>&1 || true
 slay -Q -f relay >/dev/null 2>&1 || true
 slay -Q -f sink >/dev/null 2>&1 || true
-# qconn keeps TCP 8000 (F-026). The panel reads telemetry on that port.
+# qconn keeps TCP 8000 and ignores SIGTERM. The panel reads telemetry on that port.
 slay -Q -f -s SIGKILL qconn >/dev/null 2>&1 || true
 i=0
 while [ "$i" -lt 20 ]; do
@@ -132,7 +132,7 @@ if grep 'dropped signal' /tmp/relay-a.out | grep -v 'class BACKGROUND' >/dev/nul
 fi
 # A late URGENT puts the sink in SAFE, as it should. Before mute that is
 # allowed only when a late URGENT came first; the late check at the end
-# fails the run unless that URGENT was inside a guest stall (D-064).
+# fails the run unless that URGENT was inside a guest stall.
 if grep 'sink: state SAFE' /tmp/sink.out >/dev/null 2>&1; then
     if ! awk '
         /^sink: late signal [0-9]+ class URGENT / { late = 1 }
@@ -261,7 +261,7 @@ fi
 if ! grep 'sink: unaccounted 0' /tmp/sink.out >/dev/null; then
     fail "unaccounted is not 0"
 fi
-# A late URGENT or COMMAND passes only inside a guest stall (D-064).
+# A late URGENT or COMMAND passes only inside a guest stall.
 if ! /tmp/qnx-late-check.sh check late-check; then
     fail "a late URGENT or COMMAND was not inside a guest stall"
 fi

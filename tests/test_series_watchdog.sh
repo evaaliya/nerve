@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/series.sh ends a run that hangs (B26): the run is killed after
+# scripts/series.sh ends a run that hangs: the run is killed after
 # SERIES_LIMIT_S, the guest is checked, and the series goes on when the
 # guest answers or stops with exit 3 when it does not. No guest is used:
 # SERIES_MAKE, SERIES_GUEST_CHECK and SERIES_GUEST_CLEAN stand in for

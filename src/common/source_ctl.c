@@ -96,7 +96,7 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
             ctl->wake |= SOURCE_WAKE_URGENT;
         }
     } else if (strcmp(cmd, "person plan") == 0) {
-        /* The zone sensor issues "person in" at the planned point (D-090). */
+        /* The zone sensor issues "person in" at the planned point. */
         if (ctl->person_in) {
             snprintf(ctl->error, sizeof ctl->error, "person already in");
             return -1;
@@ -267,7 +267,8 @@ void source_schedule_restart(uint32_t class_id, int64_t now_ns,
 
 /*
  * The next time after a class was taken at now_ns: the previous time
- * plus whole periods, the first one after now (D-081).
+ * plus whole periods, the first one after now, so the schedule does
+ * not drift.
  */
 static int64_t next_due(int64_t prev_ns, int64_t now_ns, int64_t period)
 {

@@ -3,9 +3,9 @@
 
 /*
  * Numbers a relay dropped that no close or manifest has carried yet
- * (D-062). The list lives in shared memory, so a relay the supervisor
+ * The list lives in shared memory, so a relay the supervisor
  * restarts still marks them dropped instead of letting sink count them
- * lost (D-063). No QNX headers.
+ * lost. No QNX headers.
  *
  * Adding writes the number, then the count. Forgetting compacts the
  * array forward and then writes the count, so a death in the middle

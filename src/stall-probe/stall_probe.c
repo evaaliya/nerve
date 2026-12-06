@@ -5,12 +5,12 @@
  * signal class, wakes every 10 ms on an absolute CLOCK_MONOTONIC time
  * and prints each wake-up that came more than the threshold late. If
  * the network is late at the same moments, the whole guest stopped, not
- * the network (B22).
+ * the network.
  *
  * usage: stall-probe <seconds> [threshold-ms]
  *        stall-probe now    prints CLOCK_MONOTONIC in ms and exits, so a
  *                           check can mark its own fault on the clock the
- *                           sink and the probe print (D-064)
+ *                           sink and the probe print
  */
 
 #include <errno.h>

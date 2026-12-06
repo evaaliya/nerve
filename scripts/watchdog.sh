@@ -7,7 +7,7 @@
 # network nodes on the guest are stopped); 3 when it ran past LIMIT_S and
 # the guest does not answer (the QEMU serial log is copied to
 # LOG_DIR/LABEL-serial.log). Lines from the watchdog go to stderr.
-# A guest kernel stop (F-032) hung a series for 33 minutes in B26 (D-077).
+# A guest stop once hung a series for 33 minutes; this limit ends that.
 #
 # WATCHDOG_GUEST_CHECK, WATCHDOG_GUEST_CLEAN and WATCHDOG_SERIAL replace
 # the ssh check, the ssh clean-up and the serial log path

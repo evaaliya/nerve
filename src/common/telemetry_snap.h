@@ -3,7 +3,7 @@
 
 /*
  * Snapshot text for the host panel. No QNX headers and no clock:
- * the caller passes every number (D-054). A lost report is replaced
+ * the caller passes every number. A lost report is replaced
  * by the next one, so each report carries totals, not a delta.
  *
  * Nodes are source, relay-a, relay-b, sink, in that order.
@@ -47,7 +47,7 @@ struct telem_class {
 };
 
 /*
- * Whether the books outlived restarts (D-063). source reports its own
+ * Whether the books outlived restarts. source reports its own
  * part and the numbers that wait to be closed, sink its own part. A
  * reset is 1 when a restarted node found no books to go on from.
  */
@@ -60,7 +60,7 @@ struct telem_books {
 };
 
 /*
- * The arm in the sink (D-080). Integers only: joint angles in
+ * The arm in the sink. Integers only: joint angles in
  * milliradians, eye distance in micrometres, tool speed in
  * micrometres per second. have is 0 until a sink sent one.
  */
@@ -140,7 +140,7 @@ int telem_snapshot_format(const struct telem_snapshot *snap, char *buf,
 /*
  * The same snapshot with the arm line before "end", for a client that
  * asked for it by sending "arm". The plain format stays as it was, so
- * the panel of B21 reads it unchanged. "arm none" until a sink reported.
+ * the host panel reads it unchanged. "arm none" until a sink reported.
  */
 int telem_snapshot_format_arm(const struct telem_snapshot *snap, char *buf,
                               size_t cap);

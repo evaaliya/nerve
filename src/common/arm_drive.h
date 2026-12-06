@@ -2,7 +2,7 @@
 #define ARM_DRIVE_H
 
 /*
- * The arm in the sink (D-080). Two threads share struct arm_link:
+ * The arm in the sink. Two threads share struct arm_link:
  * the receive thread writes it, the model thread reads it. No locks:
  * the receive thread never waits for the model, so the arm cannot delay
  * an URGENT. The zone flag is one atomic word, written last; a joint
@@ -21,7 +21,7 @@ struct arm_link {
     int64_t person_since_ns;
     int64_t event_ns;
     int64_t stop_issued_ns;
-    /* Number of the URGENT that turned the zone on (D-085). */
+    /* Number of the URGENT that turned the zone on: the stop signal. */
     uint64_t stop_number;
     /* Issue time of the newest URGENT that set the zone. */
     int64_t zone_issued_ns;
@@ -95,7 +95,7 @@ enum arm_brake_reason {
 };
 
 /*
- * The track for the replay (D-085): the tool's eye distance on a fixed
+ * The track for the replay: the tool's eye distance on a fixed
  * grid of model time from the start of an approach (the first step with
  * a joint target unlike the last) to its end. Points are computed on the
  * grid even when a model step comes late. The model thread writes it;

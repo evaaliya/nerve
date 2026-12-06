@@ -3,7 +3,7 @@
 # after it has read snapshots, killed telemetry, and continued it.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -17,7 +17,7 @@ slay -Q -f telemetry >/dev/null 2>&1 || true
 slay -Q -f source >/dev/null 2>&1 || true
 slay -Q -f relay >/dev/null 2>&1 || true
 slay -Q -f sink >/dev/null 2>&1 || true
-# qconn ignores SIGTERM and keeps TCP 8000 (F-026). slay's default is SIGTERM.
+# qconn ignores SIGTERM and keeps TCP 8000. slay's default is SIGTERM.
 slay -Q -f -s SIGKILL qconn >/dev/null 2>&1 || true
 i=0
 while [ "$i" -lt 20 ]; do
@@ -69,7 +69,7 @@ cat /tmp/relay-b.out 2>/dev/null || true
 echo "--- sink ---"
 cat /tmp/sink.out 2>/dev/null || true
 # Stopping or killing telemetry must not delay the network: a late
-# URGENT or COMMAND passes only inside a guest stall (D-064).
+# URGENT or COMMAND passes only inside a guest stall.
 late_status=0
 /tmp/qnx-late-check.sh check late-check || late_status=$?
 if [ "$status" -eq 0 ] && [ "$late_status" -ne 0 ]; then

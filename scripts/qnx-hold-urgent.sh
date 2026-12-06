@@ -1,13 +1,13 @@
 #!/bin/sh
-# Runs on the QNX guest (F-033). The next node of source takes one URGENT
+# Runs on the QNX guest. The next node of source takes one URGENT
 # and never answers or receives again (hold-next), as relay A stopped
 # between its receive and its reply. source must still end its run:
 # report that the timer thread is stuck, give up on the manifest within
-# 45 s, and finish exiting once the next node dies (D-071). pidin is
+# 45 s, and finish exiting once the next node dies. pidin is
 # taken while it hangs, before anything is killed.
 set -u
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"

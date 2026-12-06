@@ -31,7 +31,7 @@ int issued_ring_push(struct issued_ring *ring, uint64_t number,
     slot->reserved = 0;
     slot->issued_ns = issued_ns;
     /* The commit: the ring may live in shared memory and outlive a
-       SIGKILL, so the item is whole before it is counted (D-063). */
+       SIGKILL, so the item is whole before it is counted. */
     __atomic_store_n(&ring->count, ring->count + 1, __ATOMIC_RELEASE);
     return 0;
 }

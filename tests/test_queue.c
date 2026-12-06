@@ -429,7 +429,7 @@ int main(void)
 
     /*
      * The URGENT forward thread takes only URGENT, the other forward
-     * thread everything else (D-074).
+     * thread everything else.
      */
     signal_queue_init(&q);
     push(&q, 1, SIGNAL_CLASS_URGENT, 10, 1);

@@ -1,5 +1,5 @@
 #!/bin/sh
-# One arm stop on the live network (D-080, D-082). The arm starts at
+# One arm stop on the live network. The arm starts at
 # home; "arm eye" sends it toward the eye at 250 mm/s; "person in" comes
 # at a random moment 200-560 ms into the approach. The sink prints one
 # "sink: arm-stop" line with the delay from the event to the brake and
@@ -7,15 +7,15 @@
 # source, relay and sink are taken from /tmp, where make upload puts
 # them. The run passes when the nodes exit 0, every signal is accounted,
 # and the track of the approach ended with a stop or a touch of the eye
-# (D-085); the report judges the stop.
-# EVENT random (default) is the B27 scene: "person in" at a random moment.
-# EVENT plan (D-089, D-090): "person plan" asks the zone sensor in source
+# (the 2 ms track in the run log); the report judges the stop.
+# EVENT random (default): "person in" at a random moment, as above.
+# EVENT plan: "person plan" asks the zone sensor in source
 # to issue "person in" when the tool is 7.75 + 25.0 mm from the eye; the
 # run then also needs the source line "person-plan approach_start_ns".
 #   qnx-arm-stop.sh calm|flood [run-number] [random|plan]
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"

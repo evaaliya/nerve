@@ -2,7 +2,8 @@
 #define TELEMETRY_PUB_H
 
 /*
- * Non-blocking delivery toward telemetry (D-054). The signal thread
+ * Non-blocking delivery toward telemetry, which is never on the signal
+ * path. The signal thread
  * never calls send: it copies a report if the slot is free. A missed
  * copy is replaced by the next report, which carries totals.
  */
@@ -24,7 +25,7 @@ void telem_pub_post(const char *text, size_t n);
 
 /*
  * A second slot for a second report of the same process (the arm of the
- * sink, D-080). Never waits; the publisher sends both slots.
+ * sink). Never waits; the publisher sends both slots.
  */
 void telem_pub_post_aux(const char *text, size_t n);
 

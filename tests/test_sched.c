@@ -1,5 +1,5 @@
 /*
- * The priorities of the three classes and of the node itself (D-033).
+ * The priorities of the three classes and of the node itself.
  */
 #include "signal_sched.h"
 

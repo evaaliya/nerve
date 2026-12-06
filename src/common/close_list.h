@@ -2,7 +2,8 @@
 #define CLOSE_LIST_H
 
 /*
- * Closing issued numbers while the live network runs (D-062).
+ * Closing issued numbers while the live network runs, so the live run
+ * has no length limit.
  * No QNX headers and no clock: callers pass the time.
  *
  * source keeps every issued number in a ring until a close message for
@@ -20,7 +21,7 @@
 #define CLOSE_PERIOD_NS 250000000LL
 /*
  * Age before a number is closed. The slowest BACKGROUND under the 50 ms
- * flood took 114 ms end to end (D-060); a relay that loses its next node
+ * flood took 114 ms end to end; a relay that loses its next node
  * drains its queue as lost at once.
  */
 #define CLOSE_SETTLE_NS 1000000000LL

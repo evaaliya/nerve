@@ -2,11 +2,11 @@
 # Runs on the QNX guest. Relay A stops (SIGSTOP) while the flood is on.
 # The flood send has a 5 s limit: the flood thread must report it and
 # stop instead of waiting forever, and /dev/signal-source must still
-# answer while that happens (D-061). The ledger is not checked here:
+# answer while that happens. The ledger is not checked here:
 # with relay A stopped the chain is broken on purpose.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -21,7 +21,8 @@ esac
 
 fail() {
     echo "flood-hang: FAIL $1" >&2
-    # Thread states first, before any signal or kill changes them (F-033).
+    # Thread states first, before any signal or kill changes them: they
+    # show which thread of source is stuck and on what.
     echo "--- pidin at the failure, before any kill ---"
     echo "pids: source ${source_pid:-?} relay A ${relay_a:-?} relay B ${relay_b:-?} sink ${sink_pid:-?}"
     pidin -p source 2>&1 || true
@@ -89,10 +90,10 @@ fi
 # 5 s, the flood thread is given up after 6 s more, and the manifest has
 # 20 s. If relay A took an URGENT and stopped before its reply, the watch
 # thread of source sees the timer thread stuck after 6 s and ends the
-# run the same way (F-033). A thread waiting for a reply from a
+# run the same way. A thread waiting for a reply from a
 # name_attach channel cannot be torn down until the relay replies or
 # dies, so the process finishes exiting only when relay A is killed, as
-# the supervisor would (D-061).
+# the supervisor would.
 i=0
 while [ "$i" -lt 225 ]; do
     kill -0 "$source_pid" >/dev/null 2>&1 || break
@@ -117,7 +118,7 @@ else
     echo "flood-hang: the flood thread was not stuck in a send"
 fi
 # relay A took a timer-thread signal and stopped before its reply: the
-# watch thread of source ends the run without the timer thread (F-033).
+# watch thread of source ends the run without the timer thread.
 if grep 'the timer thread is stuck' /tmp/source.out >/dev/null 2>&1; then
     echo "flood-hang: the timer thread was stuck waiting for a reply; the watch thread ended the run"
 fi

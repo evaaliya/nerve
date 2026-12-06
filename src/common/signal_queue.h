@@ -4,8 +4,10 @@
 /*
  * Bounded queue of signals. No QNX headers and no clock: the caller
  * passes the arrival time and the arrival order. Not thread-safe.
- * Ordering and a full push that changes nothing are D-034.
- * Evicting the newest item of one class is D-042 and D-044.
+ * Pop takes the most urgent class first, in arrival order within a
+ * class. A push to a full queue changes nothing. A full relay frees room
+ * by evicting the newest BACKGROUND, or with no BACKGROUND queued the
+ * newest COMMAND (for an arriving URGENT).
  * URGENT is never evicted. Push itself never evicts.
  */
 
@@ -75,7 +77,7 @@ size_t signal_queue_count(const struct signal_queue *q);
 
 /*
  * The relay has a forward thread for URGENT and one for the other
- * classes (D-074). These take part of the queue in the same order as
+ * classes, so an URGENT never waits for a send already under way. These take part of the queue in the same order as
  * signal_queue_pop.
  *
  * signal_queue_pop_class: the item of class_id that leaves first.

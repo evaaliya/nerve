@@ -8,10 +8,10 @@
 # source: one death of source, then the supervisor restarts it.
 # Every mode runs stall-probe beside the network. Each late URGENT or
 # COMMAND must fall inside a guest stall or inside the fault the mode
-# caused on purpose, or the run fails (qnx-late-check.sh, D-064).
+# caused on purpose, or the run fails (qnx-late-check.sh).
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -23,7 +23,7 @@ LATE=/tmp/qnx-late-check.sh
 # Waits until a node has registered its name, as the supervisor does
 # before it starts the next node. Without this the burst could reach
 # relay B before the sink was up, and every signal of the run waited
-# about 30 ms in relay B (B24, D-066).
+# about 30 ms in relay B.
 wait_name() {
     w=0
     while [ ! -e "/dev/name/local/$1" ]; do
@@ -167,7 +167,7 @@ slay -Q -f telemetry >/dev/null 2>&1 || true
 slay -Q -f source >/dev/null 2>&1 || true
 slay -Q -f relay >/dev/null 2>&1 || true
 slay -Q -f sink >/dev/null 2>&1 || true
-# qconn ignores SIGTERM and keeps TCP 8000 (F-026). slay's default is SIGTERM.
+# qconn ignores SIGTERM and keeps TCP 8000. slay's default is SIGTERM.
 slay -Q -f -s SIGKILL qconn >/dev/null 2>&1 || true
 
 rm -f /tmp/supervisor.out /tmp/sink.out /tmp/relay-a.out /tmp/relay-b.out /tmp/source.out

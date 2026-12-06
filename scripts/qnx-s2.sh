@@ -1,10 +1,10 @@
 #!/bin/sh
 # Live BACKGROUND flood for a fixed window. Each batch is larger than
-# the ordinary relay queue and repeats until flood is turned off (D-059).
+# the ordinary relay queue and repeats until flood is turned off.
 # This is not the counted pack used by make run-flood.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -75,8 +75,7 @@ if ! grep 'sink: state NORMAL' /tmp/sink.out >/dev/null 2>&1; then
     fail "sink did not reach NORMAL"
 fi
 
-# Receive threads wait for the next message at URGENT priority (D-068,
-# D-073). A thread that waits at 10 stays READY behind the flood work at
+# Receive threads wait for the next message at URGENT priority. A thread that waits at 10 stays READY behind the flood work at
 # 12 before it reaches MsgReceive, and an URGENT sent to it waits too.
 k=0
 low=""
@@ -133,7 +132,7 @@ echo "--- relay B ---"
 cat /tmp/relay-b.out
 echo "--- sink (exit $sink_status) ---"
 cat /tmp/sink.out
-# The scenario report reads these lines; its rows decide (D-064).
+# The scenario report reads these lines; its rows decide.
 /tmp/qnx-late-check.sh check late-check || true
 
 if [ "$source_status" -ne 0 ]; then

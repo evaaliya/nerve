@@ -326,7 +326,7 @@ static void test_merge(void)
                telem_snapshot_merge_report(&snap, NULL), -1);
 }
 
-/* D-080: the arm report and the snapshot a client asked with the arm. */
+/* The arm report and the snapshot a client asked with the arm. */
 static void test_arm(void)
 {
     struct telem_snapshot snap;

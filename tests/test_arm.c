@@ -295,7 +295,7 @@ static void test_late_and_early(void)
 }
 
 /*
- * The track for the replay (D-085): the tool's eye distance on a 2 ms
+ * The track for the replay: the tool's eye distance on a 2 ms
  * grid of model time from the start of the approach to the stop or the
  * touch, even when a model step is late.
  */
@@ -444,7 +444,7 @@ static double track_eye_at(const struct arm_track *tr, int64_t t)
 }
 
 /*
- * One planned approach (D-089, D-090): the target arrives between model
+ * One planned approach: the target arrives between model
  * steps, steps come late by up to 1.9 ms, "person in" is issued at the
  * approach start plus the planned time, and the brake follows delay_ms
  * later. *event_m: eye distance at the event by the track; *rest_m: where

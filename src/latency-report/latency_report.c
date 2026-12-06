@@ -2,8 +2,8 @@
  * Host-side summary of sink latency lines. Compiled with the system cc,
  * not qcc. A line that starts with "sink: signal " and does not match the
  * sink format is counted. Other lines are not signal records, so they are
- * left out of that count. The percentile is omitted below 100 samples
- * (D-045).
+ * left out of that count. The percentile is omitted below 100 samples,
+ * where a nearest-rank 99th percentile is not defined.
  *
  * Relay send lines carry arrived, start, and end, and may end with
  * picked. The picked stamp is not part of R5. A less urgent send that
@@ -11,7 +11,7 @@
  * is one R5 violation. A signal that arrives during another send waits
  * start - arrived. An older relay line, without those stamps, is counted
  * as unparsed and does not stop the report. A run is a stall when the
- * median of its relay-B-to-sink hop is above 20 ms (D-048, D-049).
+ * median of its relay-B-to-sink hop is above 20 ms.
  */
 
 #include "latency_stats.h"

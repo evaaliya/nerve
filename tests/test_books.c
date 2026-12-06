@@ -1,5 +1,5 @@
 /*
- * Books that outlive a node (D-063): the live source book, the sink
+ * Books that outlive a node: the live source book, the sink
  * ledger after a restart, the relay drop list, and the repeated close.
  * A death is a copy of the memory at the point the process stopped.
  */
@@ -149,7 +149,7 @@ static void live_book_tests(void)
              SIGNAL_MANIFEST_CAP + 1);
 }
 
-/* The mode of the dead source comes back with its book (D-065). */
+/* The mode of the dead source comes back with its book. */
 static void live_book_mode_tests(void)
 {
     struct live_book_resume r;

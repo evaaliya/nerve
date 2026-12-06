@@ -3,7 +3,7 @@
 # Two runs with the same argument have the same live length (S4).
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -98,6 +98,6 @@ echo "--- relay B ---"
 cat /tmp/relay-b.out 2>/dev/null || true
 echo "--- sink ---"
 cat /tmp/sink.out 2>/dev/null || true
-# The scenario report reads these lines; its rows decide (D-064).
+# The scenario report reads these lines; its rows decide.
 /tmp/qnx-late-check.sh check late-check || true
 exit "$status"

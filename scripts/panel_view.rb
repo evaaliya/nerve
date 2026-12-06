@@ -1,7 +1,7 @@
 # encoding: utf-8
 # frozen_string_literal: false
 
-# Host-panel view of one telemetry snapshot (D-056).
+# Host-panel view of one telemetry snapshot.
 # No clock and no socket: the caller passes the time and the text.
 
 module PanelView
@@ -101,7 +101,7 @@ module PanelView
           "max_ns" => maximum
         }
       when "books"
-        # Books outlived restarts, or a restart reset them (D-063).
+        # Books outlived restarts, or a restart reset them.
         return nil unless parts.length == 11 && snap["books"].nil?
         keys = %w[source_resumes source_reset waiting sink_resumes sink_reset]
         return nil unless keys.each_with_index.all? { |k, i| parts[1 + 2 * i] == k }

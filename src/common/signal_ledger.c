@@ -64,7 +64,7 @@ static void slot_clear(struct signal_ledger_slot *slot, uint64_t number)
 /*
  * A newer number takes a settled slot. The old number's account moves
  * to the retired totals and the slot is cleared: two writes, so the
- * result goes to the journal first and resume redoes it (D-063).
+ * result goes to the journal first and resume redoes it.
  */
 static void hand_over(struct signal_ledger *ledger,
                       struct signal_ledger_slot *slot, uint64_t number)
@@ -88,7 +88,7 @@ static void hand_over(struct signal_ledger *ledger,
 
 /*
  * The slot for number, taking it when it is empty or holds an older
- * settled number. NULL when the slot is still in use (D-062).
+ * settled number. NULL when the slot is still in use.
  */
 static struct signal_ledger_slot *claim(struct signal_ledger *ledger,
                                         uint64_t number)
@@ -124,7 +124,7 @@ int signal_ledger_issue(struct signal_ledger *ledger, uint64_t number,
         return -1;
     }
     /* The class before the flag: a death between them leaves the
-       number not issued, which resume counts as such (D-063). */
+       number not issued, which resume counts as such. */
     if (slot->account == SIGNAL_ACCOUNT_NONE) {
         slot->class_id = class_id;
     }

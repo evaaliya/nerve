@@ -2,10 +2,10 @@
 # Runs on the QNX guest. Live source, flood on for FLOOD_S seconds
 # (default 60). Closes keep the issued list short while the network runs,
 # so the flood holds until it is turned off, URGENT and COMMAND keep
-# going, and every signal is accounted (D-062).
+# going, and every signal is accounted.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -13,7 +13,7 @@ nerve_on() {
 }
 
 FLOOD_S=${1:-60}
-# No line per signal: a minute of flood would fill /tmp (D-062).
+# No line per signal: a minute of flood would fill /tmp.
 SIGNAL_QUIET=1
 export SIGNAL_QUIET
 
@@ -74,7 +74,8 @@ end=$(date +%s)
 echo "long-flood: held ${FLOOD_S} s, $start to $end"
 
 # Only small reads while the network runs: reading the large logs here
-# goes through the same /tmp server the nodes print to (B21).
+# goes through the same /tmp server the nodes print to, and would slow
+# them down.
 cat /dev/signal-source > /tmp/dev-status.txt
 echo 'flood off' > /dev/signal-source
 echo 'stop' > /dev/signal-source
@@ -124,7 +125,7 @@ grep -c 'sink: state DEGRADED' /tmp/sink.out | sed 's/^/long-flood: DEGRADED ent
 [ "$source_status" -eq 0 ] || fail "source exit $source_status"
 [ "$sink_status" -eq 0 ] || fail "sink exit $sink_status"
 grep 'sink: unaccounted 0' /tmp/sink.out >/dev/null || fail "unaccounted is not 0"
-# Each late URGENT or COMMAND must be inside a guest stall (D-064).
+# Each late URGENT or COMMAND must be inside a guest stall.
 /tmp/qnx-late-check.sh check long-flood ||
     fail "a late URGENT or COMMAND was not inside a guest stall"
 grep 'sink: summary URGENT .*lost 0, dropped 0' /tmp/sink.out >/dev/null || fail "URGENT was lost or dropped"

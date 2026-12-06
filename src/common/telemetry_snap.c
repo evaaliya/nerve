@@ -599,7 +599,7 @@ struct parse_flags {
 
 /*
  * books, by kind: source "resumes R reset X waiting W", sink "resumes R
- * reset X", full snapshot all five (D-063).
+ * reset X", full snapshot all five.
  */
 static int take_books(struct telem_snapshot *snap, char **words, int n,
                       struct parse_flags *flags)

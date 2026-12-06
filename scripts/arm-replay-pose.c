@@ -1,7 +1,7 @@
 /*
- * Joint angles for the replay video (B31), from the same arm model the
- * sink runs (src/common/arm_model.c, D-079). The replay files hold only
- * the eye distance on a 2 ms grid (D-085), so the 3D view needs the
+ * Joint angles for the replay video, from the same arm model the
+ * sink runs (src/common/arm_model.c). The replay files hold only
+ * the eye distance on a 2 ms grid, so the 3D view needs the
  * angles back: this program runs the model again from the home pose
  * toward the eye pose, brakes it at the journal's brake time, and prints
  * each grid point. scripts/replay_rrd.py compares the eye distance here

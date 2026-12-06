@@ -1,16 +1,19 @@
 #!/usr/bin/ruby
 # encoding: utf-8
-# Table for S1-S4. The three verdict words are the ones batch B19 prints.
-# A pass is allowed only for a threshold already written in DECISIONS.md.
+# Table for S1-S4. The three verdict words are the ones the table has
+# printed since its first run. A pass is allowed only against a threshold
+# fixed before the runs; the thresholds are the constants below.
 
 PASS = "прошёл".freeze
 FAIL = "не прошёл".freeze
 NONE = "порога нет".freeze
 
-# D-051 (r): R5 violations across the 34+34 measure. Applied as written.
+# R5 violations across the 34+34 measure: at most 31, 10% of the 315
+# counted before the relay receive fix. Fixed before the run.
 R5_MAX = 31
 
-# D-058 deadlines and the R1, R2, R10 thresholds fixed before the B20 run.
+# Class deadlines (signal_msg.h) and the R1, R2, R10 thresholds, fixed
+# before the first live flood run that used them (2026-11-24).
 URGENT_DEADLINE_NS = 31_000_000
 R1_MIN_N = 100
 R10_MEDIAN_DELTA_NS = 5_000_000
@@ -24,7 +27,7 @@ class ScenarioReport
     @paths = paths
     @rows = []
     # Unset means this live window has no absolute median ceiling.
-    # D-051's 1.19 ms stays on make measure. Setting the variable is the
+    # The 1.19 ms ceiling on the flood URGENT median stays on make measure. Setting the variable is the
     # broken-condition check: a ceiling below the latency of this run.
     @r2_max = read_override("SCENARIO_R2_MAX_NS")
   end
@@ -166,7 +169,7 @@ class ScenarioReport
     !row.nil? && accounted(row) >= R1_MIN_N && row[:on_time] == accounted(row)
   end
 
-  # qnx-late-check.sh lines (D-064), summed over every block in the log
+  # qnx-late-check.sh lines, summed over every block in the log
   # (S3 has one per section). nil when the log has none: then late
   # signals were not held against the stall probe.
   def late_check(text)
@@ -204,7 +207,7 @@ class ScenarioReport
     check.nil? ? 0 : check["URGENT"][:stall]
   end
 
-  # R1 with the D-064 rule: every URGENT is on time, or late inside a
+  # R1 with the stall-probe rule of qnx-late-check.sh: every URGENT is on time, or late inside a
   # guest stall the probe saw, and none is late outside one.
   def r1_ok?(row, scenario)
     return false if row.nil? || accounted(row) < R1_MIN_N
@@ -369,7 +372,7 @@ class ScenarioReport
       p99 = p99_ns(flood_urgent)
       # An URGENT above the deadline is late. When every such URGENT
       # was on its way during a guest stall, the samples left are all
-      # within the deadline, so p99 and max of those meet it (D-064).
+      # within the deadline, so p99 and max of those meet it.
       flood_row = summaries(text)["URGENT"]
       above = flood_row ? flood_row[:late] : 0
       set_aside = above > 0 && excused("S2") == above &&
@@ -547,7 +550,7 @@ class ScenarioReport
       median_delta = fault_lat[:median] - calm_lat[:median]
       max_delta = fault_lat[:max] - calm_lat[:max]
       # With late URGENT inside guest stalls set aside, each max is at
-      # most the deadline, so the max delta is too (D-064).
+      # most the deadline, so the max delta is too.
       set_aside = excused("S1") + excused("S4") > 0
       ok = r1_ok?(calm_row, "S1") && r1_ok?(fault_row, "S4") &&
            median_delta.abs <= R10_MEDIAN_DELTA_NS &&

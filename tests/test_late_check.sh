@@ -1,7 +1,7 @@
 #!/bin/sh
 # Host test for scripts/qnx-late-check.sh check: each late URGENT or
 # COMMAND is inside a guest stall, inside a fault of the check, or a
-# failure (D-064). Uses fixtures, no guest.
+# failure. Uses fixtures, no guest.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -57,7 +57,7 @@ expect_line "t: late inside guest stalls whose stall time seen covers the latene
 
 # 2b. A long way that only grazes the stall: the stall cannot explain
 # 49 ms of lateness even if it began a whole probe period before the
-# probe saw it (4990..5001, 11 ms), so the check fails (D-070).
+# probe saw it (4990..5001, 11 ms), so the check fails.
 printf 'sink: late signal 8 class URGENT at 5001 ms, total 80000000 ns\n' > "$dir/sink.out"
 run_check
 expect_status 1 "a grazed stall that does not cover the lateness fails (D-070)"

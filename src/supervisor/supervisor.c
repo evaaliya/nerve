@@ -119,7 +119,8 @@ static int open_name(const char *name)
 }
 
 /*
- * Spawn a child with its own security type (B39, D-106). Without a
+ * Spawn a child with its own security type (nerve_sink_t and so on, one
+ * type per node whoever starts it). Without a
  * policy secpol_posix_spawnattr_settypeid() does nothing; if it fails
  * the child still starts, because QNX says such a failure is not fatal.
  */
@@ -198,7 +199,7 @@ static int start_node(enum role role, int restarted)
         path = "/tmp/sink";
         type = "nerve_sink_t";
         argv[0] = path;
-        /* -r: go on with the dead node's books (D-063). */
+        /* -r: go on with the dead node's books in shared memory. */
         argv[1] = restarted ? "-r" : count_buf;
         argv[2] = restarted ? count_buf : window_buf;
         argv[3] = restarted ? window_buf : NULL;
@@ -440,7 +441,8 @@ static int handle_status(enum role role, int status, const char *how)
     }
     /*
      * A stopped child is not a death: waitpid is not passed WUNTRACED,
-     * so this function does not run for SIGSTOP (D-052).
+     * so this function does not run for SIGSTOP: the supervisor waits for
+ * a stopped node and does not kill or restart it.
      */
     if (node_fault_action(NODE_DEAD, &node->limit) != NODE_ACTION_RESTART) {
         printf("supervisor: LOCKED_SAFE\n");
@@ -716,7 +718,8 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {

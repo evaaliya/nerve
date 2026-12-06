@@ -1,4 +1,4 @@
-# Tests for scripts/arm_report.rb (D-082).
+# Tests for scripts/arm_report.rb.
 require_relative "../scripts/arm_report"
 require "stringio"
 

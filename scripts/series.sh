@@ -5,12 +5,12 @@
 # writes to fixed paths under build/ copied next to it, and summary.txt
 # with the exit status of each run. Nothing from an earlier run is erased.
 #
-# Watchdog (B26): a run that takes longer than SERIES_LIMIT_S seconds
+# Watchdog: a run that takes longer than SERIES_LIMIT_S seconds
 # (default 300, 900 for run-long-live and run-live-restart) is killed and
 # counted failed (exit 124 in summary.txt). Then the guest is asked over
 # ssh. If it answers, the network nodes on it are stopped and the series
 # goes on; if not, the QEMU serial log is copied next to the run and the
-# series stops with exit 3 (a guest kernel stop, F-032, hung a series for
+# series stops with exit 3 (a guest stop once hung a series for
 # 33 minutes). The limit is scripts/watchdog.sh. SERIES_MAKE replaces
 # make; SERIES_GUEST_CHECK, SERIES_GUEST_CLEAN and SERIES_SERIAL are
 # passed to it as WATCHDOG_* (tests/test_series_watchdog.sh).

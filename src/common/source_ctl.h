@@ -3,7 +3,8 @@
 
 /*
  * Commands and issue timing for source. No QNX headers and no clock:
- * the caller passes the time and performs the send. D-053.
+ * the caller passes the time and performs the send, so the host tests
+ * run this code as it is.
  */
 
 #include "signal_msg.h"
@@ -22,10 +23,10 @@
 #define SOURCE_TICK_NS 10000000LL
 
 /*
- * One batch, repeated for as long as flood stays on (D-059, D-060).
+ * One batch, repeated for as long as flood stays on.
  * 72 is larger than the ordinary queue of 64. A batch every 50 ms is
  * 1440 BACKGROUND a second, faster than the relay chain forwards them,
- * so the queue does not drain between batches (D-060).
+ * so the queue does not drain between batches.
  * The counted burst does not use this.
  */
 #define SOURCE_FLOOD_PERIOD_NS 50000000LL
@@ -36,12 +37,12 @@
  * ordinary BACKGROUND keep their place in the ring of numbers that are
  * not closed yet. Closes empty that ring every 250 ms, so the flood
  * reaches this only when closes stop coming back; it then turns itself
- * off and may be turned on again (D-061, D-062). 2048 is about 38 s of
+ * off and may be turned on again. 2048 is about 38 s of
  * the live schedule (53 signals a second).
  */
 #define SOURCE_FLOOD_RESERVE 2048u
 
-/* What the planner sends the arm in COMMAND (D-080). */
+/* What the planner sends the arm in COMMAND. */
 enum source_arm_plan {
     SOURCE_ARM_HOME = 0,
     SOURCE_ARM_EYE = 1,
@@ -52,7 +53,7 @@ enum source_arm_plan {
 /* Set by a command that must be issued now, not on the next schedule time. */
 #define SOURCE_WAKE_URGENT 1u
 #define SOURCE_WAKE_COMMAND 2u
-/* "person plan": the zone sensor waits for the planned point (D-090). */
+/* "person plan": the zone sensor waits for the planned point. */
 #define SOURCE_WAKE_PLAN 4u
 
 struct source_control {
@@ -60,7 +61,7 @@ struct source_control {
     int flood;
     int urgent_on;
     int stop;
-    /* The zone sensor: 1 while a person is in the zone (D-080). */
+    /* The zone sensor: 1 while a person is in the zone. */
     int person_in;
     /* When the "person in" now in force arrived (CLOCK_MONOTONIC ns). */
     int64_t person_event_ns;
@@ -83,11 +84,11 @@ int source_ctl_apply(struct source_control *ctl, const char *text);
 
 /*
  * The same, with the time the command arrived: "person in" keeps it as
- * the event time (D-080). "person in" while a person is already in, and
+ * the event time. "person in" while a person is already in, and
  * "person out" while nobody is, change nothing and wake nothing. Zone
  * commands set SOURCE_WAKE_URGENT, arm commands SOURCE_WAKE_COMMAND.
  * "person plan" sets SOURCE_WAKE_PLAN and nothing else; it is rejected
- * while a person is in (D-090).
+ * while a person is in.
  */
 int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);
@@ -110,7 +111,7 @@ int source_ctl_status(const struct source_control *ctl, char *buf, size_t cap);
  * The class to send now, most urgent first. 0 when none is due.
  * A class is due on the tick nearest its time: now + half a tick has
  * reached it. Its next time is the previous time plus its period, so
- * the schedule does not drift with the tick (D-081); times already
+ * the schedule does not drift with the tick; times already
  * passed by more than a period are skipped, not caught up in a burst.
  * The first time (next 0) starts the schedule at now + period. A muted
  * URGENT is skipped and its next time stays, so restore does not wait
@@ -126,18 +127,18 @@ void source_schedule_restart(uint32_t class_id, int64_t now_ns,
 /* BACKGROUND signals to put in the next batch. 0 when flood is off,
  * the clock is missing, or the period has not elapsed. When a batch is
  * due, *next_ns becomes now_ns plus the period. There is no episode cap:
- * flood stays on until the caller turns it off (D-059). */
+ * flood stays on until the caller turns it off. */
 unsigned source_flood_due(int flood, int64_t now_ns, int64_t *next_ns);
 
 /*
  * Flood signals that may still be issued, at most want. 0 once waiting
  * (numbers not closed yet) plus SOURCE_FLOOD_RESERVE reaches cap, or
- * when cap is not larger than the reserve (D-061, D-062).
+ * when cap is not larger than the reserve.
  */
 unsigned source_flood_room(unsigned long waiting, unsigned long cap,
                            unsigned want);
 
-/* What came back of the dead source's mode (D-065). */
+/* What came back of the dead source's mode. */
 enum source_mode_restore {
     /* The whole mode is back (normal, flood, mute, or flood+mute). */
     SOURCE_RESTORE_ALL = 0,
@@ -166,7 +167,8 @@ enum source_mode_restore source_ctl_restore_mode(struct source_control *ctl,
 /*
  * 1 when a send that began at since_ns has waited longer than limit_ns
  * at now_ns: the next node took the signal and does not answer, and the
- * send time limit cannot free it (F-028, F-033). since_ns 0 is no send
+ * send time limit cannot free it (a name_attach channel only gets an
+ * unblock pulse). since_ns 0 is no send
  * in progress. 0 otherwise.
  */
 int source_send_stuck(int64_t since_ns, int64_t now_ns, int64_t limit_ns);

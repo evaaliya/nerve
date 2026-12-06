@@ -34,7 +34,7 @@ module PanelControl
 
   # The same ssh as the Makefile: port 2222, root, the user's key, batch mode.
   # After the write it reads back mode and error, so a flood that source
-  # turned off again (D-062) shows its reason next to the button.
+  # turned off again (flood budget used) shows its reason next to the button.
   def ssh_argv(command)
     key = File.join(Dir.home, ".ssh", "id_ed25519")
     [

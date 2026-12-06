@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs on the QNX guest. The live network under supervisor -L, quiet
-# logs, a flood, and node kills (D-063).
+# logs, a flood, and node kills; restarted nodes go on from the books.
 #   qnx-live-restart.sh RUN_S all       RUN_S >= 300: kill relay A, relay B,
 #                                        sink, and source once each, all
 #                                        while the flood is on
@@ -9,7 +9,7 @@
 # Big logs are read only after the network has stopped.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -66,8 +66,8 @@ node_pid() {
 echo "guest: $(uname -a)"
 stop_all
 # qconn starts at every guest boot and keeps TCP 8000, which telemetry
-# needs for the panel (F-026). It ignores SIGTERM. On a freshly booted
-# guest this check failed with telemetry restarting every 0.5 s (B26).
+# needs for the panel. It ignores SIGTERM. On a freshly booted
+# guest this check once failed with telemetry restarting every 0.5 s.
 slay -Q -f -s SIGKILL qconn >/dev/null 2>&1 || true
 rm -f /tmp/supervisor.out /tmp/source.out /tmp/sink.out /tmp/relay-a.out \
     /tmp/relay-b.out /tmp/telemetry.out /tmp/live-restart-events.txt \
@@ -103,7 +103,7 @@ while [ "$t" -lt "$RUN_S" ]; do
     t=$(( $(date +%s) - start ))
     kill -0 "$sup" >/dev/null 2>&1 || break
     # Every source kill in the plan comes while the flood is on: the
-    # restarted source must be in flood mode again (D-065).
+    # restarted source must be in flood mode again.
     if [ -z "$mode_after" ] && grep 'kill source pid' /tmp/live-restart-events.txt >/dev/null 2>&1 &&
         grep '^supervisor: restarted source pid=' /tmp/supervisor.out >/dev/null 2>&1 &&
         [ -e /dev/signal-source ]; then
@@ -232,8 +232,8 @@ done
 urgent=$(awk '$1 == "source:" && $2 == "issued" { print $4 }' /tmp/source.out | tail -1)
 [ "${urgent:-0}" -ge $((RUN_S * 30)) ]; check $? "URGENT issued ${urgent:-none} covers the run (at least $((RUN_S * 30)))"
 
-# Late URGENT or COMMAND against the stall probe (qnx-late-check.sh,
-# D-064). The kills are faults of this check, but a kill loses signals,
+# Late URGENT or COMMAND against the stall probe (qnx-late-check.sh).
+# The kills are faults of this check, but a kill loses signals,
 # it does not delay them, so no fault window is marked: a late signal
 # must be inside a guest stall.
 /tmp/qnx-late-check.sh check live-restart

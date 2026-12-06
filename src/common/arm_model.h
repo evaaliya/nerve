@@ -4,7 +4,7 @@
 /*
  * A planar arm with three revolute joints, driven by joint targets and
  * stopped by a brake. No QNX headers and no clock: the caller passes the
- * time. The parameters were fixed before any run (D-079) and are not
+ * time. The parameters were fixed before any run and are not
  * tuned to a result.
  *
  * Motion: from the present joint angles straight toward the target in
@@ -19,11 +19,12 @@
 
 #define ARM_JOINTS 3
 
-/* D-079. Lengths in metres, angles in radians. */
+/* Fixed before any run. Lengths in metres, angles in radians. */
 #define ARM_LINK1_M 0.40
 #define ARM_LINK2_M 0.35
 #define ARM_LINK3_M 0.10
-/* Tool speed while moving near a person: 250 mm/s (D-079). */
+/* Tool speed while moving near a person: 250 mm/s, the reduced speed
+ * for moving parts near a person in ISO 10218-1. */
 #define ARM_SPEED_M_S 0.25
 /* Tool deceleration once the brake engages: 1.25 m/s^2, 200 ms from full speed. */
 #define ARM_DECEL_M_S2 1.25
@@ -34,7 +35,7 @@
 /* Integration step inside arm_step; the caller's period may be longer. */
 #define ARM_SUBSTEP_NS 500000LL
 
-/* The pose whose tool tip is the eye, and the home pose (D-079). */
+/* The pose whose tool tip is the eye, and the home pose. */
 #define ARM_EYE_Q1 0.30
 #define ARM_EYE_Q2 1.20
 #define ARM_EYE_Q3 0.50

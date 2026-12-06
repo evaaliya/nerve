@@ -1,5 +1,5 @@
 #!/bin/bash
-# Host side of run-live-restart (D-063). Starts the panel, runs the
+# Host side of run-live-restart. Starts the panel, runs the
 # guest script, and reads the panel's /text every 2 s while the network
 # runs. Afterwards it checks that the panel showed each restart, books
 # kept and not reset, and at the end issued equal to the sink totals.
@@ -95,7 +95,8 @@ waiting=$(echo "$last" | sed -n 's/.*; \([0-9]*\) issued numbers wait to be clos
 # answers on receipt, so the sink may publish a signal as accounted
 # before source publishes it as issued. Each sending thread has at most
 # its last send unpublished: URGENT and COMMAND come from the schedule
-# thread (1), BACKGROUND also from one flood batch (72 + 1) (D-067).
+# thread (1), BACKGROUND also from one flood batch (72 + 1). So the
+# panel may show a signal accounted before it shows it issued.
 for c in URGENT COMMAND BACKGROUND; do
     case "$c" in BACKGROUND) lead=73 ;; *) lead=1 ;; esac
     line=$(echo "$last" | grep "^class $c issued ")

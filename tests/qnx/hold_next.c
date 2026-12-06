@@ -1,10 +1,10 @@
 /*
- * Test tool for the guest (F-033). Registers a name as the next node,
+ * Test tool for the guest (make run-hold-urgent). Registers a name as the next node,
  * answers every message until the first URGENT, takes that URGENT and
  * then stops: no reply, no more receives, as a relay stopped by SIGSTOP
  * between MsgReceive and MsgReply. The sender of that URGENT waits for
  * a reply that never comes, and its send time limit can only ask this
- * process to unblock it (F-028). Every later sender waits to be
+ * process to unblock it. Every later sender waits to be
  * received and is freed by its own time limit.
  *   hold-next NAME
  */

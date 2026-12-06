@@ -2,7 +2,7 @@
 #define LIVE_BOOK_H
 
 /*
- * The live source's books (D-063): the ring of numbers not closed yet,
+ * The live source's books: the ring of numbers not closed yet,
  * the next number, and the numbers each class has closed. The book
  * lives in shared memory, so a source the supervisor restarts goes on
  * from the dead one's numbers. No QNX headers and no clock.
@@ -12,7 +12,8 @@
  * the next number is written after that. Removing closed numbers
  * changes the head, the count, and the closed totals together, so it
  * is written to a journal first and redone on resume. The mode (flood,
- * mute) is one 32-bit word, so it too has one commit (D-065).
+ * mute) is one 32-bit word, so it too has one commit; a restarted
+ * source takes it back.
  */
 
 #include "close_list.h"
@@ -20,7 +21,7 @@
 #include <stdint.h>
 
 #define LIVE_BOOK_MAGIC 0x4C424B31u
-/* 2: the mode word (D-065). A version 1 book is not resumed. */
+/* 2: the mode word. A version 1 book is not resumed. */
 #define LIVE_BOOK_VERSION 2u
 #define LIVE_BOOK_STORE "/signal-source-book"
 

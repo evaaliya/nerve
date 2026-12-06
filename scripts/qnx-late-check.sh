@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs on the QNX guest. One place for the rule every guest check uses on
-# late URGENT and COMMAND signals (D-062, D-064):
+# late URGENT and COMMAND signals:
 #
 #   qnx-late-check.sh start [SECONDS]   start stall-probe beside the check
 #   qnx-late-check.sh fault-begin NAME  the check is about to cause a fault
@@ -16,7 +16,8 @@
 # probe slept one period before that wake-up, so the stop may have begun
 # up to one period earlier ([due - period, due + late]). It is excused
 # only if that most stall time on its way covers how late it was
-# (D-070); its line gives the stall time seen and the most possible.
+# (a stall that merely touches its way is not enough); its line gives
+# the stall time seen and the most possible.
 # A late signal neither in a fault nor covered by stalls is a failure
 # of the check: exit 1. No probe output is exit 2: then nothing can be
 # told apart.
@@ -24,7 +25,7 @@
 # The probe, the sink, and the fault marks all print CLOCK_MONOTONIC ms.
 set -u
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -37,7 +38,7 @@ PROBE=${STALL_PROBE:-/tmp/stall-probe}
 PROBE_OUT=$DIR/stall-probe.out
 PROBE_PID=$DIR/stall-probe.pid
 FAULTS=$DIR/late-faults.txt
-# Wake-ups later than this are printed by the probe (B22: 5 ms).
+# Wake-ups later than this are printed by the probe.
 THRESHOLD_MS=5
 
 stop_probe() {
@@ -127,7 +128,7 @@ check)
             }
             # stalled: stall time the probe saw on the way. most: the
             # same with each stall widened by the probe period before it,
-            # time shared by two widened stalls counted once (D-070).
+            # time shared by two widened stalls counted once.
             stalled = 0; most = 0; last = -1
             if (period <= 0) period = 10
             if (a >= p0) {
@@ -145,7 +146,7 @@ check)
                 }
             }
             if (hit) {
-                # D-058 deadlines: URGENT 31 ms, COMMAND 62 ms.
+                # Class deadlines (signal_msg.h): URGENT 31 ms, COMMAND 62 ms.
                 over = total / 1000000 - (c == "URGENT" ? 31 : 62)
                 if (most + 0.05 >= over) {
                     stall[c]++

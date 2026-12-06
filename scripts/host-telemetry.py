@@ -292,7 +292,7 @@ def main():
                 % (before, after)
             )
         # A late URGENT is held against the stall probe when the guest
-        # script ends (qnx-late-check.sh, D-064); SAFE is never excused.
+        # script ends (qnx-late-check.sh); SAFE is never excused.
         if safe != 0:
             fail(
                 "telemetry stop moved the network: URGENT late %d, SAFE lines %d"

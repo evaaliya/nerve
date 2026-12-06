@@ -303,7 +303,7 @@ int main(void)
     expect_int("flood on is accepted again after the flood stopped itself",
                source_ctl_apply(&ctl, "flood on"), 0);
 
-    /* A restarted source takes the dead source's mode (D-065). */
+    /* A restarted source takes the dead source's mode. */
     {
         char line[256];
         unsigned long cap = 12288; /* SIGNAL_MANIFEST_CAP */
@@ -386,7 +386,7 @@ int main(void)
                    SOURCE_RESTORE_UNKNOWN);
     }
 
-    /* A send stuck in REPLY that the time limit cannot free (F-033). */
+    /* A send stuck in REPLY that the time limit cannot free. */
     expect_int("stuck: no send in progress",
                source_send_stuck(0, 9000000000LL, 6000000000LL), 0);
     expect_int("stuck: a send 5 s old is not stuck",
@@ -400,7 +400,7 @@ int main(void)
     expect_int("stuck: negative limit",
                source_send_stuck(1000000000LL, 9000000000LL, -1), 0);
 
-    /* D-081: the next time is the previous time plus the period. */
+    /* No drift: the next time is the previous time plus the period. */
     {
         int64_t nx[3] = { 0, 0, 0 };
         int64_t now;
@@ -461,7 +461,7 @@ int main(void)
                    nx[1] == 1000 + SOURCE_COMMAND_PERIOD_NS, 1);
     }
 
-    /* D-080: the zone sensor and the arm plan. */
+    /* The zone sensor and the arm plan. */
     {
         struct signal_arm arm;
 

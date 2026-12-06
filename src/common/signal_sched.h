@@ -4,7 +4,8 @@
 /*
  * Numeric priorities for the three classes. No QNX headers: the
  * processes pass these numbers to pthread_setschedparam. The usual
- * unprivileged ceiling is 63 (QNX_FACTS U10). Chosen in D-033.
+ * unprivileged ceiling is 63 (QNX 8.0 docs, pthread_setschedparam), so
+ * all of them stay below it, above the node's own priority of 10.
  */
 
 #include "signal_msg.h"

@@ -1,4 +1,4 @@
-/* Shared memory books outlive the mapping that wrote them (D-063). */
+/* Shared memory books outlive the mapping that wrote them. */
 #include "node_store.h"
 
 #include <stdio.h>

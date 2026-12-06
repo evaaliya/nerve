@@ -29,7 +29,7 @@ signal = "sink: signal %d class %s on time, fresh, hops 10 ns, 20 ns, 30 ns, tot
 relay = "relay signal-relay-a: sent signal 1 class URGENT; still waiting: none arrived 100 start 200 end 300 picked 150\n"
 relay_b = "relay signal-relay-b: sent signal 1 class URGENT; still waiting: none arrived 110 start 210 end 310 picked 160\n"
 
-# qnx-late-check.sh lines (D-064).
+# qnx-late-check.sh lines.
 def late_lines(urgent_late = 0, urgent_stall = 0, urgent_out = 0)
   out = "late-check: stall probe from 1000 ms, stalls over 5 ms 3, worst 40000000 ns\n"
   out << "late-check: late URGENT #{urgent_late}: inside guest stalls #{urgent_stall}, inside faults 0, outside #{urgent_out}\n"
@@ -154,7 +154,7 @@ failures = check("each scenario has a late row that passes",
                  %w[S1 S2 S3 S4].all? { |name| out =~ /#{name} \| late \| URGENT late 0: .* threshold outside 0 \| #{PASS}/ },
                  failures)
 
-# S2 with one URGENT 61.8 ms late, as in B23: sink lines, the late-check
+# S2 with one URGENT 61.8 ms late, as seen once on the guest: sink lines, the late-check
 # lines, and the summary all say so.
 def s2_with_late(s2, inside)
   text = s2.sub("sink: summary URGENT received 100, on time 100, late 0, lost 0, dropped 0\n",

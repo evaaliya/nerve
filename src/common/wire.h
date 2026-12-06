@@ -6,7 +6,7 @@
  * process compiles this with the same compiler, and each checks that
  * SIGNAL_MSG_TYPE is above _IO_MAX (0x1FF in sys/iomsg.h, described
  * as 0..511 on the QNX 8.0 name_attach page).
- * The signal body carries the hop stamps relays add (D-035).
+ * The signal body carries the hop stamps relays add.
  */
 
 #include "signal_msg.h"
@@ -22,11 +22,11 @@
 /*
  * A drop the relay already counted. Forwarded at once, outside the
  * queue, so the sink can enter DEGRADED while the flood is still on.
- * The ledger still closes the number from the manifest (D-059).
+ * The ledger still closes the number from the manifest.
  */
 #define SIGNAL_MSG_DROPPED ((uint16_t)516)
 /*
- * Closes the oldest issued numbers while the network runs (D-062). The
+ * Closes the oldest issued numbers while the network runs. The
  * same items as the manifest; relays mark their drops and pass it on
  * from their own close thread, outside the signal queue.
  */
@@ -34,9 +34,9 @@
 
 /*
  * Live S1 needs at least 100 URGENT (20 ms period, 5 s window) plus
- * COMMAND, ordinary BACKGROUND, and the flood batches (D-059). In live
+ * COMMAND, ordinary BACKGROUND, and the flood batches. In live
  * mode this is the most numbers that may wait to be closed at once,
- * not a limit on the run (D-062).
+ * not a limit on the run.
  */
 #define SIGNAL_MANIFEST_CAP 12288
 
@@ -51,7 +51,7 @@
 
 /*
  * Set on the manifest header when a restarted source rebuilt the list
- * from lines the dead source had already printed (D-052).
+ * from lines the dead source had already printed.
  */
 #define SIGNAL_MANIFEST_REBUILT ((uint32_t)1)
 

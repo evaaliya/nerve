@@ -26,23 +26,25 @@ FLOOD_COMMAND := 3
 FLOOD_BACKGROUND := 40
 FLOOD_QUEUE := 8
 # 34 calm runs and 34 flood runs: 3 URGENT each, so the 99th percentile
-# has at least 100 samples (D-045). A non-zero guest status or a log
+# has at least 100 samples (102). A non-zero guest status or a log
 # without "sink: unaccounted 0" stops the target. That run is kept.
 MEASURE_N ?= 34
-# Each measure run is killed after this many seconds; a run takes ~10 s (D-077).
+# Each measure run is killed after this many seconds, so a hung guest
+# cannot stall the target; a run takes ~10 s.
 MEASURE_LIMIT_S ?= 180
 # Shell words put before each measure run on the guest, e.g.
-# MEASURE_ENV="export SIGNAL_ARM=0;" to measure without the arm model (D-080).
+# MEASURE_ENV="export SIGNAL_ARM=0;" to measure without the arm model.
 MEASURE_ENV ?=
-# Calm runs with the sink free, then the same number pinned to CPU 0 (D-049).
+# Calm runs with the sink free, then the same number pinned to CPU 0: the
+# experiment that made pinning the sink the default.
 STALL_K ?= 20
 # Each make measure and make stall-check keeps its logs in its own
 # directory; build/<check>/latest points at the newest. Nothing is erased.
 RUN_STAMP := $(shell date +%Y%m%d-%H%M%S)
 MEASURE_DIR := build/measure/runs/$(RUN_STAMP)
 STALL_DIR := build/stall/runs/$(RUN_STAMP)
-# Arm stop series (D-082): ARM_N calm runs, then ARM_N under the flood.
-# One "person in" per run; each run has the D-077 time limit.
+# Arm stop series: ARM_N calm runs, then ARM_N under the flood.
+# One "person in" per run; each run has its own time limit (ARM_LIMIT_S).
 ARM_N ?= 34
 ARM_LIMIT_S ?= 120
 ARM_DIR := build/arm/runs/$(RUN_STAMP)
@@ -170,7 +172,8 @@ run-long-live: upload
 	$(SCP) ./scripts/qnx-long-live.sh root@localhost:/tmp/qnx-long-live.sh
 	$(SSH) root@localhost 'chmod +x /tmp/qnx-long-live.sh /tmp/stall-probe /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-long-live.sh 600'
 
-# The live network under supervisor with node kills (D-063).
+# The live network under supervisor with node kills; restarted nodes go
+# on from the books of the killed ones.
 RESTART_S ?= 300
 RESTART_PLAN ?= all
 run-live-restart: upload
@@ -182,7 +185,7 @@ run-flood-hang: upload
 	$(SSH) root@localhost 'chmod +x /tmp/qnx-flood-hang.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-flood-hang.sh urgent && /tmp/qnx-flood-hang.sh mute'
 
 # source must end its run when the next node takes an URGENT and never
-# answers (F-033, D-071).
+# answers, which the send time limit cannot free.
 run-hold-urgent: upload
 	$(SCP) ./build/hold-next ./scripts/qnx-hold-urgent.sh root@localhost:/tmp/
 	$(SSH) root@localhost 'chmod +x /tmp/hold-next /tmp/qnx-hold-urgent.sh /tmp/source; /tmp/qnx-hold-urgent.sh'
@@ -296,7 +299,7 @@ stall-check: upload build/latency-report
 	echo "=== pinned ==="; \
 	./build/latency-report --stalls $(STALL_DIR)/pinned-*.log
 
-# The arm stops for "person in" (D-080, D-082): delay from the event to
+# The arm stops for "person in": delay from the event to
 # the brake, reaction path, braking path, stopped before the eye. Logs
 # of every run in build/arm/runs/<time>/; build/arm/latest points there.
 run-arm-stop: upload
@@ -326,7 +329,7 @@ run-arm-stop: upload
 	done
 	/usr/bin/ruby scripts/arm_report.rb $(ARM_DIR)/calm-*.log $(ARM_DIR)/flood-*.log | tee $(ARM_DIR)/report.txt
 
-# Telemetry gives the arm to a client that sends "arm" (D-080).
+# Telemetry gives the arm to a client that sends "arm".
 arm-telemetry-check: upload
 	python3 scripts/arm-telemetry-check.py
 

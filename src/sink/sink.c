@@ -38,13 +38,13 @@ _Static_assert(SIGNAL_MANIFEST_CAP == SIGNAL_LEDGER_CAP,
 
 static const struct signal_ledger *pub_ledger;
 static enum net_state current_state = NET_INIT;
-/* 1 when a restarted sink found no books to go on from (D-063). */
+/* 1 when a restarted sink found no books to go on from. */
 static int books_reset;
 static struct telem_window hop_window[3];
 static int telemetry_on;
 
 /*
- * The arm (D-080). The receive thread writes g_arm_link with plain
+ * The simulated arm. The receive thread writes g_arm_link with plain
  * atomic stores and never waits for the model thread; the model thread
  * owns g_drive. The model runs at ARM_MODEL_PRIO on CPU 0: below URGENT
  * (30) and COMMAND (20), so a signal received there preempts it, and
@@ -67,14 +67,14 @@ static int64_t g_arm_cost_max_ns;
 static unsigned g_arm_urgent_in_step;
 static unsigned g_arm_reports;
 /*
- * When the approach began, for the zone sensor in source (D-090). Read
+ * When the approach began, for the zone sensor in source. Read
  * there from shared memory, not over the network. NULL when the object
  * could not be made; the run goes on and a planned event cannot come.
  */
 static struct arm_approach *g_approach;
 static int64_t g_approach_published;
 
-/* Whole-run totals are kept by the ledger; no pass over the ring (D-062). */
+/* Whole-run totals are kept by the ledger; no pass over the ring. */
 static void class_counts(const struct signal_ledger *ledger, uint32_t id,
                          unsigned *on_time, unsigned *late, unsigned *lost,
                          unsigned *dropped)
@@ -224,7 +224,7 @@ static int parse_count(const char *text, unsigned long *out, int allow_zero)
 
 /*
  * CLOCK_MONOTONIC in milliseconds. Quiet lines carry it so they can be
- * matched with stall-probe lines from the same guest (B22).
+ * matched with stall-probe lines from the same guest.
  */
 static long long run_ms(void)
 {
@@ -307,7 +307,7 @@ static unsigned arm_cost_median_us(unsigned steps)
 /*
  * Read without a lock while the model may still step: a count may be
  * one step behind. The line shows that the model does not hold URGENT
- * up: its step cost and how many URGENT arrived inside a step (D-080).
+ * up: its step cost and how many URGENT arrived inside a step.
  */
 static void print_arm_summary(void)
 {
@@ -328,7 +328,8 @@ static void print_arm_summary(void)
 }
 
 /*
- * The track of the approach for the replay (D-085), printed by the main
+ * The track of the approach for the replay (tool-to-eye distance on a
+ * 2 ms grid of model time), printed by the main
  * thread once the network has stopped. The model thread may still run:
  * only the points below the published count are read.
  */
@@ -399,7 +400,7 @@ static void print_summary(const struct signal_ledger *ledger)
 /*
  * One line per lost number, flushed once per close by the caller. A
  * flush per line held the only sink thread for 111-128 ms on a close
- * with ~900 losses after a restart, and URGENT waited (D-063).
+ * with ~900 losses after a restart, and URGENT waited.
  */
 static void print_lost(uint64_t number, uint32_t class_id, void *arg)
 {
@@ -409,8 +410,8 @@ static void print_lost(uint64_t number, uint32_t class_id, void *arg)
 }
 
 /*
- * Puts a list of issued numbers on the books (D-062). A repeated close
- * keeps the accounts it already gave (D-063). 0, or -1 with a message
+ * Puts a list of issued numbers on the books. A repeated close (source
+ * died before it got the answer) keeps the accounts it already gave. 0, or -1 with a message
  * when the ledger refused a number.
  */
 static int close_items(struct signal_ledger *ledger,
@@ -489,7 +490,7 @@ static void print_resumed(const struct signal_ledger *ledger)
 
 /*
  * The ledger lives in shared memory so a restarted sink goes on from
- * the dead one's totals (D-063). A sink started without -r begins new
+ * the dead one's totals. A sink started without -r begins new
  * books. If shared memory fails, the run goes on with books in this
  * process only, and that is said.
  */
@@ -582,7 +583,7 @@ static void publish_arm(void)
 }
 
 /*
- * The arm model on a fixed 2 ms step (D-080). Absolute wake times, so
+ * The arm model on a fixed 2 ms step. Absolute wake times, so
  * the step does not drift. Physics uses the brake time the receive
  * thread stamped, not the step time, so a late step only catches up.
  */
@@ -704,7 +705,8 @@ int main(int argc, char **argv)
     int64_t gap_ns;
     int finished = 0;
     int manifest_seen = 0;
-    /* Default pin is the D-049 result: free runs stalled, pinned runs did not. */
+    /* Pinned to CPU 0 by default: in 20 calm runs each, free runs stalled
+     * on the relay B to sink hop and pinned runs did not. */
     int pin = 1;
     int arg0 = 1;
     int resume = 0;
@@ -738,7 +740,7 @@ int main(int argc, char **argv)
      * manifest, so they do not have to show up as messages.
      */
 
-    /* Lost lines are flushed once per close (D-063). */
+    /* Lost lines are flushed once per close, not once per line. */
     if (setvbuf(stdout, NULL, _IOFBF, 65536) != 0) {
         fprintf(stderr, "sink: could not size the output buffer\n");
     }
@@ -773,7 +775,8 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {
@@ -918,7 +921,7 @@ int main(int argc, char **argv)
                 detach(attach);
                 return EXIT_FAILURE;
             }
-            /* The books moved, so the run is not stuck (D-062). */
+            /* The books moved, so the run is not stuck. */
             alarm(SAFETY_SECONDS);
             printf("sink: closed %u signals %" PRIu64 "..%" PRIu64
                    ", lost %u, dropped %u, open %u, took %lld ns\n",
@@ -1012,7 +1015,7 @@ int main(int argc, char **argv)
         now_ns = monotonic_ns();
         /*
          * The brake engages here, before the reply: an atomic store, no
-         * lock, no print (D-080). A late zone URGENT still brakes.
+         * lock, no print. A late zone URGENT still brakes.
          */
         if (buffer.body.message.body.class_id == SIGNAL_CLASS_URGENT) {
             if (__atomic_load_n(&g_arm_busy, __ATOMIC_RELAXED)) {
@@ -1063,7 +1066,7 @@ int main(int argc, char **argv)
         /*
          * One line per late signal in both log modes, with its arrival on
          * CLOCK_MONOTONIC, so qnx-late-check.sh can hold it against the
-         * stall probe and the check's own faults (D-064).
+         * stall probe and the check's own faults.
          */
         if (verdict != SIGNAL_ON_TIME) {
             printf("sink: late signal %" PRIu64 " class %s at %lld ms, "

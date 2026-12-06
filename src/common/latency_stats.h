@@ -3,7 +3,7 @@
 
 /*
  * Fixed-capacity sample of latencies. No QNX headers, no clock, and no
- * malloc: the caller supplies every value (D-045). Statistics read the
+ * malloc: the caller supplies every value. Statistics read the
  * sample and do not reorder it. A full sample rejects the new value and
  * stays as it was.
  *
@@ -16,7 +16,7 @@
 
 /*
  * The guest keeps small windows. The host report reads a whole flooded
- * run and builds with a larger cap (D-060).
+ * run and builds with a larger cap.
  */
 #ifndef LATENCY_STATS_CAP
 #define LATENCY_STATS_CAP 4096

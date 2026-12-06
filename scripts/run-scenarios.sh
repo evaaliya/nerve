@@ -6,7 +6,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 ssh=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes)
 # Each scenario on the guest is killed after this many seconds; a dead
-# guest stops the whole run with exit 3 (scripts/watchdog.sh, D-077).
+# guest stops the whole run with exit 3 (scripts/watchdog.sh).
 limit=${SCENARIO_LIMIT_S:-300}
 watch=(bash "$root/scripts/watchdog.sh" "$limit")
 scp=(scp -P 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes)

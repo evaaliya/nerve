@@ -48,7 +48,8 @@ static dispatch_t *g_dpp;
 
 /*
  * Pulses to the timer thread. A zone change and an arm command are
- * issued at once, not on the next schedule time (D-080). The zone pulse
+ * issued at once, not on the next schedule time, so the delay to the
+ * brake starts at the event. The zone pulse
  * comes at URGENT priority, the arm pulse at COMMAND priority.
  */
 #define PULSE_TICK _PULSE_CODE_MINAVAIL
@@ -67,15 +68,15 @@ static void ctl_unlock(void)
 }
 
 static int telemetry_on;
-/* Telemetry reads these; the live book sets them (D-063). */
+/* Telemetry reads these; the live book in shared memory sets them. */
 static unsigned g_books_resumes;
 /*
  * The live book for the mode word. Set right after the book is opened,
- * before /dev/signal-source takes commands; g_live is cleared later
- * (D-065). NULL in counted mode.
+ * before /dev/signal-source takes commands; g_live is cleared later,
+ * and a restarted source must still find the mode. NULL in counted mode.
  */
 static struct live_book *g_mode_book;
-/* The zone sensor thread waits on this for "person plan" (D-090). */
+/* The zone sensor thread waits on this for "person plan". */
 static sem_t g_plan_sem;
 static int g_plan_started;
 static int g_books_reset;
@@ -125,7 +126,7 @@ static void open_telemetry(void)
     }
 }
 
-/* Class deadlines are the measured values in signal_msg.h (D-058). */
+/* Class deadlines are the measured values in signal_msg.h. */
 #define FIND_ATTEMPTS 40
 #define FIND_PAUSE_NS 50000000L
 #define SEND_TIMEOUT_SECONDS 5u
@@ -134,7 +135,7 @@ static void open_telemetry(void)
 /*
  * Limit the next MsgSend on this thread only. alarm() is aimed at the
  * process, so with the timer, flood, and device threads its SIGALRM
- * could interrupt a thread other than the one that is stuck (D-061).
+ * could interrupt a thread other than the one that is stuck.
  * TimerTimeout is cleared by the next kernel call, so arm it last.
  */
 static int arm_send_timeout(unsigned seconds)
@@ -354,7 +355,7 @@ static int send_one(int coid, uint64_t number, uint32_t class_id,
         /*
          * The next node died (ESRCH) or its connection is gone (EBADF).
          * The live source keeps the number on its book and waits for the
-         * node to come back (D-063). The counted burst stops.
+         * node to come back. The counted burst stops.
          */
         if (err == ESRCH || err == EBADF) {
             if (!g_ctl.live) {
@@ -502,7 +503,7 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
         g_ctl.wake = 0;
         status = source_ctl_apply_at(&g_ctl, text, now);
         if (status == 0) {
-            /* A restarted source takes this mode back (D-065). */
+            /* Written to the book, so a restarted source takes this mode back. */
             live_book_set_mode(g_mode_book, g_ctl.flood, g_ctl.urgent_on);
         }
         wake = g_ctl.wake;
@@ -543,7 +544,7 @@ static void *device_thread(void *arg)
     (void)pin_cpu0();
     /*
      * Commands run at COMMAND priority on a fixed-priority channel, so
-     * "flood off" is not stuck behind the BACKGROUND work it caused (D-060).
+     * "flood off" is not stuck behind the BACKGROUND work it caused.
      */
     if (set_fifo(SIGNAL_PRIO_COMMAND) != 0) {
         return NULL;
@@ -653,7 +654,7 @@ struct live_state {
     struct live_book *book;
     int failed;
     int stop;
-    /* The next node is gone; nothing is issued until it is back (D-063). */
+    /* The next node is gone; nothing is issued until it is back. */
     int link_down;
     int64_t down_since_ns;
     unsigned long not_issued;
@@ -665,7 +666,8 @@ static struct live_state g_live;
 /*
  * When the timer thread's current send began (CLOCK_MONOTONIC ns), 0 when
  * it is not sending. The watch thread reads it to see a send that the
- * time limit cannot free (F-028, F-033).
+ * time limit cannot free: a next node that took the signal and never
+ * answers.
  */
 static int64_t g_timer_send_since_ns;
 /* The first thread to end the live run sets this; the other one waits. */
@@ -762,10 +764,10 @@ static void try_reopen(void)
  * number stays on the book if it was taken), 0 when the book is full
  * (closes have stopped coming back), -1 when the send failed. The
  * number goes on the book before the send, so a death in the send
- * leaves it to be closed (D-063).
+ * leaves it to be closed.
  */
 /*
- * The URGENT that carried "person in" (D-085): kept in memory by the
+ * The URGENT that carried "person in", the stop signal: kept in memory by the
  * timer thread, the only thread that issues URGENT, and printed once the
  * run has stopped, so no line is written on the URGENT path.
  */
@@ -818,7 +820,7 @@ static void print_person_urgent(void)
 
 /*
  * Every URGENT number issued, in order, for counting losses in a row
- * (B29). Kept under the issue lock, printed once the run has stopped.
+ * in the arm stop report. Kept under the issue lock, printed once the run has stopped.
  */
 #define URGENT_ISSUED_CAP 2048
 #define URGENT_ISSUED_PER_LINE 64
@@ -844,7 +846,7 @@ static void print_urgent_issued(void)
 }
 
 /*
- * The zone sensor that sees the arm (D-089, D-090). "person plan" wakes
+ * The zone sensor that sees the arm. "person plan" wakes
  * it; it reads when the approach began from the sink's shared object
  * (not over the network), sleeps to the instant the tool is the stop
  * margin plus the braking path from the eye, and issues "person in"
@@ -953,7 +955,7 @@ static void *plan_thread(void *arg)
 {
     (void)arg;
     (void)pin_cpu0();
-    /* SIGNAL_PRIO_URGENT: 30 (D-033). */
+    /* SIGNAL_PRIO_URGENT: 30 (signal_sched.h). */
     if (set_fifo(SIGNAL_PRIO_URGENT) != 0) {
         return NULL;
     }
@@ -1044,9 +1046,10 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
     coid = g_live.coid;
     /*
      * The number is on the book. Release the lock before the send, as the
-     * flood does (D-060): if the next node takes this signal and never
-     * answers (F-028), the flood and close threads must still reach their
-     * own send time limits instead of waiting for this lock (F-033).
+     * flood does: if the next node takes this signal and never
+     * answers, its time limit cannot free this thread, and the flood and
+     * close threads must still reach their own send time limits instead
+     * of waiting for this lock.
      */
     pthread_mutex_unlock(&g_issue_lock);
     __atomic_store_n(&g_timer_send_since_ns, monotonic_ns(), __ATOMIC_RELEASE);
@@ -1111,7 +1114,7 @@ static int send_flood_batch(unsigned count)
     /*
      * The flood may fill the ring of numbers not closed yet only up to
      * the reserve. Closes empty it every 250 ms, so this is reached only
-     * when closes stop coming back (D-062).
+     * when closes stop coming back.
      */
     room = source_flood_room(issued_ring_count(&g_live.book->ring),
                              SIGNAL_MANIFEST_CAP, count);
@@ -1159,7 +1162,7 @@ static int send_flood_batch(unsigned count)
     /*
      * The numbers are on the issued list. Release the lock before the
      * send, so the URGENT timer thread never waits for a batch to be
-     * admitted (D-060). The send has its own time limit (D-061).
+     * admitted. The send has its own time limit.
      */
     pthread_mutex_unlock(&g_issue_lock);
     if (arm_send_timeout(SEND_TIMEOUT_SECONDS) != 0) {
@@ -1263,7 +1266,7 @@ static void *flood_thread(void *arg)
  * the relay already received waits for its reply, and on a name_attach
  * channel (_NTO_CHF_UNBLOCK) the limit only asks the relay to unblock
  * the sender. A stopped relay never answers, so the run does not wait
- * for this thread forever; exit ends it (D-061).
+ * for this thread forever; exit ends it.
  */
 static int join_thread(pthread_t thread, const char *what)
 {
@@ -1306,7 +1309,7 @@ static int g_watch_started;
  * CLOSE_SETTLE_NS ago: send them through the chain and drop them from
  * the ring once sink has them. BACKGROUND priority, so the flood does
  * not starve it and URGENT and COMMAND go first. A failed close keeps
- * the numbers and is tried again (D-062).
+ * the numbers and is tried again.
  */
 static void *close_thread(void *arg)
 {
@@ -1391,7 +1394,7 @@ static void *close_thread(void *arg)
 }
 
 /*
- * The book in shared memory (D-063). Without -r new books. With -r the
+ * The book in shared memory, which outlives a killed source. Without -r new books. With -r the
  * dead source's book, so numbers go on after its last one and its open
  * numbers are closed. If there is no whole book, a line says the
  * totals before the restart are gone. If shared memory fails, the book
@@ -1428,7 +1431,7 @@ static struct live_book *open_book(int resume)
         {
             char line[256];
 
-            /* The mode of the dead source, or why not (D-065). */
+            /* The mode of the dead source, or why not. */
             (void)source_ctl_restore_mode(&g_ctl, r.mode_known, r.flood,
                                           r.urgent_on, r.waiting,
                                           SIGNAL_MANIFEST_CAP, line,
@@ -1456,7 +1459,7 @@ static struct live_book *open_book(int resume)
  * up after the send time limit), stop the timer, and send the manifest
  * of everything not closed yet. Called by whichever thread claimed the
  * end: the timer thread, or the watch thread when the timer thread is
- * stuck in a send (F-033).
+ * stuck in a send that its time limit cannot free.
  */
 static int end_live(int failed)
 {
@@ -1542,9 +1545,9 @@ static int end_live(int failed)
  * Every 250 ms: is the timer thread stuck in a send? The send time limit
  * frees a send the next node has not taken. A send it took waits for the
  * reply, and on a name_attach channel the limit only asks the node to
- * unblock it; a stopped node never does (F-028). The timer thread is the
+ * unblock it; a stopped node never does. The timer thread is the
  * one that ends the run, so without this the run would never end and
- * the flood and close threads would never be given up (F-033). COMMAND
+ * the flood and close threads would never be given up. COMMAND
  * priority, so the flood does not hold it off.
  */
 static void *watch_thread(void *arg)
@@ -1666,7 +1669,7 @@ static int run_live(int argc, char **argv)
     /*
      * The tick arrives at URGENT priority. At the inherited own priority
      * (10) the timer thread never ran while BACKGROUND work at 12 kept
-     * CPU 0 busy, and URGENT stopped being issued (D-060).
+     * CPU 0 busy, and URGENT stopped being issued.
      */
     SIGEV_PULSE_INIT(&event, timer_coid, SIGNAL_PRIO_URGENT, PULSE_TICK, 0);
     if (MsgRegisterEvent(&event, timer_coid) == -1) {
@@ -1734,7 +1737,8 @@ static int run_live(int argc, char **argv)
     g_watch_started = 1;
     start_plan();
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {
@@ -1771,7 +1775,7 @@ static int run_live(int argc, char **argv)
          * 10 this thread stayed READY on CPU 0 behind the BACKGROUND
          * flood work at 12 for up to 3.5 s before it reached MsgReceive,
          * and S2 issued 55-75 URGENT in its 5 s window instead of ~215
-         * (D-068). Blocked in MsgReceive it uses no CPU.
+         * under flood. Blocked in MsgReceive it uses no CPU.
          */
         if (set_fifo(SIGNAL_PRIO_URGENT) != 0) {
             failed = 1;
@@ -1805,7 +1809,7 @@ static int run_live(int argc, char **argv)
              * "person in" or "person out": the zone URGENT goes now, not
              * on the next tick; the schedule keeps its times. An arm
              * command: its COMMAND goes now and the COMMAND schedule
-             * starts again from now (D-080).
+             * starts again from now.
              */
             uint32_t class_id = pulse.code == PULSE_ZONE ? SIGNAL_CLASS_URGENT
                                                          : SIGNAL_CLASS_COMMAND;
@@ -2035,7 +2039,8 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {

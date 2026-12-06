@@ -1,5 +1,5 @@
 #!/usr/bin/ruby
-# Report of an arm stop series (D-082): one row per run, then per mode
+# Report of an arm stop series: one row per run, then per mode
 # the median, p99 and worst of the delay from "person in" to the brake,
 # and of both paths. p99 is the nearest-rank 99th percentile; with 34
 # runs it is the worst run.

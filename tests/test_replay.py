@@ -38,7 +38,7 @@ class ZeroIsTheEvent(unittest.TestCase):
             for f in pose["frames"]:
                 self.assertEqual(f["t_ns"] + log["event_ns"],
                                  log["approach_start_ns"] + f["index"] * run["step_ns"])
-            # The event is the planned instant of D-090: 668.141101 ms.
+            # The event is the planned instant: 668.141101 ms into the approach.
             self.assertEqual(log["event_ns"] - log["approach_start_ns"], 668141101)
             self.assertEqual(pose["frames"][0]["t_ns"], -668141101)
 

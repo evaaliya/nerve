@@ -1,5 +1,6 @@
 /*
- * Host side of the guest stall study (F-031): every PERIOD_MS, print the
+ * Host side of the guest stall study (the guest under TCG stops as a
+ * whole for 5-130 ms; is the Mac the cause?): every PERIOD_MS, print the
  * busy share of each Mac core and the CPU time each QEMU thread used in
  * that period. No root needed: host_processor_info for the cores,
  * proc_pidinfo for the threads of a process owned by the same user.

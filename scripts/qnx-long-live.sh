@@ -2,10 +2,10 @@
 # Runs on the QNX guest. The live network for RUN_S seconds (default 600):
 # flood on twice, mute and restore once, then stop. Closes keep the books
 # moving, so the run has no length limit and every signal is accounted
-# (D-062). No line per signal, or /tmp (62 MB) would fill.
+# No line per signal, or /tmp (62 MB) would fill.
 set -eu
 
-# Prints "on -T TYPE" when a QNX security policy is in use, else nothing (B39, B43).
+# Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
 nerve_on() {
     if [ -e /dev/secpolgenerate ] || [ -e /proc/boot/secpol.bin ]; then
         echo "on -T $1"
@@ -139,7 +139,7 @@ grep 'sink: summary URGENT .*lost 0, dropped 0' /tmp/sink.out >/dev/null ||
 grep 'sink: summary COMMAND .*lost 0, dropped 0' /tmp/sink.out >/dev/null ||
     fail "COMMAND was lost or dropped"
 # Each late URGENT or COMMAND against the probe: was the whole guest
-# stopped while the signal was on its way? (qnx-late-check.sh, D-064)
+# stopped while the signal was on its way? (qnx-late-check.sh)
 /tmp/qnx-late-check.sh check long-live ||
     fail "a late URGENT or COMMAND was not inside a guest stall"
 for c in URGENT COMMAND BACKGROUND; do

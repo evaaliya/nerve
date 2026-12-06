@@ -1,7 +1,8 @@
 #!/usr/bin/ruby
 # encoding: utf-8
 
-# Host panel. One command, and only the Ruby that ships with macOS (D-056):
+# Host panel. One command, and only the Ruby that ships with macOS, so
+# nothing has to be installed:
 #   /usr/bin/ruby scripts/host-panel.rb
 # It reads telemetry text from localhost:8000 and serves the page on
 # 127.0.0.1:8765. Pass --no-browser to leave the browser closed.

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Telemetry gives the arm to a client that asks for it (D-080).
+"""Telemetry gives the arm to a client that asks for it.
 
 On the guest: telemetry and a live network with the arm cycling between
 home and the eye. From the host: one plain client must see no arm line
-(the B21 panel format), one client that sends "arm" must see the arm
+(the format the host panel reads), one client that sends "arm" must see the arm
 move. Run make upload first. Exit 0 on PASS.
 """
 import re

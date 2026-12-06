@@ -30,7 +30,7 @@ _Static_assert(SIGNAL_MSG_TYPE > _IO_MAX,
 
 /*
  * A missed name_open used to wait 50 ms. The whole burst fits in that
- * pause, so every URGENT in the burst paid it (D-055). 1 ms still
+ * pause, so every URGENT in the burst paid it. 1 ms still
  * covers about two seconds over FIND_ATTEMPTS.
  */
 #define FIND_ATTEMPTS 2000
@@ -49,7 +49,7 @@ struct relay {
     int forward_prio;
     /*
      * URGENT has its own forward thread, so it never waits for a
-     * COMMAND or BACKGROUND send that has already begun (D-074).
+     * COMMAND or BACKGROUND send that has already begun.
      * urgent_busy: an URGENT was taken from the queue and is not yet
      * answered; the manifest waits for it.
      */
@@ -66,11 +66,11 @@ struct relay {
     size_t capacity;
     /*
      * Numbers this relay dropped that no close or manifest has carried
-     * yet. Shared memory, so a restarted relay keeps them (D-063).
+     * yet. Shared memory, so a restarted relay keeps them.
      */
     pthread_mutex_t drop_lock;
     struct drop_book *drops;
-    /* One close at a time, passed on by the close thread (D-062). */
+    /* One close at a time, passed on by the close thread. */
     pthread_t closer;
     pthread_cond_t close_ready;
     int close_waiting;
@@ -78,7 +78,7 @@ struct relay {
     struct signal_close close;
     /*
      * Drop lines and drop notices the receive thread hands to the notice
-     * thread, so it never prints or sends while an URGENT may wait (D-069).
+     * thread, so it never prints or sends while an URGENT may wait.
      */
     pthread_t noticer;
     pthread_mutex_t notice_lock;
@@ -140,7 +140,7 @@ static void on_stop(int signo)
 
 /*
  * The caller holds node->lock. Raise the forward thread to the class it
- * will send next (URGENT is not its class, D-074), then wake both
+ * will send next (URGENT has its own thread), then wake both
  * forward threads.
  */
 static void wake_forward_locked(struct relay *node)
@@ -251,7 +251,7 @@ static void note_drop(struct relay *node, uint64_t number, uint32_t class_id)
 {
     /*
      * A dropped URGENT is printed in quiet runs too, so the fate of the
-     * stop signal shows in the run log (D-085).
+     * stop signal shows in the run log.
      */
     if (!signal_log_quiet() || class_id == SIGNAL_CLASS_URGENT) {
         int64_t at_ns = monotonic_ns(node->own_name);
@@ -338,7 +338,7 @@ static void close_quietly(const struct relay *node, int coid)
  * whose send failed, NULL when nothing was in flight. The queue is lost.
  * The first thread to see this connection fail marks the link down and
  * closes it; the forward thread reopens it at the top of its loop, so
- * two threads never open two connections (D-074).
+ * two threads never open two connections.
  */
 static void link_failed(struct relay *node, int coid, const struct signal *current)
 {
@@ -404,7 +404,7 @@ static void format_waiting(const struct signal_queue *q, char *buf, size_t buf_l
  * Passes each close on to the next node, outside the signal queue, so a
  * close neither waits for an empty queue nor holds up a queued URGENT.
  * It runs at BACKGROUND priority: below URGENT and COMMAND, and not
- * starved by the flood, which also runs at BACKGROUND (D-062). The
+ * starved by the flood, which also runs at BACKGROUND. The
  * previous node is answered only after the next node took the close,
  * so source keeps the numbers until the whole chain has them.
  */
@@ -500,7 +500,7 @@ static int forward_has_work_locked(const struct relay *node)
  * Sends URGENT only, at URGENT priority, on the same connection as the
  * forward thread. With one forward thread an URGENT that arrived while a
  * BACKGROUND was being sent waited for that send to be answered and for
- * its log line to be written (up to 13 ms in S2, D-074). The order among
+ * its log line to be written (up to 13 ms in S2). The order among
  * URGENT stays the arrival order. A failed send marks the link down; the
  * forward thread reopens it.
  */
@@ -708,10 +708,11 @@ static void *forward_main(void *arg)
         message.body = item.body;
         memset(&reply, 0, sizeof reply);
         /*
-         * arrived is this node's own hop stamp (D-048). start is the
+         * arrived is this node's own hop stamp. start is the
          * clock immediately before MsgSend, end immediately after.
          * picked is the clock under the lock after the last repick
-         * and before that send (D-051).
+         * and before that send. The host report uses the three times to
+         * count priority-order violations (R5) and waits behind a send.
          */
         if (item.body.hop_count >= 1 &&
             item.body.hop_count <= SIGNAL_MAX_HOPS) {
@@ -719,7 +720,8 @@ static void *forward_main(void *arg)
         } else {
             arrived_ns = 0;
         }
-        /* Choose again before the send (D-051). */
+        /* Choose again before the send: a more urgent signal may have
+         * arrived while this thread was outside the lock. */
         {
             int exchanged = 0;
             int repick_rc;
@@ -838,7 +840,7 @@ static void want_drop_notice(struct relay *node, uint64_t number,
 /*
  * One MsgSend carries a batch of BACKGROUND. Every signal is admitted
  * before the reply, and the forward thread is woken only after that
- * reply, so the batch lands faster than one forward hop (D-059).
+ * reply, so the batch lands faster than one forward hop.
  * Returns 0, or -1 when the process should exit.
  */
 static int admit_batch(struct relay *node, const struct signal_batch *batch,
@@ -923,7 +925,7 @@ static int admit_batch(struct relay *node, const struct signal_batch *batch,
     }
     /*
      * The queue occupancy at arrival shows whether the chain drained
-     * between batches. A drained queue reads 0 (D-060).
+     * between batches. A drained queue reads 0.
      */
     if (!signal_log_quiet()) {
         printf("relay %s: batch %u queued %u dropped %u waiting before %u\n",
@@ -934,9 +936,9 @@ static int admit_batch(struct relay *node, const struct signal_batch *batch,
     /*
      * One notice per batch is enough to move sink to DEGRADED; the
      * manifest still marks every dropped number. One MsgSend per drop
-     * kept this receive thread away from URGENT for a whole batch (D-060);
+     * kept this receive thread away from URGENT for a whole batch;
      * even one, sent from here, held the next URGENT until relay B took
-     * it, so the notice thread sends it (D-069).
+     * it, so the notice thread sends it.
      */
     if (dropped_n > 0) {
         want_drop_notice(node, dropped[0].number, dropped[0].class_id);
@@ -982,7 +984,7 @@ static void send_drop_notice(struct relay *node, uint64_t number,
  * Prints the drop lines the receive thread recorded, with the time of
  * each drop and one flush per turn, and sends the drop notices. At
  * BACKGROUND priority: the lines and notices may wait; an URGENT at the
- * receive thread may not (D-069).
+ * receive thread may not.
  */
 static void *notice_main(void *arg)
 {
@@ -1110,7 +1112,7 @@ static int parse_relay_args(int argc, char **argv, const char **own,
 }
 
 /*
- * The drop list in shared memory (D-063). Without -r a new list. With
+ * The drop list in shared memory, which outlives a killed relay. Without -r a new list. With
  * -r the dead relay's list, or a line saying it is gone. If shared
  * memory fails, the list lives in this process only, and that is said.
  */
@@ -1280,7 +1282,8 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {
@@ -1303,11 +1306,11 @@ int main(int argc, char **argv)
 
         /*
          * Wait for the next message at URGENT priority, as the source
-         * timer thread does (D-068). Each message used to end with a drop
+         * timer thread does. Each message used to end with a drop
          * to the own priority (10); from there the thread stayed READY
          * behind the flood work at 12 on CPU 0 before it reached
          * MsgReceive (41 of 45 pidin snapshots of relay A under the S2
-         * flood), and an URGENT sent to it waited up to 21 ms (D-073).
+         * flood), and an URGENT sent to it waited up to 21 ms.
          * Now a message is handled at its sender's priority and the thread
          * comes back here; only lost lines drop to the own priority first.
          * Blocked here it uses no CPU.
@@ -1534,7 +1537,7 @@ int main(int argc, char **argv)
         /* A full queue drops the arriving BACKGROUND. */
         if (full && buffer.message.body.class_id == SIGNAL_CLASS_BACKGROUND) {
             pthread_mutex_unlock(&node.lock);
-            /* EOK: source stops the run on any other status (D-042). */
+            /* EOK: source stops the run on any other status. */
             if (MsgReply(rcvid, EOK, NULL, 0) == -1) {
                 fprintf(stderr, "relay %s: replying to the sender failed: %s\n",
                         node.own_name, strerror(errno));
@@ -1551,7 +1554,7 @@ int main(int argc, char **argv)
             /*
              * BACKGROUND first. A COMMAND with nowhere to go is dropped.
              * An URGENT then takes the newest COMMAND. A queue of only
-             * URGENT signals is still EAGAIN (D-044).
+             * URGENT signals is still EAGAIN.
              */
             took = signal_queue_evict_newest(&node.queue,
                                              SIGNAL_CLASS_BACKGROUND,
@@ -1559,7 +1562,7 @@ int main(int argc, char **argv)
             if (took != 0 &&
                 buffer.message.body.class_id == SIGNAL_CLASS_COMMAND) {
                 pthread_mutex_unlock(&node.lock);
-                /* EOK: source stops the run on any other status (D-044). */
+                /* EOK: source stops the run on any other status. */
                 if (MsgReply(rcvid, EOK, NULL, 0) == -1) {
                     fprintf(stderr,
                             "relay %s: replying to the sender failed: %s\n",
@@ -1606,8 +1609,9 @@ int main(int argc, char **argv)
         stamped.hop_count++;
 
         /* Reply first, so the forward thread cannot preempt this receive
-         * before the sender is released (D-031, D-035). The signal is
-         * queued at the sender's priority (D-050, D-073).
+         * before the sender is released; the thread then sets its own
+         * priority itself. The signal is queued at the sender's priority,
+         * before any priority drop, so lower work cannot run in between.
          */
         if (MsgReply(rcvid, EOK, NULL, 0) == -1) {
             fprintf(stderr, "relay %s: replying to the sender failed: %s\n",
@@ -1620,7 +1624,7 @@ int main(int argc, char **argv)
             /*
              * No drop to the own priority here: the loop top raises the
              * thread to URGENT before MsgReceive, and a drop to 10 in
-             * between left it READY behind the flood (D-073). Lost lines
+             * between left it READY behind the flood. Lost lines
              * are printed at the own priority, as before.
              */
             if (queued > 0) {

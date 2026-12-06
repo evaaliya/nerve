@@ -7,8 +7,8 @@
  * ledger is a ring of SIGNAL_LEDGER_CAP slots, slot = number % CAP.
  * A slot is reused by a newer number only once its number is settled
  * (issued and accounted). The live source never has more than CAP
- * numbers that are not closed yet, so a settled slot is always there
- * (D-062). Totals cover the whole run, not only the ring.
+ * numbers that are not closed yet, so a settled slot is always there.
+ * Totals cover the whole run, not only the ring.
  * A drop is an issued BACKGROUND or COMMAND that has not arrived yet.
  * URGENT is never dropped.
  */
@@ -20,7 +20,8 @@
 
 #define SIGNAL_LEDGER_CAP 12288
 
-/* The sink keeps its ledger in shared memory under this name (D-063). */
+/* The sink keeps its ledger in shared memory under this name, so a
+ * restarted sink goes on from it. */
 #define SIGNAL_LEDGER_MAGIC 0x53424B31u
 #define SIGNAL_LEDGER_VERSION 1u
 #define SIGNAL_LEDGER_STORE "/signal-sink-book"
@@ -45,7 +46,7 @@ struct signal_ledger_slot {
 /*
  * A slot taken by a newer number moves the old number's account into
  * the retired totals. That is two writes, so it goes through a journal
- * that resume redoes (D-063).
+ * that resume redoes.
  */
 struct signal_ledger_journal {
     uint32_t valid;
@@ -114,7 +115,7 @@ struct signal_ledger_close_result {
  * was dropped as lost, and call on_lost (may be NULL) for each. An item
  * an earlier list already issued is skipped and keeps its account: a
  * source that died before the answer, or the source restarted after it,
- * sends that close again (D-063). 0, or -1 with out->refused set when a
+ * sends that close again. 0, or -1 with out->refused set when a
  * number did not fit the ledger; nothing after it is applied.
  */
 int signal_ledger_close(struct signal_ledger *ledger,

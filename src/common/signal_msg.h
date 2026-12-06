@@ -25,7 +25,7 @@ enum signal_verdict {
 #define SIGNAL_MAX_HOPS 4
 
 /*
- * What a signal says about the arm (D-080). URGENT carries the zone
+ * What a signal says about the arm. URGENT carries the zone
  * sensor: SIGNAL_ARM_PERSON_IN while a person is in the zone, with the
  * time source took the "person in" event. COMMAND carries joint targets
  * in milliradians with SIGNAL_ARM_TARGET. A counted burst and BACKGROUND
@@ -58,7 +58,8 @@ struct signal {
  * A negative deadline is late. A NULL signal is late.
  */
 /*
- * Class deadlines from calm live runs in B18 and B19 (D-058).
+ * Class deadlines from the first calm live runs (the host panel run and
+ * the first make scenarios run, 2026-11-23 and 2026-11-24).
  * Twice the largest calm full latency of that class, rounded up to
  * 1 ms, then raised so URGENT <= COMMAND <= BACKGROUND and each
  * looser class is at least twice the previous one.
@@ -78,7 +79,7 @@ const char *signal_verdict_name(enum signal_verdict verdict);
 /*
  * 1 when SIGNAL_QUIET is "1": nodes skip the line per signal and keep
  * states, closes, losses, errors, and totals. A long live run otherwise
- * fills the guest's /tmp (62 MB) in about a minute of flood (D-062).
+ * fills the guest's /tmp (62 MB) in about a minute of flood.
  */
 int signal_log_quiet(void);
 

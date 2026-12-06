@@ -87,7 +87,7 @@ static int listen_tcp(void)
     addr.sin_port = htons(TELEM_TCP_PORT);
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     /*
-     * qconn in this image already listens on TCP 8000 (F-025). The
+     * qconn in this image already listens on TCP 8000. The
      * scripts stop it. A restart can also arrive before the previous
      * socket is gone, so EADDRINUSE is retried for a short time.
      */
@@ -162,7 +162,8 @@ static int write_snapshot(int client, struct telem_snapshot *snap, int64_t now,
 
     snap->time_ns = now;
     snap->seq++;
-    /* Only a client that sent "arm" gets the arm line (D-080). */
+    /* Only a client that sent "arm" gets the arm line; the plain
+     * snapshot stays as it was. */
     n = with_arm ? telem_snapshot_format_arm(snap, buf, sizeof buf)
                  : telem_snapshot_format(snap, buf, sizeof buf);
     if (n < 0) {
@@ -246,7 +247,8 @@ int main(void)
            TELEM_UDP_PORT);
     fflush(stdout);
 
-    /* Switch to the run security type now that init is done (B39, D-106). */
+    /* Init is done: switch to the run security type. The policy keeps it
+     * apart from the rights init needed; with no policy nothing changes. */
     /* Keep the policy file open as the default handle, as secpol.h advises; EBUSY or no policy is fine. */
     (void)secpol_open(NULL, SECPOL_USE_AS_DEFAULT);
     if (secpol_transition_type(NULL, NULL, 0) == 0) {

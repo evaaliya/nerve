@@ -1,7 +1,7 @@
 #!/bin/sh
 # Counted calm chain under the supervisor, so the host panel can read it.
 # The counts are the same 3 / 3 / 3 as make run. make run itself does not
-# publish telemetry (D-054, D-056).
+# publish telemetry.
 set -eu
 
 echo "guest: $(uname -a)"

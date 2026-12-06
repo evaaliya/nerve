@@ -2,7 +2,8 @@
 #define DROP_NOTES_H
 
 /*
- * Work the relay receive thread hands to its notice thread (D-069):
+ * Work the relay receive thread hands to its notice thread, so it never
+ * prints or sends while an URGENT may wait:
  * the log lines of dropped signals, and drop notices to pass to the
  * next node. The receive thread only records; printing and the
  * MsgSend of the notice happen on the notice thread, so the receive

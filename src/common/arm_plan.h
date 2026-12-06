@@ -2,7 +2,7 @@
 #define ARM_PLAN_H
 
 /*
- * The planned stop at the eye (D-089, D-090). The stop margin is the
+ * The planned stop at the eye. The stop margin is the
  * URGENT deadline times the approach speed: a chain that keeps its
  * deadline cannot reach the eye. "person in" comes when the tool is the
  * margin plus the braking path from the eye, so with no delay the arm
@@ -33,7 +33,8 @@ double arm_plan_event_distance_m(void);
  */
 int64_t arm_plan_time_to_distance_ns(double dist_m);
 
-/* The shared object the sink writes and the source reads (D-090). */
+/* The shared object the sink writes and the source reads, so the event
+ * time does not travel over the network that is being measured. */
 #define ARM_APPROACH_STORE "/signal-sink-arm"
 #define ARM_APPROACH_MAGIC 0x41524d31u
 

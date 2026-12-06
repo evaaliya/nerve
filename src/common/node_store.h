@@ -2,7 +2,7 @@
 #define NODE_STORE_H
 
 /*
- * A node's books in a named POSIX shared memory object (D-063). The
+ * A node's books in a named POSIX shared memory object. The
  * object outlives the process until it is unlinked, so a node that the
  * supervisor restarts after SIGKILL finds the books of the dead one.
  * POSIX only: the host tests use the same code.

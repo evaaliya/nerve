@@ -5,7 +5,7 @@
 # host wall time before and after by reading `stall-probe now` over one
 # ssh session (the smallest host-minus-guest difference is the offset).
 # Then each stall the probe saw is matched with the host samples that
-# overlap it (F-031).
+# overlap it, to see whether the Mac was busy when the guest stopped.
 #   scripts/stall-host.sh SECONDS [LABEL] [PERIOD_MS]
 # Run make upload first. Output goes to build/series/stall-host-*/.
 set -u
