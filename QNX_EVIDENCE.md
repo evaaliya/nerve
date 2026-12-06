@@ -2268,6 +2268,8 @@ Stalls against added host load (busy `yes` processes on the Mac, 60 s each):
 | 4 busy processes | 18 | 6 | 3 | 38.8 ms |
 | 8 busy processes (all cores) | 626 | 92 | 3 | 22.0 ms |
 
+An ordinary 300 s run, 2026-11-25 05:34 – 05:39 +06, `scripts/stall-host.sh` on an idle guest with the Mac in its usual work and no load added: stalls over 5 ms 115, over 20 ms 11, worst 42.6 ms.
+
 During stalls over 20 ms in an ordinary 300 s run, the Mac cores were 77–96 % busy against 21–31 % the rest of the time, while the QEMU vCPU threads got no more CPU than usual. The guest stops when macOS does not give the QEMU vCPU thread a core.
 
 QEMU with `-icount shift=auto` (everything else the same, same build), 300 s idle:
