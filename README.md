@@ -94,10 +94,30 @@ In the live network the source closes issued numbers while it runs, so a run has
 | `make run-live-restart` | 5 minutes under the supervisor; relay A, relay B, sink, and source each killed once |
 | `make panel-check` | Presses the panel buttons against the live network |
 | `make run-arm-stop` | 34 calm and 34 flooded runs of the simulated arm: "person in" at a random moment of the approach to the eye; delay to the brake, reaction and braking path, whether the arm stopped short of the eye |
+| `make run-laser` | `LASER_N` runs (default 1) each in calm, flood and kill of the retinal laser procedure (see "Laser procedure" below): 25 spots from the treatment pose, the eye moving at a random moment; pulse time after the move against the 31 ms URGENT deadline |
 | `make replay-rrd` | Writes `build/replay/ours-flood-11.rrd`: a Rerun replay of one real run, `ours-flood-11` from the planned-stop series of 2026-11-25, kept in `replay/kept-run/`. In that series "person in" comes when the tool is 32.75 mm from the eye, so that with no delay the arm rests at a planned point 7.75 mm from it (the 31 ms URGENT deadline times the approach speed of 250 mm/s); in this run our network under flood stops the arm 0.84 mm past that point, timed from "person in". Fails if the arm model and the run log differ by more than 0.01 mm in any frame. Rerun 0.44.0 is pinned in a venv under `build/replay/` |
 | `make replay-view` | Opens that replay in a Rerun window (listening on 127.0.0.1 only) and plays the take in a loop: the approach 10 times slower, from 20 ms before "person in" 50 times slower; Space pauses. Snapshots: [the first shot](evidence/replay-ours-start.png), [the arm at rest](evidence/replay-ours-stop.png) |
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
+
+### Laser procedure
+
+Besides stopping short of the eye, the simulated arm can do a job there: retinal laser treatment on a fixed pattern, the way pattern lasers with eye tracking work. `arm treat` brings the arm to a treatment pose 30 mm from the eye, where it holds the laser head still. A scanner inside the head places 25 spots (5 × 5, 400 µm apart), each one a 20 ms pulse with 30 ms between pulses, so the arm does not move between spots. The sink opens the shutter only while the head rests in place, the network state lets the arm move, the eye has not moved, and an URGENT issued within the last 31 ms showed the eye steady. "eye moved" closes the shutter at the moment its URGENT arrives. A spot whose pulse was cut is not fired again, because a double dose is worse than a missed spot. When the shutter may open again, the procedure goes on with the next spot.
+
+The last condition matters when a relay dies: the network state changes only about 1.5 s later, and without that condition the first version fired spots on an eye that had moved while nothing reached the sink (QNX_EVIDENCE.md, "the retinal laser procedure").
+
+Commands on `/dev/signal-source`: `arm treat`, `laser start`, and `eye moved` / `eye steady`, which are the same commands as `person in` / `person out`.
+
+```
+make run-laser LASER_N=1
+```
+
+This runs once each in calm, flood and kill (relay B is killed 600 ms after the start). In every run the eye moves at a random moment 100–1200 ms after the start and is steady again 300 ms later. A run fails when there is no `laser done`, when a pulse ran past the URGENT deadline after the eye moved, when a spot was fired twice, or when the sink's books are not `unaccounted 0`. The pulse time after the move is checked in two ways: the sink reports it, and the source's event time is compared against the sink's pulse times on the guest clock. The second check also covers a move the sink never heard about. From a calm run on 2026-12-07:
+
+```text
+sink: laser shutter closed during spot 22: eye moved, exposure after the move 2.9 ms (limit 31 ms)
+sink: laser done: 25 spots, 24 full, 1 cut, none twice, none while the eye moved; max exposure after a move 2.9 ms (limit 31 ms)
+```
 
 ### The live network with the panel
 

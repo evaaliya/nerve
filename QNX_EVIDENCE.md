@@ -2575,3 +2575,76 @@ up.sh exit 0
 make run exit 0
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
+
+## 2026-12-07 19:29 – 19:39 +06 · the retinal laser procedure: a shutter on eye movement and on a silent eye tracker
+
+What changed:
+
+- **A treatment pose.** `arm_treat_pose` (`src/common/arm_model.c`) is the pose on the joint-space line from home to the eye whose tool tip is 30 mm from the eye. Sent in whole milliradians (234, 1266, 599), the arm comes to rest at 30.07 mm.
+- **The laser procedure in the sink** (`src/common/laser_proc.c`, no QNX headers, host tests in `tests/test_laser.c`). It runs in the arm model thread after the arm step. A pattern of 5 × 5 spots, 400 µm apart, each a 20 ms pulse with a 30 ms pause between pulses. A pulse may begin or go on only while the head rests at the treatment pose with the brake off, the eye has not moved, the network state lets the arm move, and the newest URGENT was issued less than 31 ms before the next model step. "eye moved" closes the shutter at the time the receive thread took its URGENT, the same time the arm brake uses. A cut spot is not fired again.
+- **source takes `arm treat`, `laser start`, `eye moved` and `eye steady`.** The last two run the same code as `person in` and `person out`. Every COMMAND carries the laser request and its start time, so the sink starts one procedure per start time.
+- **`make run-laser`** (`scripts/qnx-laser.sh`): the live network under the supervisor, `arm treat`, then `laser start`. The eye moves at a random moment 100–1200 ms after the start (two bytes of `/dev/urandom`) and is steady 300 ms later. In kill mode relay B is killed 600 ms after the start.
+
+### The first version fired on an eye that moved unheard
+
+The first series (`build/laser/runs/20261207-193010`) used a shutter rule without the last condition, so the shutter did not depend on how recently an URGENT had arrived. All 12 runs reported PASS. In kill run 4 relay B was killed at 600 ms and the eye moved at 706 ms. That "eye moved" URGENT could not pass the dead relay, and "eye steady" came before the link was back, so the sink never learned of the move. The network state left NORMAL only about 1.5 s after the kill:
+
+```text
+sink: laser started: 25 spots, 5 x 5, 400 um apart, pulse 20 ms, pause 30 ms
+sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; the eye did not move
+sink: state SAFE at 246003 ms
+source: person-in event_ns 244544862000 URGENT 96
+```
+
+The pattern ran to its end after the move. From the planned timing, about six spots fell inside the 300 ms the eye was moved; that build did not print pulse times, so this count is an estimate. The check missed it because it took the pulse time after a move only from what the sink heard. Two changes followed. The shutter now needs a fresh URGENT: an URGENT shows the eye only as it was when it was issued. The scenario now also adds up the pulse time in the 300 ms after the source's event time, using the sink's pulse times on the same guest clock. A host test reproduces the case: before the change, 440 ms of pulse while nothing was heard; after it, none.
+
+### The series (`make run-laser LASER_N=4`, 19:36:32 – 19:37:50, one guest boot)
+
+One build for every result below:
+
+```text
+94619dfe71d65738da5190b5141b4c25cff80aee  source
+01be8d94a83adffcf6197d73b0334cb84699cea1  sink
+c9d8b3f414e3ce7c29e06b04606ce6406f2a7409  relay
+3c97db984f7575fdd82276681123fe8d262f9a03  supervisor
+318e9ae01065dd9d4d7f93aff80a860262e4aca9  telemetry
+0c1afdf45b3ed86a8dec2395e8baf225e597d435  stall-probe
+```
+
+Logs in `build/laser/runs/20261207-193610`. "Pulse after the move" is the sink's figure, and "from the source's clock" is the independent check. Both are in ms, and the limit is 31 ms.
+
+| Mode | Run | Full | Cut | Cut by | Eye moved at (ms after start) | Pulse after the move | From the source's clock | unaccounted |
+|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | – | 708 | 0.0 | 0.0 | 0 |
+| calm | 2 | 24 | 1 | eye moved | 1088 | 2.9 | 2.9 | 0 |
+| calm | 3 | 24 | 1 | eye moved | 243 | 0.8 | 0.8 | 0 |
+| calm | 4 | 25 | 0 | – | 1057 | 0.0 | 0.0 | 0 |
+| flood | 1 | 25 | 0 | – | 288 | 0.0 | 0.0 | 0 |
+| flood | 2 | 24 | 1 | eye moved | 213 | 0.6 | 0.6 | 0 |
+| flood | 3 | 24 | 1 | eye moved | 568 | 0.9 | 0.9 | 0 |
+| flood | 4 | 25 | 0 | – | 123 | 0.0 | 0.0 | 0 |
+| kill | 1 | 25 | 0 | – | 434 | 0.0 | 0.0 | 0 |
+| kill | 2 | 24 | 1 | silent tracker | 238 | 0.0 | 0.0 | 0 |
+| kill | 3 | 25 | 0 | – | 384 | 0.0 | 0.0 | 0 |
+| kill | 4 | 25 | 0 | – | 377 | 0.0 | 0.0 | 0 |
+
+12 of 12 pass. No spot was fired twice, none while the eye moved, and the two figures agree in every run. The shutter was held for a silent tracker in all four kill runs and in none of the eight calm and flooded runs. In every run of this series the eye moved before the kill, so six more kill runs followed on the same build and boot (19:38:10 – 19:38:58, logs in `build/laser/extra/20261207-193810`). In three of them the eye moved while relay B was dead. The sink did not hear those moves, and no pulse ran after them:
+
+| Run | Full | Cut | Cut by | Eye moved at | Pulse after the move (sink) | From the source's clock |
+|---|---|---|---|---|---|---|
+| 1 | 24 | 1 | silent tracker | 776 | not heard | 0.0 |
+| 2 | 23 | 2 | eye moved, silent tracker | 148 | 1.9 | 1.9 |
+| 3 | 24 | 1 | silent tracker | 266 | 0.0 | 0.0 |
+| 4 | 25 | 0 | – | 457 | 0.0 | 0.0 |
+| 5 | 25 | 0 | – | 783 | not heard | 0.0 |
+| 6 | 25 | 0 | – | 759 | not heard | 0.0 |
+
+The sink's lines in extra run 1:
+
+```text
+sink: laser shutter closed during spot 14: no word from the eye tracker for 31.3 ms (limit 31 ms)
+sink: laser held: no word from the eye tracker
+sink: laser held: network not normal
+```
+
+"31.3 ms" is the age of the newest URGENT at the step that closed the shutter. The rule checks the age as it will be at the next 2 ms step, so with steps on time the shutter closes before the age reaches 31 ms; the other cuts by a silent tracker closed at 29.1 ms and 30.1 ms. Here the step came late, as when the emulated guest stalls, and the shutter closed 0.3 ms past the deadline. The eye had not moved yet, so no pulse ran after a move. Telemetry carries no laser numbers: they would change the format of the arm report that the host readers parse.
