@@ -297,6 +297,19 @@ void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
     }
 }
 
+_Static_assert(SOURCE_URGENT_PERIOD_NS % SOURCE_TICK_NS == 0,
+               "the URGENT period must be a whole number of ticks");
+
+void source_schedule_start(int64_t next_ns[3], int64_t tick_origin_ns)
+{
+    if (next_ns == NULL) {
+        return;
+    }
+    next_ns[SIGNAL_CLASS_URGENT - 1] = add_period(tick_origin_ns, SOURCE_URGENT_PERIOD_NS);
+    next_ns[SIGNAL_CLASS_COMMAND - 1] = 0;
+    next_ns[SIGNAL_CLASS_BACKGROUND - 1] = 0;
+}
+
 void source_schedule_restart(uint32_t class_id, int64_t now_ns,
                              int64_t next_ns[3])
 {

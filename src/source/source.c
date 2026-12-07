@@ -838,6 +838,15 @@ static void print_person_urgent(void)
 #define URGENT_ISSUED_CAP 2048
 #define URGENT_ISSUED_PER_LINE 64
 static uint64_t g_urgent_issued[URGENT_ISSUED_CAP];
+/*
+ * Gaps between URGENTs taken for issue, under the issue lock: the longest
+ * and how many were over a period and half a tick (25 ms). The
+ * schedule promises one every 20 ms on a 10 ms tick.
+ */
+#define URGENT_GAP_WIDE_NS (SOURCE_URGENT_PERIOD_NS + SOURCE_TICK_NS / 2)
+static int64_t g_urgent_last_ns;
+static int64_t g_urgent_gap_max_ns;
+static unsigned g_urgent_gaps_wide;
 static unsigned g_urgent_issued_n;
 static unsigned g_urgent_issued_missed;
 
@@ -1049,6 +1058,19 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
     ctl_unlock();
     arm.flags |= extra_flags;
     if (class_id == SIGNAL_CLASS_URGENT) {
+        int64_t taken = monotonic_ns();
+
+        if (g_urgent_last_ns != 0) {
+            int64_t gap = taken - g_urgent_last_ns;
+
+            if (gap > g_urgent_gap_max_ns) {
+                g_urgent_gap_max_ns = gap;
+            }
+            if (gap > URGENT_GAP_WIDE_NS) {
+                g_urgent_gaps_wide++;
+            }
+        }
+        g_urgent_last_ns = taken;
         note_person_urgent(number, &arm);
         if (g_urgent_issued_n < URGENT_ISSUED_CAP) {
             g_urgent_issued[g_urgent_issued_n++] = number;
@@ -1554,6 +1576,9 @@ static int end_live(int failed)
     print_person_plan();
     pthread_mutex_lock(&g_issue_lock);
     print_urgent_issued();
+    printf("source: URGENT issue gaps: longest %.1f ms, over %.0f ms %u\n",
+           (double)g_urgent_gap_max_ns / 1e6, (double)URGENT_GAP_WIDE_NS / 1e6,
+           g_urgent_gaps_wide);
     pthread_mutex_unlock(&g_issue_lock);
     fflush(stdout);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -1625,6 +1650,7 @@ static int run_live(int argc, char **argv)
     struct sigevent event;
     struct itimerspec spec;
     int64_t next_ns[3];
+    int64_t tick_origin;
     int resume = 0;
     int coid;
     int timer_chid;
@@ -1702,10 +1728,16 @@ static int run_live(int argc, char **argv)
         name_close(coid);
         return EXIT_FAILURE;
     }
+    /*
+     * An absolute start, so the tick grid is known: ticks at tick_origin
+     * + k * SOURCE_TICK_NS, and the URGENT schedule starts on that grid.
+     */
+    tick_origin = monotonic_ns() + SOURCE_TICK_NS;
     memset(&spec, 0, sizeof spec);
-    spec.it_value.tv_nsec = SOURCE_TICK_NS;
+    spec.it_value.tv_sec = (time_t)(tick_origin / 1000000000LL);
+    spec.it_value.tv_nsec = (long)(tick_origin % 1000000000LL);
     spec.it_interval.tv_nsec = SOURCE_TICK_NS;
-    if (timer_settime(g_ticker, 0, &spec, NULL) == -1) {
+    if (timer_settime(g_ticker, TIMER_ABSTIME, &spec, NULL) == -1) {
         fprintf(stderr, "source: starting the timer failed: %s\n",
                 strerror(errno));
         name_close(coid);
@@ -1725,9 +1757,7 @@ static int run_live(int argc, char **argv)
 
     memset(&g_manifest, 0, sizeof g_manifest);
     g_manifest.type = SIGNAL_MSG_MANIFEST;
-    next_ns[0] = 0;
-    next_ns[1] = 0;
-    next_ns[2] = 0;
+    source_schedule_start(next_ns, tick_origin);
     memset(&g_live, 0, sizeof g_live);
     g_live.coid = coid;
     g_live.next_name = next_name;

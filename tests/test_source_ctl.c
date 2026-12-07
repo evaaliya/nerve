@@ -1,5 +1,6 @@
 #include "source_ctl.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +47,48 @@ static void expect_status(const char *name, const struct source_control *ctl,
     n = source_ctl_status(ctl, buf, sizeof buf);
     expect_int(name, n, (int)strlen(want));
     expect_text(name, buf, want);
+}
+
+/*
+ * Ticks every SOURCE_TICK_NS from origin, each late by a jitter between
+ * -0.1 and +0.9 ms (fixed pseudo-random, as seen on the emulated guest);
+ * the URGENT schedule takes on each. Returns the longest gap between two
+ * URGENTs, and counts gaps over 25 ms in *wide.
+ */
+static int64_t urgent_gaps(int64_t next_ns[3], int64_t origin, int ticks, int *wide)
+{
+    struct source_control ctl;
+    unsigned seed = 12345u;
+    int64_t last = 0;
+    int64_t longest = 0;
+    int k;
+
+    source_ctl_init(&ctl, 1);
+    *wide = 0;
+    for (k = 1; k <= ticks; k++) {
+        int64_t jitter;
+        int64_t now;
+        uint32_t c;
+
+        seed = seed * 1103515245u + 12345u;
+        jitter = -100000 + (int64_t)((seed >> 8) % 1000000u);
+        now = origin + k * SOURCE_TICK_NS + jitter;
+        while ((c = source_schedule_take(&ctl, now, next_ns)) != 0) {
+            if (c != SIGNAL_CLASS_URGENT) {
+                continue;
+            }
+            if (last != 0) {
+                if (now - last > longest) {
+                    longest = now - last;
+                }
+                if (now - last > 25000000LL) {
+                    (*wide)++;
+                }
+            }
+            last = now;
+        }
+    }
+    return longest;
 }
 
 int main(void)
@@ -605,6 +648,33 @@ int main(void)
                       "issued COMMAND 0\n"
                       "issued BACKGROUND 0\n"
                       "error none\n");
+    }
+
+    {
+        int64_t origin = 1000000000LL;
+        int64_t sched[3];
+        int64_t longest;
+        int wide;
+
+        /* Started on the tick grid: every URGENT on its own tick. */
+        source_schedule_start(sched, origin);
+        expect_int("schedule start: first URGENT on the tick grid",
+                   sched[SIGNAL_CLASS_URGENT - 1] == origin + SOURCE_URGENT_PERIOD_NS, 1);
+        expect_int("schedule start: COMMAND starts at its first take",
+                   sched[SIGNAL_CLASS_COMMAND - 1] == 0, 1);
+        sched[1] = sched[2] = INT64_MAX;
+        longest = urgent_gaps(sched, origin, 3000, &wide);
+        expect_int("on the tick grid: no URGENT gap over 25 ms", wide, 0);
+        expect_int("on the tick grid: longest gap within a period and a jitter",
+                   longest <= SOURCE_URGENT_PERIOD_NS + 1000000LL, 1);
+
+        /* Half a tick off the grid, as a schedule started at a first wake could be. */
+        sched[0] = origin + SOURCE_URGENT_PERIOD_NS + SOURCE_TICK_NS / 2;
+        sched[1] = sched[2] = INT64_MAX;
+        longest = urgent_gaps(sched, origin, 3000, &wide);
+        expect_int("half a tick off the grid: URGENTs come 30 ms apart",
+                   wide > 0 && longest >= 29000000LL, 1);
+        source_schedule_start(NULL, origin);
     }
 
     if (failures != 0) {

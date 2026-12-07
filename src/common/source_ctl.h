@@ -135,6 +135,20 @@ uint32_t source_schedule_take(const struct source_control *ctl, int64_t now_ns,
                               int64_t next_ns[3]);
 
 /* The class starts its schedule again: its next time is now + period. */
+/*
+ * Starts the schedule on the tick grid: the timer that wakes the source
+ * fires at tick_origin_ns + k * SOURCE_TICK_NS, and the first URGENT time
+ * is tick_origin_ns + SOURCE_URGENT_PERIOD_NS, on that grid. The URGENT
+ * period is a whole number of ticks, so every later URGENT time is on
+ * the grid too and is taken on its own tick, half a tick from either
+ * neighbour. Started from the time of a first wake instead, the schedule
+ * could fall half a tick off the grid; a fraction of a millisecond of
+ * tick jitter then issued an URGENT 5 ms early or 5 ms late, and two
+ * URGENTs came 30 ms apart. COMMAND and BACKGROUND start at their first
+ * take, as before. A NULL next_ns is ignored.
+ */
+void source_schedule_start(int64_t next_ns[3], int64_t tick_origin_ns);
+
 void source_schedule_restart(uint32_t class_id, int64_t now_ns,
                              int64_t next_ns[3]);
 
