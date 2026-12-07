@@ -362,7 +362,9 @@ static void test_eye_mid_pulse(void)
         laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
         expect_text("eye mid pulse: line", line,
                     "sink: laser shutter closed during spot 03: eye moved, "
-                    "exposure after the move 3.4 ms (limit 31 ms)\n");
+                    "exposure after the move 3.4 ms (limit 31 ms)\n"
+                    "sink: laser eye moved: URGENT issued\u2192arrived 3.4 ms, "
+                    "shutter forbidden 3.4 ms after the move (limit 31 ms)\n");
     }
     eye(&s, 0, s.t, s.t + MS);
     run_until(&s, s.t + 2000 * MS);
@@ -402,7 +404,9 @@ static void test_eye_in_pause(void)
         laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
         expect_text("eye in pause: line", line,
                     "sink: laser eye moved before spot 02: shutter was already "
-                    "closed, exposure after the move 0.0 ms (limit 31 ms)\n");
+                    "closed, exposure after the move 0.0 ms (limit 31 ms)\n"
+                    "sink: laser eye moved: URGENT issued\u2192arrived 3.0 ms, "
+                    "shutter forbidden 3.0 ms after the move (limit 31 ms)\n");
     }
     expect_int("eye in pause: spot 2 waits", s.lp.pulses[1], 0);
     eye(&s, 0, s.t, s.t + MS);
@@ -682,6 +686,185 @@ static void test_shutter_timer(void)
                arm_link_shutter_due(120 * MS, TICK), 120 * MS + SIGNAL_DEADLINE_URGENT_NS - TICK);
 }
 
+/*
+ * The sink acts on "eye moved" only delay_ns after the move: URGENTs keep
+ * arriving on time, so the tracker stays heard, but their flag is taken
+ * late (a slow path in the sink). A late delivery alone cannot do this:
+ * newer URGENTs carry the flag too, and without them the shutter timer
+ * closes. The move falls 1 ms into the pause after spot 1. Returns the
+ * eye event index, -1 if none.
+ */
+static int slow_eye_in_pause(struct sim *s, int64_t delay_ns, int64_t *moved)
+{
+    int64_t t0;
+    int64_t arrive;
+
+    setup(s);
+    t0 = s->t;
+    command_treat(s, 1, t0);
+    run_until(s, t0 + 2 * STEP);
+    *moved = s->first_pulse_ns + LASER_PULSE_NS + MS;
+    arrive = *moved + delay_ns;
+    run_until(s, arrive - MS);
+    s->moved = 1;
+    s->moved_event = *moved;
+    send_urgent(s, arrive - MS, arrive);
+    run_until(s, arrive + 300 * MS);
+    return find(s, LASER_EV_EYE, 0);
+}
+
+/*
+ * A slow "eye moved" signal that the pulse-time check misses: the
+ * exposure counts only pulse time, and the move landed in the pause, so
+ * the delay hides in it. The time the laser stayed allowed shows it.
+ */
+static void test_slow_eye_signal(void)
+{
+    static struct sim s;
+    char line[1024];
+    int64_t moved;
+    int64_t limit = SIGNAL_DEADLINE_URGENT_NS;
+    int i;
+
+    /* 25 ms late: no pulse began yet, so exposure is 0 and says nothing. */
+    i = slow_eye_in_pause(&s, 25 * MS, &moved);
+    expect_int("slow eye 25 ms: exposure after the move 0", i >= 0 ? s.ev[i].exposure_ns : -1, 0);
+    expect_int("slow eye 25 ms: allowed after the move is the 25 ms delay",
+               i >= 0 ? s.ev[i].allowed_ns : -1, 25 * MS);
+
+    /* 40 ms late: a pulse began in the delay, still under the limit. */
+    i = slow_eye_in_pause(&s, 40 * MS, &moved);
+    expect_int("slow eye 40 ms: one eye-moved event", count(&s, LASER_EV_EYE), 1);
+    expect_int("slow eye 40 ms: exposure after the move passes the old check",
+               i >= 0 && s.ev[i].exposure_ns <= limit, 1);
+    expect_int("slow eye 40 ms: exposure is below one pulse",
+               i >= 0 && s.ev[i].exposure_ns < LASER_PULSE_NS, 1);
+    expect_int("slow eye 40 ms: allowed after the move is the 40 ms delay",
+               i >= 0 ? s.ev[i].allowed_ns : -1, 40 * MS);
+    expect_int("slow eye 40 ms: allowed after the move fails the 31 ms limit",
+               i >= 0 && s.ev[i].allowed_ns > limit, 1);
+    expect_int("slow eye 40 ms: the same from the allowed intervals",
+               laser_allowed_between(&s.lp, moved, moved + 300 * MS), 40 * MS);
+    if (i >= 0) {
+        laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
+        expect_int("slow eye 40 ms: the line tells the 40 ms",
+                   strstr(line, "sink: laser eye moved: URGENT issued\u2192arrived 1.0 ms, "
+                                "shutter forbidden 40.0 ms after the move (limit 31 ms)\n") != NULL,
+                   1);
+    }
+    eye(&s, 0, s.t, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    expect_protocol("slow eye 40 ms", &s, LASER_SPOTS - 1, 1);
+}
+
+/* The eye moved inside a pulse and the URGENT came 2 ms later: both measures 2 ms. */
+static void test_eye_quick_signal(void)
+{
+    static struct sim s;
+    int64_t t0;
+    int64_t moved;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    moved = s.first_pulse_ns + LASER_PULSE_NS + LASER_GAP_NS + 7 * MS;
+    run_until(&s, moved);
+    eye(&s, 1, moved, moved + 2 * MS);
+    run_until(&s, moved + 300 * MS);
+    i = find(&s, LASER_EV_EYE, 0);
+    expect_int("quick eye: spot 2 cut", i >= 0 && s.ev[i].cut && s.ev[i].spot == 2, 1);
+    expect_int("quick eye: exposure 2 ms", i >= 0 ? s.ev[i].exposure_ns : -1, 2 * MS);
+    expect_int("quick eye: allowed after the move 2 ms", i >= 0 ? s.ev[i].allowed_ns : -1,
+               2 * MS);
+    eye(&s, 0, s.t, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    expect_protocol("quick eye", &s, LASER_SPOTS - 1, 1);
+}
+
+/*
+ * The eye moved while the link was dead, so its URGENT never came; the
+ * shutter timer closed for the silence. Allowed after the move = timer
+ * close time - the move, within the URGENT deadline.
+ */
+static void test_eye_lost_signal(void)
+{
+    static struct sim s;
+    int64_t t0;
+    int64_t dead;
+    int64_t moved;
+    int64_t closed;
+    int64_t allowed;
+    int64_t want;
+    int k;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    dead = s.first_pulse_ns + 2 * (LASER_PULSE_NS + LASER_GAP_NS) + 3 * MS;
+    run_until(&s, dead);
+    s.link_up = 0;
+    moved = dead + 5 * MS;
+    run_until(&s, moved);
+    eye(&s, 1, moved, moved);
+    run_until(&s, moved + 300 * MS);
+    eye(&s, 0, s.t, s.t);
+    run_until(&s, moved + 900 * MS);
+    k = find(&s, LASER_EV_SILENT, 0);
+    expect_int("lost eye signal: the shutter timer closed", k >= 0 && s.ev[k].by_timer, 1);
+    expect_int("lost eye signal: no eye-moved event in the sink", count(&s, LASER_EV_EYE), 0);
+    closed = k >= 0 ? s.link.silent_close_ns : 0;
+    want = closed > moved ? closed - moved : 0;
+    allowed = laser_allowed_between(&s.lp, moved, moved + 600 * MS);
+    expect_int("lost eye signal: allowed after the move = timer close - move", allowed, want);
+    expect_int("lost eye signal: allowed after the move within 31 ms",
+               allowed > 0 && allowed <= SIGNAL_DEADLINE_URGENT_NS, 1);
+    s.link_up = 1;
+    run_until(&s, s.t + 3000 * MS);
+    expect_protocol("lost eye signal", &s, s.lp.full, s.lp.cut);
+}
+
+/* The allowed line: one interval on a calm run; overflow is marked. */
+static void test_allowed_line(void)
+{
+    static struct sim s;
+    static struct laser_proc lp;
+    char line[4096];
+    char want[128];
+    int64_t t0;
+    int n;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 3000 * MS);
+    expect_int("allowed line: one interval on a calm run", s.lp.allowed_n, 1);
+    expect_int("allowed line: it holds every pulse",
+               s.lp.allowed_start_ns[0] <= s.first_pulse_ns &&
+                   s.lp.allowed_end_ns[0] >= s.lp.spot_end_ns[LASER_SPOTS - 1], 1);
+    n = laser_allowed_line(&s.lp, line, sizeof line);
+    snprintf(want, sizeof want, "sink: laser allowed limit_ns 31000000 1:%lld-%lld\n",
+             (long long)s.lp.allowed_start_ns[0], (long long)s.lp.allowed_end_ns[0]);
+    expect_text("allowed line: calm", n > 0 ? line : "", want);
+
+    laser_init(&lp, STEP);
+    for (i = 0; i < LASER_ALLOWED_MAX; i++) {
+        lp.allowed_start_ns[i] = 1000000000000LL + i * 10 * MS;
+        lp.allowed_end_ns[i] = lp.allowed_start_ns[i] + 5 * MS;
+    }
+    lp.allowed_n = LASER_ALLOWED_MAX;
+    lp.allowed_overflow = 1;
+    n = laser_allowed_line(&lp, line, sizeof line);
+    expect_int("allowed line: 64 intervals fit", n > 0, 1);
+    expect_int("allowed line: overflow is marked at the end",
+               n > 10 && strcmp(line + n - 10, " overflow\n") == 0, 1);
+    expect_int("allowed line: too small a buffer is refused",
+               laser_allowed_line(&lp, line, 64), -1);
+}
+
 int main(void)
 {
     test_pattern();
@@ -695,6 +878,10 @@ int main(void)
     test_abort();
     test_silent_link();
     test_shutter_timer();
+    test_slow_eye_signal();
+    test_eye_quick_signal();
+    test_eye_lost_signal();
+    test_allowed_line();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;
