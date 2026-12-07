@@ -23,7 +23,10 @@
 # source took it, and "eye steady" (300 ms later when the sink never
 # heard the move). Pulse time alone can hide a slow signal in a pause.
 # The shutter timer's closures are placed against "laser start", "laser
-# done" and "stop": in calm and flood none may fall inside the pattern.
+# done" and "stop". A close inside the pattern fails the run unless a
+# guest stall on its way covers the silence or a fault of this run (relay
+# B killed) was on, by the rule late signals get (qnx-late-check.sh
+# closes); kill and kill-move must have at least one.
 # The pulse time after the move is checked twice: as the sink reports it
 # when "eye moved" reaches it, and from the source's event time and the
 # sink's pulse times (one guest clock), which also covers a move the
@@ -358,12 +361,15 @@ closures=$(awk -v stop="${stop_ns:-0}" '
 [ -n "$closures" ] && echo "$closures"
 silent_during=$(sed -n 's/^sink: shutter timer: .*silent_during \([0-9]*\),.*/\1/p' /tmp/sink.out | head -1)
 silent_after=$(sed -n 's/^sink: shutter timer: .*silent_after \([0-9]*\)).*/\1/p' /tmp/sink.out | head -1)
+# Every close during the pattern is held against the stall probe and the
+# faults of this run by the rule late signals get (qnx-late-check.sh).
+"$LATE" closes laser-closes /tmp/sink.out > /tmp/laser-closes.out 2>&1
+closes_rc=$?
+cat /tmp/laser-closes.out
+silent_unexcused=$(sed -n 's/^laser-closes: silence closes during the laser pattern .*, outside \([0-9]*\)$/\1/p' /tmp/laser-closes.out)
+[ "$closes_rc" -eq 0 ]
+check $? "every silence close during the laser pattern inside a guest stall or a fault of this run (${silent_during:-none} during, ${silent_unexcused:-none} outside)"
 case "$mode" in
-    calm | flood)
-        first=$(echo "$closures" | grep ' during the laser pattern' | head -1)
-        [ "${silent_during:-x}" = 0 ]
-        check $? "no silence closed the shutter during the laser pattern (${silent_during:-none})${first:+: ${first#laser: }}"
-        ;;
     kill | kill-move)
         [ "${silent_during:-0}" -ge 1 ]
         check $? "the silence closed the shutter during the laser pattern (${silent_during:-none})"
@@ -378,16 +384,16 @@ else
 fi
 
 # One line for the table of runs.
-awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v allowed="$allowed_ms" -v delay="$delay_ms" -v sd="${silent_during:-none}" -v sa="${silent_after:-none}" -v failed="$failed" '
+awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v allowed="$allowed_ms" -v delay="$delay_ms" -v sd="${silent_during:-none}" -v sa="${silent_after:-none}" -v su="${silent_unexcused:-none}" -v failed="$failed" '
     /^sink: laser done:/ { full = $6; cut = $8 }
     /^sink: laser / && /eye moved/ && /exposure after the move/ {
         for (i = 1; i <= NF; i++) if ($i == "move" && $(i + 2) == "ms") ex = $(i + 1)
     }
     /^sink: unaccounted / { un = $3 }
     END {
-        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s allowed_after_ms %s urgent_delay_ms %s silent_during %s silent_after %s unaccounted %s eye_ms %s result %s\n",
+        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s allowed_after_ms %s urgent_delay_ms %s silent_during %s silent_unexcused %s silent_after %s unaccounted %s eye_ms %s result %s\n",
             mode, run, full == "" ? "none" : full, cut == "" ? "none" : cut,
-            ex == "" ? "none" : ex, allowed, delay, sd, sa,
+            ex == "" ? "none" : ex, allowed, delay, sd, su, sa,
             un == "" ? "none" : un, eye, failed ? "FAIL" : "PASS"
     }' /tmp/sink.out
 
