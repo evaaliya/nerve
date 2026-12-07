@@ -10,7 +10,7 @@ PROJECT_DIR := $(patsubst $(HOME)/%,/home/$(USER)/%,$(ROOT))
 SSH := ssh -p 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
 SCP := scp -P 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
 
-.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop arm-telemetry-check replay-venv replay-rrd replay-view
+.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view
 
 build/latency-report: src/latency-report/latency_report.c \
 		src/common/latency_stats.c src/common/latency_stats.h
@@ -48,6 +48,10 @@ STALL_DIR := build/stall/runs/$(RUN_STAMP)
 ARM_N ?= 34
 ARM_LIMIT_S ?= 120
 ARM_DIR := build/arm/runs/$(RUN_STAMP)
+# Laser series: LASER_N runs each in calm, flood and kill.
+LASER_N ?= 1
+LASER_LIMIT_S ?= 120
+LASER_DIR := build/laser/runs/$(RUN_STAMP)
 
 default:
 	mkdir -p build
@@ -332,6 +336,38 @@ run-arm-stop: upload
 	  done; \
 	done
 	/usr/bin/ruby scripts/arm_report.rb $(ARM_DIR)/calm-*.log $(ARM_DIR)/flood-*.log | tee $(ARM_DIR)/report.txt
+
+# The retinal laser procedure: the arm holds the head at the treatment
+# pose, the sink fires 25 spots, and "eye moved" closes the shutter.
+# LASER_N runs in each of calm, flood and kill (relay B killed). Logs in
+# build/laser/runs/<time>/; build/laser/latest points there.
+run-laser: upload
+	mkdir -p $(LASER_DIR)
+	ln -sfn runs/$(RUN_STAMP) build/laser/latest
+	echo "run-laser: logs in $(LASER_DIR)"
+	case '$(LASER_N)' in \
+	  ''|*[!0-9]*|0) echo "run-laser: LASER_N must be a positive integer" >&2; exit 2 ;; \
+	esac
+	$(SCP) ./scripts/qnx-laser.sh root@localhost:/tmp/qnx-laser.sh
+	$(SSH) root@localhost 'chmod +x /tmp/qnx-laser.sh'
+	n='$(LASER_N)'; \
+	for mode in calm flood kill; do \
+	  i=1; \
+	  while [ "$$i" -le "$$n" ]; do \
+	    log=$$(printf '$(LASER_DIR)/%s-%02d.log' "$$mode" "$$i"); \
+	    set +e; \
+	    bash scripts/watchdog.sh $(LASER_LIMIT_S) $$mode-$$i $(LASER_DIR) $(SSH) root@localhost "/tmp/qnx-laser.sh $$mode $$i" > "$$log" 2>&1; \
+	    status=$$?; \
+	    set -e; \
+	    grep -h '^laser-run: ' "$$log" || true; \
+	    if [ "$$status" -ne 0 ]; then \
+	      echo "run-laser: $$mode $$i exited $$status" >&2; \
+	      exit "$$status"; \
+	    fi; \
+	    i=$$((i + 1)); \
+	  done; \
+	done
+	grep -h '^laser-run: ' $(LASER_DIR)/*.log | tee $(LASER_DIR)/table.txt
 
 # Telemetry gives the arm to a client that sends "arm".
 arm-telemetry-check: upload
