@@ -189,6 +189,7 @@ From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06)
 
 - The guest runs under software emulation and stops as a whole when the Mac does not give QEMU a core: over 300 s idle the stall probe saw 115–1126 stops over 5 ms depending on what else the Mac was doing, the worst 78 ms; with all Mac cores busy, 626 in 60 s (`scripts/stall-host.sh`). A late URGENT or COMMAND is excused only when the stops on its way can cover how late it was; any other late signal fails the check.
 - The guest sometimes stops as a whole under emulation; the checks then restart it and run the target again.
+- A stop of the emulated guest during the laser pattern can also make the shutter timer close the shutter in a calm or flooded run: the next URGENT is on time against its 31 ms deadline but comes after the timer's 29 ms. The laser check counts that as a failure and does not excuse it the way late signals inside stops are excused; it happened in 3 of 8 calm and flooded runs on 2026-12-08, each with guest stops in the run (QNX_EVIDENCE.md, "the URGENT schedule on the source's tick grid").
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
 - Both ends of the network are simulated.

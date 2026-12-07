@@ -2790,3 +2790,71 @@ The series of 21:28 (`build/laser/runs/20261207-212852`, earlier entry) printed 
 | kill-move | 4 | 2 | 1 | 30.0–30.2 ms | 1, 0, 1, 0 |
 
 Every mode has exactly one close more than the closes during the procedure. In the new series, with times, that close is in every one of the 16 runs: 10–27 ms after "stop", 561–777 ms after "laser done", for the last URGENT the sink ever took. When the source stops, the URGENTs stop, and 29 ms after the last one the timer closes. That is the close counted in calm and flood of the 21:28 series. A close in the middle of a procedure would also have printed a "no word from the eye tracker" line, unless the next URGENT came within one 2 ms model step. Such closes were seen only in the runs with the 30 ms gaps, and those runs had many closes, not one. So none of the 21:28 calm and flood closes fell inside a procedure; this rests on the count and on the new series, not on times in those logs.
+
+## 2026-12-08 00:34 – 02:28 +06 · the URGENT schedule on the source's tick grid
+
+Every millisecond in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: the previous entry found URGENTs issued 30 ms apart in some runs. The source issues an URGENT on its 10 ms tick once that tick is within half a tick of the URGENT's scheduled time. The schedule started from the time of the first issue, so it could sit half a tick off the tick grid, and then tick jitter of a fraction of a millisecond issued it 5 ms early or 5 ms late. Now the source starts its tick timer at a known absolute time (`timer_settime` with `TIMER_ABSTIME`) and puts the first URGENT time on that grid (`source_schedule_start` in `src/common/source_ctl.c`). The URGENT period is two ticks, so every later URGENT time is on the grid too and falls on its own tick, half a tick from either neighbour. At the end of a run the source prints the longest gap between two URGENTs it took for issue and how many gaps were over 25 ms (a period and half a tick). The thresholds did not change. Host tests (`tests/test_source_ctl.c`) run the source's own scheduling function on ticks with −0.1..+0.9 ms of jitter: started on the grid, no gap over 25 ms in 3000 ticks; started half a tick off the grid, gaps of about 30 ms.
+
+One build for every run below; only the source differs from the previous entry:
+
+```text
+6ea6f3c1c3850521d3ed08c9a0cd77277c61f13f  source
+1f0ed74eafb6cf88730b90c0f905bf91746dd9e1  sink
+c9d8b3f414e3ce7c29e06b04606ce6406f2a7409  relay
+3c97db984f7575fdd82276681123fe8d262f9a03  supervisor
+318e9ae01065dd9d4d7f93aff80a860262e4aca9  telemetry
+0c1afdf45b3ed86a8dec2395e8baf225e597d435  stall-probe
+```
+
+### The laser series again (16 runs to the end, 00:34 – 00:37)
+
+Logs in `build/laser/runs/20261208-003433`. All in ms. "Longest gap" and "gaps over 25" are the source's own figures; "stalls" are the stall probe's stops over 5 ms in the same run.
+
+| Mode | Run | Full | Cut | Allowed after the move | Timer closes during the pattern | after it | Longest gap | Gaps over 25 | Stalls | Worst stall | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 24 | 1 | 2.9 | 0 | 1 | 22.4 | 0 | 0 | 0.0 | PASS |
+| calm | 2 | 25 | 0 | 3.3 | 4 | 1 | 27.1 | 3 | 7 | 9.1 | FAIL |
+| calm | 3 | 25 | 0 | 1.0 | 1 | 1 | 31.4 | 2 | 1 | 7.2 | FAIL |
+| calm | 4 | 25 | 0 | 2.1 | 0 | 1 | 26.0 | 1 | 1 | 5.2 | PASS |
+| flood | 1 | 25 | 0 | 0.9 | 0 | 1 | 28.6 | 1 | 0 | 0.0 | PASS |
+| flood | 2 | 24 | 1 | 1.1 | 14 | 1 | 58.9 | 20 | 13 | 26.4 | FAIL |
+| flood | 3 | 24 | 1 | 0.7 | 0 | 1 | 21.2 | 0 | 0 | 0.0 | PASS |
+| flood | 4 | 24 | 1 | 0.7 | 0 | 1 | 21.8 | 0 | 1 | 5.2 | PASS |
+| kill | 1 | 25 | 0 | 0.0 | 2 | 1 | 26.6 | 2 | 1 | 6.0 | PASS |
+| kill | 2 | 24 | 1 | 2.3 | 1 | 1 | 22.0 | 0 | 7 | 46.3 | PASS |
+| kill | 3 | 25 | 0 | 1.3 | 1 | 1 | 24.7 | 0 | 0 | 0.0 | PASS |
+| kill | 4 | 24 | 1 | 2.2 | 1 | 1 | 21.8 | 0 | 0 | 0.0 | PASS |
+| kill-move | 1 | 25 | 0 | 0.0 | 1 | 1 | 32.4 | 5 | 3 | 8.9 | PASS |
+| kill-move | 2 | 25 | 0 | 0.0 | 1 | 2 | 30.6 | 1 | 1 | 7.3 | PASS |
+| kill-move | 3 | 25 | 0 | 0.0 | 1 | 1 | 26.4 | 1 | 2 | 6.0 | PASS |
+| kill-move | 4 | 25 | 0 | 0.0 | 5 | 1 | 43.9 | 3 | 6 | 32.1 | PASS |
+
+13 of 16 pass. The laser stayed allowed at most 3.3 ms after a move; no spot was fired twice or while the eye moved. The three failures are the check on silence closures during the pattern, and every one of them had guest stops in the run (7, 1 and 13 stops over 5 ms). In calm runs 2 and 3 the closes came 32.7–36.1 ms after the newest URGENT: the timer or the delivery was late, as in a stop. In flood run 2 most of the 14 closes came 29.1–30.2 ms after the newest URGENT, and the source had 20 gaps over 25 ms: with the flood and 13 stops the source's tick came about 5 ms late or more, and then the half-tick limit falls inside the jitter again. Starting on the grid removes the dependence on where the schedule started, not on a tick that comes late in a stop. Before the change, calm run 4 of the previous entry had 20 closes and no stop over 5 ms.
+
+### URGENT gaps in every run after the change
+
+The source's line was read in all 116 logs after the change that also have the stall probe's figures (the laser series, the guest check list below, `run-arm-stop` 34 + 34, scenarios, S2):
+
+| Gap over 25 ms | Stop over 5 ms in the run | Runs |
+|---|---|---|
+| no | no | 40 |
+| no | yes | 23 |
+| yes | yes | 33 |
+| yes | no | 20 |
+
+Of the 20 runs with a gap over 25 ms and no stop over 5 ms, one is panel-check, whose 509 ms is its deliberate `mute` step. The other 19 had one such gap (17 runs) or two (2 runs), 25.2–28.6 ms, below the shutter timer's 29 ms. No run had a gap of 29 ms or more without a stop. Before the change such runs had many gaps of about 30 ms each. The S2 series, which measures URGENT arrivals at relay A independently of the source, gave a longest gap of 21.4–26.7 ms in 10 of 10 runs, against 21.3–111.7 ms before (29.3 ms in a run with no late signal). The 25–28.6 ms gaps without a stop over 5 ms are single late ticks; whether they come from a stop below the probe's 5 ms threshold or from the source waiting for its issue lock is not shown by these logs.
+
+### The guest check list
+
+All 17 steps after the change, with `run-flood-hang` 30 times because the change is in the source's sending path. Logs in `build/checks/runs/20261208-003650` (steps 1–12) and `build/checks/runs/20261208-005744-rest` (the rest, after a guest restart).
+
+- `make run`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-flood`, `stall-check`, `panel-check`: exit 0.
+- `run-telemetry`: the first run failed: one URGENT came late and the network went to SAFE while telemetry was stopped (this check has no stall probe). Repeated four times: 4 of 4 pass.
+- `series.sh 5 scenarios`: 5 of 5 (the day before, without the change, 3 of 5: S1 left NORMAL on a late signal inside a guest stop).
+- `s2-series.sh 10`: 10 of 10.
+- `run-flood-hang`: the first series stopped in its third run when the guest kernel stopped (`nto_time@337`, the same place as earlier kernel stops under emulation); the guest was restarted with the setup scripts and the series run again: 30 of 30.
+- `series.sh 5 run-long-flood`, `measure` (34), `run-long-live` (PASS), `run-arm-stop` (stopped before the eye 34 of 34 calm, 34 of 34 under flood): pass.
+- `run-live-restart`: the first run failed: three late URGENTs next to a 77 ms stop were not covered by the stops the probe saw on their way (71 stops over 5 ms in that run). Repeated three times: 3 of 3 pass, every late URGENT inside a stop.
+- `unaccounted 0` in every log.
