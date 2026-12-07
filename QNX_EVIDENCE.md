@@ -2714,3 +2714,79 @@ sink: laser held: no word from the eye tracker
 ```
 
 The margin to the limit is about 0.7 ms on this emulated guest. The timer's lateness here is the emulator's wake-up and says nothing yet about a real board.
+
+## 2026-12-07 22:34 – 22:43 +06 · how long the laser stayed allowed to fire after the eye moved, and when the shutter timer closed
+
+Every millisecond in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware. The logic (no spot twice, none while the eye moves, every signal accounted for, the shutter closed when a relay dies) does not depend on the machine; the absolute times and the timer's margin do.
+
+What changed, and why:
+
+- **The main laser check now measures what is claimed.** The claim is that no more than 31 ms pass from the eye moving to the moment the laser can no longer fire. The earlier check summed pulse time after the move. It could hardly fail: a pulse lasts 20 ms, so one spot cannot give more than 20 ms however slow the signal, and a move in the pause between pulses gives 0 ms, which hides the delay entirely. The sink (`src/common/laser_proc.c`) now keeps the intervals when the laser was allowed to fire: the gate open, so a pulse could begin or go on, also in the pause. An interval ends at the time the shutter closed (the receive or timer thread's time), not at the model step that saw it. At the end it prints them as `sink: laser allowed limit_ns 31000000 1:START-END ...` (CLOCK_MONOTONIC ns, at most 64 intervals; more would print `overflow` and fail the run). The scenario (`scripts/qnx-laser.sh`) adds up the allowed time from the moment the source took "eye moved" to "eye steady" (to 300 ms after "eye steady" when the sink never heard the move) and fails above 31 ms. The source now also prints when it took "eye steady" and "stop". Pulse time after the move is still printed and checked, for reference.
+- **Per move**, the sink prints how long the URGENT took from issue to arrival and how long the laser stayed allowed after the move: `sink: laser eye moved: URGENT issued→arrived X ms, shutter forbidden Y ms after the move (limit 31 ms)`.
+- **Each closure by the shutter timer is kept with its time** and the issue time of the URGENT it closed for. The summary line gives how many fell before, during (`silent_during`) and after (`silent_after`) the pattern from "laser start" to "laser done". The scenario places each one against "laser done" and "stop", and in calm and flood fails a run with any closure during the pattern.
+- **A failed check now prints FAIL.** The scenario runs under `set -e`, so before this change the first failed check ended the script before it could print the reason; the run still failed by its exit code.
+- **Host tests** (`tests/test_laser.c`). The sink acts on "eye moved" 40 ms after a move in the pause while URGENTs keep arriving on time: pulse time stays below one pulse and passes, the allowed time is 40 ms and fails. A move inside a pulse with its URGENT 2 ms later gives 2 ms on both. A move whose URGENT is lost gives the timer's close time minus the move, within 31 ms. A late delivery alone cannot hold the gate open past the deadline: newer URGENTs carry the flag too, and without them the timer closes.
+
+### The check fails when it should (one run, 22:34, not committed)
+
+The sink was changed for one calm run to act on "eye moved" 40 ms late, then changed back (`git diff` empty afterwards). The new check failed and the old one passed:
+
+```text
+sink: laser shutter closed after spot 08: eye moved, exposure after the move 20.0 ms (limit 31 ms)
+sink: laser eye moved: URGENT issued→arrived 1.0 ms, shutter forbidden 53.3 ms after the move (limit 31 ms)
+laser: ok   no exposure after the move above the URGENT deadline (0 lines)
+laser: FAIL laser allowed after the move within the URGENT deadline (53.3 ms)
+```
+
+### The series (all 16 runs, 22:40:56 – 22:43:11, one guest boot)
+
+The same steps as `make run-laser LASER_N=4`, except that every run goes on after a failed one, so the table is whole. One build:
+
+```text
+a09aa3f18932868c59b507fefd503c70b05f059a  source
+1f0ed74eafb6cf88730b90c0f905bf91746dd9e1  sink
+c9d8b3f414e3ce7c29e06b04606ce6406f2a7409  relay
+3c97db984f7575fdd82276681123fe8d262f9a03  supervisor
+318e9ae01065dd9d4d7f93aff80a860262e4aca9  telemetry
+0c1afdf45b3ed86a8dec2395e8baf225e597d435  stall-probe
+```
+
+Logs in `build/laser/runs/20261207-224056`. On the emulated guest, all in ms, limit 31 ms. "Allowed after the move" is the main check; "Pulse after the move" (the sink's figure) is for reference. "Delivery" is the eye-moved URGENT from issue to arrival in the sink.
+
+| Mode | Run | Full | Cut | Pulse after the move | Allowed after the move | Delivery | Timer closes during the pattern | after it | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | 0.0 | 2.5 | 2.0 | 0 | 1 | 0 | PASS |
+| calm | 2 | 25 | 0 | 0.0 | 2.1 | 1.6 | 0 | 1 | 0 | PASS |
+| calm | 3 | 25 | 0 | 0.0 | 0.9 | 0.7 | 0 | 1 | 0 | PASS |
+| calm | 4 | 25 | 0 | 0.0 | 0.8 | 0.6 | 5 | 8 | 0 | FAIL |
+| flood | 1 | 25 | 0 | 0.0 | 0.6 | 0.4 | 0 | 1 | 0 | PASS |
+| flood | 2 | 25 | 0 | 0.0 | 0.9 | 0.6 | 1 | 1 | 0 | FAIL |
+| flood | 3 | 25 | 0 | 0.0 | 0.9 | 0.7 | 0 | 1 | 0 | PASS |
+| flood | 4 | 24 | 1 | 0.7 | 0.7 | 0.5 | 0 | 1 | 0 | PASS |
+| kill | 1 | 24 | 1 | 2.3 | 2.3 | 1.7 | 1 | 1 | 0 | PASS |
+| kill | 2 | 25 | 0 | not heard | 0.0 | – | 1 | 1 | 0 | PASS |
+| kill | 3 | 25 | 0 | not heard | 0.0 | – | 1 | 1 | 0 | PASS |
+| kill | 4 | 24 | 1 | 2.3 | 2.3 | 1.8 | 1 | 1 | 0 | PASS |
+| kill-move | 1 | 25 | 0 | not heard | 23.0 | – | 1 | 1 | 0 | PASS |
+| kill-move | 2 | 24 | 1 | not heard | 0.0 | – | 1 | 1 | 0 | PASS |
+| kill-move | 3 | 24 | 1 | not heard | 0.0 | – | 1 | 1 | 0 | PASS |
+| kill-move | 4 | 25 | 0 | not heard | 0.0 | – | 2 | 1 | 0 | PASS |
+
+14 of 16 pass. The laser stayed allowed at most 2.5 ms after a move the sink heard, and at most 23.0 ms after one it never heard (kill-move run 1: the move came before the silence was due, and the shutter timer closed 23.0 ms after it). No spot was fired twice or while the eye moved. The two failures are the new check on silence closures during the pattern, with two different causes; neither was in the laser code, and the thresholds were not changed.
+
+**calm run 4: URGENT issued 30 ms apart.** The source issues an URGENT on its 10 ms tick once that tick is within half a tick (5 ms) of the URGENT's scheduled time, so that the schedule does not drift with the tick. When the 20 ms schedule falls about 5 ms from the tick grid, a fraction of a millisecond of tick jitter decides between issuing 5 ms early and 5 ms late, and two URGENTs come 30 ms apart. With about 1 ms of delivery, the shutter timer, set 29 ms after the newest URGENT, then closes just before the next one arrives. The phase is set once when the schedule starts, so a run has either none of these gaps or many: calm run 4 had 5 closures during the pattern and 8 after it, all 29–31 ms after the newest URGENT, and 0 stalls over 5 ms. Every URGENT was on time (31 ms). The issue times of the closed-for URGENTs sit on the 10 ms tick grid. The source's own scheduling function, run on the host with ticks 10 ms apart and −0.1..+0.4 ms of jitter, gives no gap longer than 20.5 ms at schedule phases 0, 2.5, 4.9 and 7.5 ms from the tick grid, and 237–341 gaps of about 30 ms out of 1499 at 5.0 and 5.1 ms. The same pattern ended an earlier attempt at this series in calm run 2 (`build/laser/runs/20261207-223845`, 10 closures during the pattern) and appeared in the one-run check above (10 during). No pulse ran on a stale tracker: the URGENT always arrived within the deadline, and the shutter closed before it, not after. The cost is that a calm network closes the shutter for about a millisecond at a time.
+
+**flood run 2: a guest stall.** One closure, 63.9 ms after the newest URGENT, with the timer 34.9 ms late. In the runs without a stall over 5 ms the timer was at most 1.9 ms late; it was later only in runs with stalls (31.0 ms in calm run 3 and 111.4 ms in kill-move run 4, both for closes before the pattern). The stall probe saw one stall over 5 ms in that run, 50.6 ms. During a stall the whole guest stops: the source issues nothing, the relays forward nothing, and the timer cannot fire. When the guest ran again, the timer fired before the next URGENT arrived. Spot 15's pulse had ended 42.9 ms before the closure, and spot 16's began 2.2 ms after it, so no pulse ran on a stale tracker. The probe's list of stall times is not kept in the laser log, so the stall's exact time is not shown; its length and the timer's lateness are.
+
+### When the shutter timer closed in calm and flood of the series before this one
+
+The series of 21:28 (`build/laser/runs/20261207-212852`, earlier entry) printed only a count: "closed the shutter 1 times" in every calm and flood run. Those logs have no times. What they do show:
+
+| Mode | Runs | Timer closes per run | Of them during the pattern (laser lines "no word from the eye tracker") | Newest URGENT at a close, largest per run | Stalls over 5 ms |
+|---|---|---|---|---|---|
+| calm | 4 | 1 | 0 | 29.2–30.3 ms | 1, 0, 0, 0 (worst 7.6 ms) |
+| flood | 4 | 1 | 0 | 29.2–30.3 ms | 0 |
+| kill | 4 | 2 | 1 | 29.6–30.1 ms | 0 |
+| kill-move | 4 | 2 | 1 | 30.0–30.2 ms | 1, 0, 1, 0 |
+
+Every mode has exactly one close more than the closes during the procedure. In the new series, with times, that close is in every one of the 16 runs: 10–27 ms after "stop", 561–777 ms after "laser done", for the last URGENT the sink ever took. When the source stops, the URGENTs stop, and 29 ms after the last one the timer closes. That is the close counted in calm and flood of the 21:28 series. A close in the middle of a procedure would also have printed a "no word from the eye tracker" line, unless the next URGENT came within one 2 ms model step. Such closes were seen only in the runs with the 30 ms gaps, and those runs had many closes, not one. So none of the 21:28 calm and flood closes fell inside a procedure; this rests on the count and on the new series, not on times in those logs.
