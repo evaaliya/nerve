@@ -47,7 +47,9 @@ enum source_arm_plan {
     SOURCE_ARM_HOME = 0,
     SOURCE_ARM_EYE = 1,
     /* Eye and home in turn, one leg per COMMAND. */
-    SOURCE_ARM_CYCLE = 2
+    SOURCE_ARM_CYCLE = 2,
+    /* The treatment pose, 30 mm from the eye (arm_treat_pose). */
+    SOURCE_ARM_TREAT = 3
 };
 
 /* Set by a command that must be issued now, not on the next schedule time. */
@@ -68,6 +70,12 @@ struct source_control {
     enum source_arm_plan arm_plan;
     /* In the cycle plan, 1 when the next COMMAND goes to the eye. */
     int cycle_to_eye;
+    /*
+     * 1 from "laser start" until the arm is sent anywhere by an arm
+     * command; laser_start_ns is when "laser start" arrived.
+     */
+    int laser_on;
+    int64_t laser_start_ns;
     /* SOURCE_WAKE_* from the last command; the caller clears it. */
     unsigned wake;
     uint64_t issued_urgent;
@@ -89,6 +97,10 @@ int source_ctl_apply(struct source_control *ctl, const char *text);
  * commands set SOURCE_WAKE_URGENT, arm commands SOURCE_WAKE_COMMAND.
  * "person plan" sets SOURCE_WAKE_PLAN and nothing else; it is rejected
  * while a person is in.
+ * "eye moved" and "eye steady" are the same commands as "person in" and
+ * "person out": the eye tracker is the zone sensor of the treatment.
+ * "laser start" needs the treatment plan ("arm treat") and is rejected
+ * while a procedure is already asked for; any arm command ends it.
  */
 int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);

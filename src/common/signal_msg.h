@@ -35,6 +35,12 @@ enum signal_verdict {
 #define SIGNAL_ARM_TARGET 2u
 /* Set on an URGENT issued at once for a zone change, not by the schedule. */
 #define SIGNAL_ARM_EVENT 4u
+/*
+ * Set on a COMMAND while the laser procedure is asked for; event_ns
+ * then holds the time source took "laser start". Every COMMAND repeats
+ * it, so the sink starts a procedure once per new start time.
+ */
+#define SIGNAL_ARM_LASER 8u
 
 struct signal_arm {
     uint32_t flags;

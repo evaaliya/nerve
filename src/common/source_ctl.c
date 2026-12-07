@@ -73,6 +73,12 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
         snprintf(ctl->error, sizeof ctl->error, "counted burst ignores commands");
         return -1;
     }
+    /* The eye tracker is the zone sensor of the treatment: same branch. */
+    if (strcmp(cmd, "eye moved") == 0) {
+        snprintf(cmd, sizeof cmd, "person in");
+    } else if (strcmp(cmd, "eye steady") == 0) {
+        snprintf(cmd, sizeof cmd, "person out");
+    }
     if (strcmp(cmd, "flood on") == 0) {
         ctl->flood = 1;
     } else if (strcmp(cmd, "flood off") == 0) {
@@ -104,13 +110,33 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
         ctl->wake |= SOURCE_WAKE_PLAN;
     } else if (strcmp(cmd, "arm eye") == 0) {
         ctl->arm_plan = SOURCE_ARM_EYE;
+        ctl->laser_on = 0;
         ctl->wake |= SOURCE_WAKE_COMMAND;
     } else if (strcmp(cmd, "arm home") == 0) {
         ctl->arm_plan = SOURCE_ARM_HOME;
+        ctl->laser_on = 0;
         ctl->wake |= SOURCE_WAKE_COMMAND;
     } else if (strcmp(cmd, "arm cycle") == 0) {
         ctl->arm_plan = SOURCE_ARM_CYCLE;
         ctl->cycle_to_eye = 1;
+        ctl->laser_on = 0;
+        ctl->wake |= SOURCE_WAKE_COMMAND;
+    } else if (strcmp(cmd, "arm treat") == 0) {
+        ctl->arm_plan = SOURCE_ARM_TREAT;
+        ctl->laser_on = 0;
+        ctl->wake |= SOURCE_WAKE_COMMAND;
+    } else if (strcmp(cmd, "laser start") == 0) {
+        if (ctl->arm_plan != SOURCE_ARM_TREAT) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     "laser needs the arm in treatment (arm treat)");
+            return -1;
+        }
+        if (ctl->laser_on) {
+            snprintf(ctl->error, sizeof ctl->error, "laser already running");
+            return -1;
+        }
+        ctl->laser_on = 1;
+        ctl->laser_start_ns = now_ns;
         ctl->wake |= SOURCE_WAKE_COMMAND;
     } else {
         snprintf(ctl->error, sizeof ctl->error, "unknown command");
@@ -171,6 +197,7 @@ int source_ctl_status(const struct source_control *ctl, char *buf, size_t cap)
                      ctl->person_in ? "in" : "out",
                      ctl->arm_plan == SOURCE_ARM_EYE     ? "eye"
                      : ctl->arm_plan == SOURCE_ARM_CYCLE ? "cycle"
+                     : ctl->arm_plan == SOURCE_ARM_TREAT ? "treat"
                                                          : "home",
                      (unsigned long long)ctl->issued_urgent,
                      (unsigned long long)ctl->issued_command,
@@ -243,6 +270,19 @@ void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
         to_eye = ctl->arm_plan == SOURCE_ARM_EYE;
     }
     out->flags = SIGNAL_ARM_TARGET;
+    if (ctl->arm_plan == SOURCE_ARM_TREAT) {
+        double q[ARM_JOINTS];
+
+        arm_treat_pose(q);
+        out->joint_mrad[0] = to_mrad(q[0]);
+        out->joint_mrad[1] = to_mrad(q[1]);
+        out->joint_mrad[2] = to_mrad(q[2]);
+        if (ctl->laser_on) {
+            out->flags |= SIGNAL_ARM_LASER;
+            out->event_ns = ctl->laser_start_ns;
+        }
+        return;
+    }
     if (to_eye) {
         out->joint_mrad[0] = to_mrad(ARM_EYE_Q1);
         out->joint_mrad[1] = to_mrad(ARM_EYE_Q2);

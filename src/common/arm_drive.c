@@ -57,6 +57,13 @@ void arm_link_on_command(struct arm_link *link, const struct signal *sig)
         __atomic_store_n(&link->target_mrad[i], sig->arm.joint_mrad[i],
                          __ATOMIC_RELAXED);
     }
+    if ((sig->arm.flags & SIGNAL_ARM_LASER) != 0) {
+        __atomic_store_n(&link->laser_start_ns, sig->arm.event_ns,
+                         __ATOMIC_RELAXED);
+        __atomic_store_n(&link->laser_on, 1, __ATOMIC_RELAXED);
+    } else {
+        __atomic_store_n(&link->laser_on, 0, __ATOMIC_RELAXED);
+    }
     __atomic_store_n(&link->target_seq, seq + 2, __ATOMIC_RELEASE);
 }
 
@@ -92,6 +99,8 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
     for (tries = 0; tries < 8; tries++) {
         uint32_t s0 = __atomic_load_n(&link->target_seq, __ATOMIC_ACQUIRE);
         int32_t m[ARM_JOINTS];
+        int laser_on;
+        int64_t laser_start;
 
         if ((s0 & 1u) != 0) {
             continue;
@@ -99,6 +108,8 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
         for (i = 0; i < ARM_JOINTS; i++) {
             m[i] = __atomic_load_n(&link->target_mrad[i], __ATOMIC_RELAXED);
         }
+        laser_on = __atomic_load_n(&link->laser_on, __ATOMIC_RELAXED);
+        laser_start = __atomic_load_n(&link->laser_start_ns, __ATOMIC_RELAXED);
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (__atomic_load_n(&link->target_seq, __ATOMIC_RELAXED) != s0) {
             continue;
@@ -107,6 +118,8 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
         for (i = 0; i < ARM_JOINTS; i++) {
             view->target[i] = (double)m[i] / 1000.0;
         }
+        view->laser_on = laser_on;
+        view->laser_start_ns = laser_start;
         return;
     }
     /* A writer kept the target busy; this step keeps the old target. */

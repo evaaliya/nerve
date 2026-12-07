@@ -3,6 +3,7 @@
 #include "arm_drive.h"
 #include "arm_plan.h"
 #include "issued_log.h"
+#include "laser_proc.h"
 #include "net_state.h"
 #include "node_store.h"
 #include "signal_ledger.h"
@@ -66,6 +67,9 @@ static unsigned g_arm_cost_us[ARM_COST_BUCKETS];
 static int64_t g_arm_cost_max_ns;
 static unsigned g_arm_urgent_in_step;
 static unsigned g_arm_reports;
+/* The laser procedure; owned by the model thread, like g_drive. */
+static struct laser_proc g_laser;
+static int g_head_in_place;
 /*
  * When the approach began, for the zone sensor in source. Read
  * there from shared memory, not over the network. NULL when the object
@@ -325,6 +329,11 @@ static void print_arm_summary(void)
            (long long)g_arm_cost_max_ns,
            g_arm_cost_us[ARM_COST_BUCKETS - 1], g_arm_urgent_in_step,
            g_drive.person_stops, g_drive.state_stops, g_arm_reports);
+    if (__atomic_load_n(&g_laser.phase, __ATOMIC_RELAXED) == LASER_RUNNING) {
+        printf("sink: laser unfinished at the end of the run: next spot %02d, "
+               "%d full, %d cut\n",
+               g_laser.next + 1, g_laser.full, g_laser.cut);
+    }
 }
 
 /*
@@ -552,6 +561,44 @@ static void write_stop(const struct arm_stop_report *r)
     }
 }
 
+/* Laser lines, each written whole without the stdio lock. */
+static void write_laser(const struct laser_event *ev, int n)
+{
+    char line[512];
+    int i;
+
+    for (i = 0; i < n; i++) {
+        int w = laser_event_line(&g_laser, &ev[i], line, sizeof line);
+
+        if (w > 0) {
+            (void)write(STDOUT_FILENO, line, (size_t)w);
+        }
+    }
+}
+
+/* One line each time the head comes to rest at the treatment pose. */
+static void write_head_place(void)
+{
+    char line[160];
+    int in = laser_head_in_place(&g_drive.arm);
+    int w;
+
+    if (in == g_head_in_place) {
+        return;
+    }
+    g_head_in_place = in;
+    if (!in) {
+        return;
+    }
+    w = snprintf(line, sizeof line,
+                 "sink: arm at the treatment pose, %.2f mm from the eye, at "
+                 "rest\n",
+                 arm_eye_distance(g_drive.arm.q) * 1000.0);
+    if (w > 0 && (size_t)w < sizeof line) {
+        (void)write(STDOUT_FILENO, line, (size_t)w);
+    }
+}
+
 static void publish_arm(void)
 {
     struct telem_arm a;
@@ -608,6 +655,8 @@ static void *arm_thread(void *arg)
     for (;;) {
         struct arm_link_view view;
         struct arm_stop_report report;
+        struct laser_event laser_ev[LASER_EVENTS_MAX];
+        int laser_n;
         int64_t t0;
         int64_t cost;
         int done;
@@ -623,6 +672,8 @@ static void *arm_thread(void *arg)
         t0 = monotonic_ns();
         arm_link_read(&g_arm_link, &view);
         done = arm_drive_update(&g_drive, &view, t0, &report);
+        laser_n = laser_update(&g_laser, &view, &g_drive.arm, t0, laser_ev,
+                               LASER_EVENTS_MAX);
         if (g_approach != NULL && g_drive.track.count > 0 &&
             g_drive.track.start_ns != g_approach_published) {
             g_approach_published = g_drive.track.start_ns;
@@ -644,6 +695,8 @@ static void *arm_thread(void *arg)
             g_arm_reports++;
             write_stop(&report);
         }
+        write_head_place();
+        write_laser(laser_ev, laser_n);
         if (g_arm_steps % ARM_TELEM_EVERY == 0) {
             publish_arm();
         }
@@ -663,6 +716,7 @@ static void start_arm(void)
 
     arm_link_init(&g_arm_link);
     arm_drive_init(&g_drive, monotonic_ns());
+    laser_init(&g_laser);
     {
         enum node_store_found found;
 

@@ -77,7 +77,7 @@ test: build/latency-report
 		tests/test_fault.c src/common/node_fault.c src/common/issued_log.c \
 		src/common/restart_limit.c src/common/signal_msg.c
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-source-ctl \
-		tests/test_source_ctl.c src/common/source_ctl.c
+		tests/test_source_ctl.c src/common/source_ctl.c src/common/arm_model.c -lm
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-telemetry \
 		tests/test_telemetry.c src/common/telemetry_snap.c \
 		src/common/latency_stats.c src/common/net_state.c \

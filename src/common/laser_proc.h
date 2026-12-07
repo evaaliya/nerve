@@ -1,0 +1,138 @@
+#ifndef LASER_PROC_H
+#define LASER_PROC_H
+
+/*
+ * A retinal laser procedure on a fixed pattern. The arm holds the laser
+ * head still at the treatment pose; a scanner inside the head places
+ * the spots, so the arm does not move between them. The shutter opens
+ * only while the gate is open, and closes when the eye moves or the
+ * network leaves the states that let the arm move.
+ * No QNX headers and no clock: the caller passes the time, as in
+ * arm_drive. The model thread calls laser_update after arm_drive_update.
+ */
+
+#include "arm_drive.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* The pattern: 5 x 5 spots, 400 um apart on the retina. */
+#define LASER_GRID 5
+#define LASER_SPOTS (LASER_GRID * LASER_GRID)
+#define LASER_SPACING_UM 400
+/* Pattern lasers fire 10-20 ms pulses, where single-spot lasers use 100-200 ms. */
+#define LASER_PULSE_NS 20000000LL
+/* Pause between the end of one pulse and the start of the next. */
+#define LASER_GAP_NS 30000000LL
+/* The head counts as in place within this of the treatment distance. */
+#define LASER_POSE_TOL_M 0.0001
+
+enum laser_phase {
+    LASER_IDLE = 0,
+    LASER_RUNNING = 1,
+    LASER_DONE = 2
+};
+
+enum laser_spot_state {
+    LASER_SPOT_WAITING = 0,
+    /* The whole pulse was delivered. */
+    LASER_SPOT_FULL = 1,
+    /* The shutter closed during the pulse; the spot is not fired again. */
+    LASER_SPOT_CUT = 2
+};
+
+enum laser_event_kind {
+    LASER_EV_START = 1,
+    /* A spot got its whole pulse. */
+    LASER_EV_FIRED = 2,
+    /* "eye moved" reached the sink while the procedure ran. */
+    LASER_EV_EYE = 3,
+    /* The network left the states that let the arm move. */
+    LASER_EV_HELD = 4,
+    /* The shutter closed during a pulse because the head left its place. */
+    LASER_EV_PLACE = 5,
+    /* The first pulse after the shutter was held closed. */
+    LASER_EV_RESUMED = 6,
+    LASER_EV_DONE = 7,
+    /* The arm was sent elsewhere before the pattern was finished. */
+    LASER_EV_ABORT = 8
+};
+
+struct laser_event {
+    int kind;
+    /* Spot number 1..25 the event is about (0 when none). */
+    int spot;
+    /* 1 when a pulse was cut by this event. */
+    int cut;
+    /* LASER_EV_EYE: when the shutter closed and how long a pulse ran after the move. */
+    int64_t close_ns;
+    int64_t exposure_ns;
+};
+
+#define LASER_EVENTS_MAX 8
+
+struct laser_proc {
+    int phase;
+    /* Start time of the request this procedure answers; -1 before any. */
+    int64_t start_seen_ns;
+    int64_t started_ns;
+    int64_t done_ns;
+    /* Next spot index 0..25. */
+    int next;
+    int spot_state[LASER_SPOTS];
+    /* Pulses begun per spot; more than 1 would be a spot fired twice. */
+    int pulses[LASER_SPOTS];
+    /* The pulse now open. */
+    int pulse_on;
+    int64_t pulse_start_ns;
+    /* The last pulse that ended, whole or cut. */
+    int64_t last_start_ns;
+    int64_t last_end_ns;
+    int have_last;
+    /* 1 after the shutter was held closed, until the next pulse. */
+    int held;
+    /* Zone and state as last seen, for their changes. */
+    int last_person;
+    int last_state_ok;
+    /* The protocol. */
+    int full;
+    int cut;
+    int twice;
+    int while_eye_moved;
+    int while_state_bad;
+    int eye_events;
+    int64_t max_exposure_ns;
+};
+
+void laser_init(struct laser_proc *lp);
+
+/* Spot n (1..25): place on the retina in um from the centre, row by row from the top left. */
+void laser_spot_xy(int n, int *x_um, int *y_um);
+
+/*
+ * 1 when the head is in place: eye distance within LASER_POSE_TOL_M of
+ * ARM_TREAT_DISTANCE_M, the arm rests, and the brake is off.
+ */
+int laser_head_in_place(const struct arm_state *arm);
+
+/*
+ * 1 when a pulse may begin: the head is in place (eye distance within
+ * LASER_POSE_TOL_M of ARM_TREAT_DISTANCE_M), the arm rests with the
+ * brake off, nobody moved (zone clear), and the state is ok.
+ */
+int laser_gate(const struct arm_link_view *view, const struct arm_state *arm);
+
+/*
+ * One model step at now_ns. view is what the model thread read this
+ * step, arm the model after arm_drive_update. Events go to out (at
+ * most cap, in the order they happened); returns how many.
+ */
+int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
+                 const struct arm_state *arm, int64_t now_ns,
+                 struct laser_event *out, int cap);
+
+/* One English line for an event, ending in a newline. -1 if it does not fit. */
+int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
+                     char *buf, size_t cap);
+
+#endif

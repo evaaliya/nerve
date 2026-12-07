@@ -32,6 +32,9 @@ struct arm_link {
     uint32_t target_seq;
     int64_t target_issued_ns;
     int32_t target_mrad[ARM_JOINTS];
+    /* From the same COMMAND as the target: the laser is asked for, since when. */
+    int laser_on;
+    int64_t laser_start_ns;
 };
 
 struct arm_link_view {
@@ -44,6 +47,8 @@ struct arm_link_view {
     int64_t state_since_ns;
     uint32_t target_seq;
     double target[ARM_JOINTS];
+    int laser_on;
+    int64_t laser_start_ns;
 };
 
 /* Nobody in the zone, state not yet ok (the arm is held), no target. */
@@ -58,7 +63,10 @@ void arm_link_init(struct arm_link *link);
 int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
                        int64_t now_ns);
 
-/* A COMMAND with a joint target. An older target than the last is ignored. */
+/*
+ * A COMMAND with a joint target. An older target than the last is
+ * ignored. The laser request in the same COMMAND is kept with it.
+ */
 void arm_link_on_command(struct arm_link *link, const struct signal *sig);
 
 /* The network state changed at now_ns; ok when it lets the arm move. */
