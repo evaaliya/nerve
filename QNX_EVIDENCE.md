@@ -2648,3 +2648,69 @@ sink: laser held: network not normal
 ```
 
 "31.3 ms" is the age of the newest URGENT at the step that closed the shutter. The rule checks the age as it will be at the next 2 ms step, so with steps on time the shutter closes before the age reaches 31 ms; the other cuts by a silent tracker closed at 29.1 ms and 30.1 ms. Here the step came late, as when the emulated guest stalls, and the shutter closed 0.3 ms past the deadline. The eye had not moved yet, so no pulse ran after a move. Telemetry carries no laser numbers: they would change the format of the arm report that the host readers parse.
+
+## 2026-12-07 21:23 – 21:31 +06 · the laser shutter closed by a timer, and the eye moving while a relay is dead
+
+What changed:
+
+- **A shutter timer in the sink** (`src/sink/sink.c`). In the previous series the shutter closed for a silent eye tracker at a model step, and once that step came late the shutter closed 0.3 ms past the 31 ms URGENT deadline. Now one absolute `CLOCK_MONOTONIC` timer (`timer_create` with a pulse) closes it. For each newer URGENT, the receive thread re-arms the timer to that URGENT's issue time plus 31 ms, minus a lead of two clock ticks (2 ms). Its pulse wakes a thread at URGENT priority. That thread closes the shutter if no newer URGENT has come and stamps the time (`arm_link_on_shutter_timer`, `src/common/arm_drive.c`). The laser procedure takes that time as the moment the shutter closed. The model step closes it only if the timer has not.
+- **High resolution.** A tolerance below the tick (0.1 ms), set with `timer_settime(..., TIMER_TOLERANCE, ...)` before the timer is first armed, makes it a high-resolution timer whose expiry is not aligned to the tick. The working image allowed it: every run printed `high resolution (tolerance 0.100 ms)`.
+- **A pulse begins only if the timer is not due before the next step**, so the timer does not cut a pulse that has just begun.
+- **A kill-move mode** in `scripts/qnx-laser.sh`. Relay B is killed 600 ms after the start, as in kill, and the eye moves 650–1200 ms after the start. The supervisor holds relay B's restart for 2 s, so the move always falls while relay B is dead and the sink never hears it. `make run-laser` runs four modes now; `LASER_MODES` picks fewer.
+- **Two more checks in every run:** each "no word from the eye tracker for X ms" line has X within the limit printed on it, and none says "closed by the model step".
+- **Host tests** (`tests/test_laser.c`): the link goes silent during a pulse, and the step that would notice the deadline comes 3 ms late. With the timer, the shutter closes at the timer's time, before the deadline, and the cut pulse ends then. With only the model step, it closes after the deadline. Stale expiries are ignored: a newer URGENT came, or the timer already closed for this URGENT.
+
+### Two tries before the counted series
+
+| Lead | Timer | Runs (kill-move) | Fired after its time | Shutter closed this long after the newest URGENT |
+|---|---|---|---|---|
+| one tick (1 ms) | tick-aligned | 1 | 1.268 ms | 31.3 ms |
+| two ticks (2 ms) | tick-aligned | 2 | 1.734 ms, 2.061 ms | 30.7 ms, 31.1 ms |
+| two ticks (2 ms) | high resolution | 3 | 0.724 ms, 1.112 ms, 0.214 ms | 29.7 ms, 30.1 ms, 29.2 ms |
+
+A tick-aligned timer fired up to one tick late from the alignment, plus the wake-up on the emulated guest, so one tick of lead was not enough and two were not always enough. With high resolution only the wake-up remains. The 31 ms limit did not change.
+
+### The series (`make run-laser LASER_N=4`, 21:28:52 – 21:31:05, one guest boot)
+
+One build for every result below:
+
+```text
+94619dfe71d65738da5190b5141b4c25cff80aee  source
+2b639c8c0bf85a37db3a06936824c8104b85caab  sink
+c9d8b3f414e3ce7c29e06b04606ce6406f2a7409  relay
+3c97db984f7575fdd82276681123fe8d262f9a03  supervisor
+318e9ae01065dd9d4d7f93aff80a860262e4aca9  telemetry
+0c1afdf45b3ed86a8dec2395e8baf225e597d435  stall-probe
+```
+
+Logs in `build/laser/runs/20261207-212852`. "Pulse after the move" is the sink's figure, and "from the source's clock" is the independent check. "Silence closed at" is the age of the newest URGENT when the shutter timer closed the shutter. All in ms; the limit is 31 ms.
+
+| Mode | Run | Full | Cut | Cut by | Eye moved at (ms after start) | Pulse after the move | From the source's clock | Silence closed at | Timer late by (max) | unaccounted |
+|---|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | – | 332 | 0.0 | 0.0 | – | 0.210 | 0 |
+| calm | 2 | 25 | 0 | – | 483 | 0.0 | 0.0 | – | 1.337 | 0 |
+| calm | 3 | 24 | 1 | eye moved | 662 | 2.9 | 2.9 | – | 0.887 | 0 |
+| calm | 4 | 24 | 1 | eye moved | 102 | 1.1 | 1.1 | – | 0.608 | 0 |
+| flood | 1 | 24 | 1 | eye moved | 970 | 0.7 | 0.7 | – | 0.167 | 0 |
+| flood | 2 | 25 | 0 | – | 272 | 0.0 | 0.0 | – | 0.948 | 0 |
+| flood | 3 | 24 | 1 | eye moved | 916 | 0.7 | 0.7 | – | 1.290 | 0 |
+| flood | 4 | 24 | 1 | eye moved | 512 | 0.7 | 0.7 | – | 1.148 | 0 |
+| kill | 1 | 24 | 1 | eye moved | 280 | 3.0 | 3.0 | 29.6 | 0.612 | 0 |
+| kill | 2 | 24 | 1 | silent tracker | 957 | not heard | 0.0 | 29.2 | 0.837 | 0 |
+| kill | 3 | 24 | 1 | eye moved | 504 | 2.9 | 2.9 | 30.0 | 1.098 | 0 |
+| kill | 4 | 25 | 0 | – | 687 | not heard | 0.0 | 29.8 | 0.797 | 0 |
+| kill-move | 1 | 25 | 0 | – | 1124 | not heard | 0.0 | 30.2 | 1.218 | 0 |
+| kill-move | 2 | 25 | 0 | – | 718 | not heard | 0.0 | 30.0 | 1.145 | 0 |
+| kill-move | 3 | 25 | 0 | – | 913 | not heard | 0.0 | 29.1 | 0.982 | 0 |
+| kill-move | 4 | 25 | 0 | – | 799 | not heard | 0.0 | 30.0 | 1.044 | 0 |
+
+16 of 16 pass. No spot was fired twice, none while the eye moved, and the two figures agree in every run where the sink heard the move. Every silence during a procedure was closed by the shutter timer, 29.1–30.2 ms after the newest URGENT was issued, and none by the model step. Counting the closes after a procedure too, the sink's summary lines give at most 30.3 ms. The timer fired at most 1.337 ms after its time, within its 2 ms lead. In the calm and flooded runs the timer closed the shutter once, after the procedure: the source stops sending when the run is stopped. In six runs the eye moved while relay B was dead (kill 2 and 4, all four kill-move runs), and no pulse ran after those moves.
+
+The sink's lines in kill run 2, where the silence cut a pulse:
+
+```text
+sink: laser shutter closed during spot 14: no word from the eye tracker for 29.2 ms (limit 31 ms), closed by the shutter timer
+sink: laser held: no word from the eye tracker
+```
+
+The margin to the limit is about 0.7 ms on this emulated guest. The timer's lateness here is the emulator's wake-up and says nothing yet about a real board.
