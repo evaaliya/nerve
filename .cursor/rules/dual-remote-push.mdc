@@ -16,7 +16,7 @@ alwaysApply: true
    PUSH_OK=1 git push origin <branch>
    ```
    The remote `origin` has two push URLs, so this one command reaches both hosts:
-   - GitHub: `https://github.com/evaaliya/developing_with_qnx`
-   - GitLab: `https://gitlab.com/evaaliya/developing_with_qnx`
+   - GitHub: `https://github.com/evaaliya/nerve`
+   - GitLab: `https://gitlab.com/evaaliya/nerve`
 5. After the person has pushed, and if they ask, read back both hosts (`git ls-remote github` and `git ls-remote gitlab`) and report what each one holds.
 6. Never add or change a remote on your own.
