@@ -46,6 +46,8 @@ static void expect_text(const char *name, const char *got, const char *want)
 /* The source issues URGENT about every 20 ms; it arrives 1 ms later. */
 #define HEARTBEAT (20 * MS)
 #define PULSES_CAP 64
+/* The shutter timer is armed one clock tick (1 ms) before the deadline. */
+#define TICK MS
 
 /* The sink's model thread on the host: link, arm, laser, 2 ms steps. */
 struct sim {
@@ -72,6 +74,10 @@ struct sim {
     int pulse_while_moving;
     /* Pulse starts, by step time. */
     int64_t first_pulse_ns;
+    /* 1: the shutter timer runs, as in the sink; 0: only the model step. */
+    int timer_on;
+    /* Added to the next step only: a step that comes late. */
+    int64_t late;
 };
 
 static int32_t mrad(double rad)
@@ -148,7 +154,16 @@ static void step(struct sim *s)
     int k;
     int n;
 
-    s->t += STEP;
+    s->t += STEP + s->late;
+    s->late = 0;
+    /* The shutter timer fires between steps, at its own time. */
+    if (s->timer_on && s->link.urgent_issued_ns > 0) {
+        int64_t due = arm_link_shutter_due(s->link.urgent_issued_ns, TICK);
+
+        if (due <= s->t) {
+            (void)arm_link_on_shutter_timer(&s->link, due, TICK);
+        }
+    }
     if (s->link_up && s->t - s->last_beat >= HEARTBEAT) {
         send_urgent(s, s->t - MS, s->t);
         s->last_beat = s->t;
@@ -190,6 +205,8 @@ static void setup(struct sim *s)
     arm_drive_init(&s->drive, 0);
     laser_init(&s->lp, STEP);
     s->link_up = 1;
+    s->timer_on = 1;
+    s->link.shutter_lead_ns = TICK;
     arm_link_on_state(&s->link, 1, 0);
     command_treat(s, 0, 0);
     while (!laser_head_in_place(&s->drive.arm) && s->t < 5000 * MS) {
@@ -575,6 +592,96 @@ static void test_silent_link(void)
     expect_int("silent link: full + cut = 25", s.lp.full + s.lp.cut, LASER_SPOTS);
 }
 
+/*
+ * The link goes silent while a pulse is on, and the model step that
+ * would notice the deadline comes 3 ms late. The shutter timer closes
+ * the shutter at its own time, before the deadline; without the timer
+ * the late step closes it after the deadline.
+ */
+static int64_t silent_with_late_step(struct sim *s, int timer_on, int *by_timer,
+                                     int64_t *deadline, int *cut)
+{
+    int64_t t0;
+    int64_t issued;
+    int i;
+    int k;
+
+    setup(s);
+    s->timer_on = timer_on;
+    s->link.shutter_lead_ns = timer_on ? TICK : 0;
+    t0 = s->t;
+    command_treat(s, 1, t0);
+    /* Stop the heartbeat when the next pulse will begin 12-26 ms after the last URGENT. */
+    for (i = 0; i < 4000 && s->link_up; i++) {
+        step(s);
+        if (!s->lp.pulse_on && s->lp.have_last && s->last_beat == s->t) {
+            int64_t next = s->lp.last_end_ns + LASER_GAP_NS;
+            int64_t ahead = next - s->last_beat;
+
+            if (ahead >= 12 * MS && ahead <= 26 * MS) {
+                s->link_up = 0;
+            }
+        }
+    }
+    issued = s->link.urgent_issued_ns;
+    *deadline = issued + SIGNAL_DEADLINE_URGENT_NS;
+    run_until(s, *deadline - 3 * MS);
+    s->late = 3 * MS;
+    step(s);
+    run_until(s, s->t + 100 * MS);
+    k = find(s, LASER_EV_SILENT, 0);
+    if (k < 0) {
+        *by_timer = -1;
+        *cut = 0;
+        return -1;
+    }
+    *by_timer = s->ev[k].by_timer;
+    *cut = s->ev[k].cut;
+    return issued + s->ev[k].age_ns;
+}
+
+static void test_shutter_timer(void)
+{
+    static struct sim s;
+    int64_t deadline;
+    int64_t closed;
+    int by_timer;
+    int cut;
+    struct arm_link link;
+
+    closed = silent_with_late_step(&s, 1, &by_timer, &deadline, &cut);
+    expect_int("shutter timer: a pulse was on when the link went silent", cut, 1);
+    expect_int("shutter timer: the timer closed the shutter", by_timer, 1);
+    expect_int("shutter timer: closed one tick before the deadline, despite a late step",
+               closed, deadline - TICK);
+    expect_int("shutter timer: the cut pulse ended when the timer fired",
+               s.pulse_e[s.pulses - 1], closed);
+    expect_int("shutter timer: still resumes and finishes when heard again",
+               (s.link_up = 1, run_until(&s, s.t + 3000 * MS), s.lp.phase), LASER_DONE);
+    expect_int("shutter timer: full + cut = 25", s.lp.full + s.lp.cut, LASER_SPOTS);
+
+    closed = silent_with_late_step(&s, 0, &by_timer, &deadline, &cut);
+    expect_int("model step only: a pulse was on when the link went silent", cut, 1);
+    expect_int("model step only: the step closed the shutter", by_timer, 0);
+    expect_int("model step only: the late step closed it after the deadline",
+               closed > deadline, 1);
+
+    /* A stale expiry: a newer URGENT came after the timer was armed. */
+    arm_link_init(&link);
+    link.urgent_issued_ns = 100 * MS;
+    expect_int("shutter timer: early expiry ignored",
+               arm_link_on_shutter_timer(&link, 100 * MS + 29 * MS, TICK), 0);
+    expect_int("shutter timer: expiry at its time closes",
+               arm_link_on_shutter_timer(&link, 100 * MS + 30 * MS, TICK), 1);
+    expect_int("shutter timer: a second expiry for the same URGENT is ignored",
+               arm_link_on_shutter_timer(&link, 100 * MS + 31 * MS, TICK), 0);
+    link.urgent_issued_ns = 120 * MS;
+    expect_int("shutter timer: a stale expiry after a newer URGENT is ignored",
+               arm_link_on_shutter_timer(&link, 131 * MS, TICK), 0);
+    expect_int("shutter timer: due time is the deadline minus the lead",
+               arm_link_shutter_due(120 * MS, TICK), 120 * MS + SIGNAL_DEADLINE_URGENT_NS - TICK);
+}
+
 int main(void)
 {
     test_pattern();
@@ -587,6 +694,7 @@ int main(void)
     test_gate_while_moving();
     test_abort();
     test_silent_link();
+    test_shutter_timer();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;
