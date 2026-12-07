@@ -51,6 +51,7 @@ ARM_DIR := build/arm/runs/$(RUN_STAMP)
 # Laser series: LASER_N runs each in calm, flood and kill.
 LASER_N ?= 1
 LASER_LIMIT_S ?= 120
+LASER_MODES ?= calm flood kill kill-move
 LASER_DIR := build/laser/runs/$(RUN_STAMP)
 
 default:
@@ -339,7 +340,8 @@ run-arm-stop: upload
 
 # The retinal laser procedure: the arm holds the head at the treatment
 # pose, the sink fires 25 spots, and "eye moved" closes the shutter.
-# LASER_N runs in each of calm, flood and kill (relay B killed). Logs in
+# LASER_N runs in each of LASER_MODES: calm, flood, kill (relay B killed)
+# and kill-move (the eye moves while relay B is dead). Logs in
 # build/laser/runs/<time>/; build/laser/latest points there.
 run-laser: upload
 	mkdir -p $(LASER_DIR)
@@ -351,7 +353,7 @@ run-laser: upload
 	$(SCP) ./scripts/qnx-laser.sh root@localhost:/tmp/qnx-laser.sh
 	$(SSH) root@localhost 'chmod +x /tmp/qnx-laser.sh'
 	n='$(LASER_N)'; \
-	for mode in calm flood kill; do \
+	for mode in $(LASER_MODES); do \
 	  i=1; \
 	  while [ "$$i" -le "$$n" ]; do \
 	    log=$$(printf '$(LASER_DIR)/%s-%02d.log' "$$mode" "$$i"); \

@@ -8,6 +8,10 @@
 #   flood: the BACKGROUND flood is on during the procedure.
 #   kill:  relay B is killed 600 ms after the start; the supervisor
 #          restarts it and the procedure goes on.
+#   kill-move: as kill, but the eye moves 650-1200 ms after the start,
+#          always while relay B is dead (the supervisor holds its
+#          restart for 2 s), so the sink never hears the move and only
+#          the silence closes the shutter.
 # The network runs under supervisor -L in every mode, so the modes
 # differ only in the load and the kill. Quiet logs (SIGNAL_QUIET=1).
 # The run fails when there is no "laser done", a pulse ran longer than
@@ -16,8 +20,9 @@
 # The pulse time after the move is checked twice: as the sink reports it
 # when "eye moved" reaches it, and from the source's event time and the
 # sink's pulse times (one guest clock), which also covers a move the
-# sink never heard because a relay was dead.
-#   qnx-laser.sh calm|flood|kill [run-number]
+# sink never heard because a relay was dead. A silence must be closed by
+# the shutter timer, not by the model step.
+#   qnx-laser.sh calm|flood|kill|kill-move [run-number]
 set -eu
 
 # Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
@@ -29,9 +34,9 @@ nerve_on() {
 
 mode=${1:-calm}
 case "$mode" in
-    calm | flood | kill) ;;
+    calm | flood | kill | kill-move) ;;
     *)
-        echo "laser: mode must be calm, flood or kill" >&2
+        echo "laser: mode must be calm, flood, kill or kill-move" >&2
         exit 2
         ;;
 esac
@@ -123,14 +128,21 @@ if [ "$mode" = flood ]; then
     sleep 1
 fi
 
-# 100..1200 ms after the start, from two bytes of /dev/urandom.
+# 100..1200 ms after the start (kill-move: 650..1200 ms), from two bytes
+# of /dev/urandom.
 r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
-eye_ms=$((100 + r % 1101))
+if [ "$mode" = kill-move ]; then
+    eye_ms=$((650 + r % 551))
+else
+    eye_ms=$((100 + r % 1101))
+fi
 eye_pause=$(printf '%d.%03d' $((eye_ms / 1000)) $((eye_ms % 1000)))
 echo "laser: eye moved planned $eye_ms ms after laser start"
 
 killer=
-if [ "$mode" = kill ]; then
+kills=0
+case "$mode" in kill | kill-move) kills=1 ;; esac
+if [ "$kills" -eq 1 ]; then
     victim=$(node_pid relay-b)
     [ -n "$victim" ] || fail "relay-b has no pid in the supervisor log"
     (
@@ -157,7 +169,7 @@ fi
 # The procedure ends: 20 s at most.
 done_ok=1
 wait_line 100 '^sink: laser done' /tmp/sink.out || done_ok=0
-if [ "$mode" = kill ]; then
+if [ "$kills" -eq 1 ]; then
     wait_line 50 '^supervisor: restarted relay-b' /tmp/supervisor.out || true
     "$LATE" fault-end kill-relay-b
 fi
@@ -186,7 +198,7 @@ dump
 "$LATE" check late-check || true
 
 echo "--- laser ---"
-grep -E '^sink: (laser |arm at the treatment pose|state |unaccounted)' /tmp/sink.out || true
+grep -E '^sink: (laser |arm at the treatment pose|state |unaccounted|shutter timer|no shutter timer)' /tmp/sink.out || true
 
 failed=0
 check() {
@@ -238,8 +250,26 @@ grep '^sink: laser done: .* none twice' /tmp/sink.out >/dev/null; check $? "no s
 grep '^sink: laser done: .* none while the eye moved' /tmp/sink.out >/dev/null
 check $? "no spot fired while the eye moved"
 grep '^sink: unaccounted 0$' /tmp/sink.out >/dev/null; check $? "sink: unaccounted 0"
+grep '^sink: shutter timer at priority' /tmp/sink.out >/dev/null; check $? "the shutter timer started"
+by_step=$(grep -c '^sink: laser .*no word from the eye tracker.*closed by the model step' /tmp/sink.out || true)
+[ "$by_step" -eq 0 ]; check $? "every silence closed by the shutter timer, none by the model step ($by_step)"
+silent=$(grep -c '^sink: laser .*no word from the eye tracker for .*closed by the shutter timer' /tmp/sink.out || true)
+# The silence closes the shutter before the URGENT deadline is over.
+late=$(awk '
+    /^sink: laser / && /no word from the eye tracker for / {
+        for (i = 1; i <= NF; i++) {
+            if ($i == "for" && $(i + 2) == "ms") a = $(i + 1) + 0
+            if ($i == "(limit") l = $(i + 1) + 0
+        }
+        if (a > l) n++
+    }
+    END { print n + 0 }' /tmp/sink.out)
+[ "$late" -eq 0 ]; check $? "every silence closed the shutter within the URGENT deadline ($late lines over)"
+if [ "$mode" = kill-move ]; then
+    [ "$silent" -ge 1 ]; check $? "the silence closed the shutter before the unheard move ($silent)"
+fi
 restarts=$(grep -c '^supervisor: restarted ' /tmp/supervisor.out || true)
-if [ "$mode" = kill ]; then
+if [ "$kills" -eq 1 ]; then
     [ "$restarts" -eq 1 ] && grep '^supervisor: restarted relay-b' /tmp/supervisor.out >/dev/null
     check $? "relay-b restarted once ($restarts restarts)"
 else
@@ -247,17 +277,20 @@ else
 fi
 
 # One line for the table of runs.
-awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v after="$after_ms" -v failed="$failed" '
+awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v after="$after_ms" -v failed="$failed" -v silent="$silent" '
     /^sink: laser done:/ { full = $6; cut = $8 }
     /^sink: laser / && /eye moved/ && /exposure after the move/ {
         for (i = 1; i <= NF; i++) if ($i == "move" && $(i + 2) == "ms") ex = $(i + 1)
     }
     /^sink: unaccounted / { un = $3 }
+    /^sink: laser / && /no word from the eye tracker for / {
+        for (i = 1; i <= NF; i++) if ($i == "for" && $(i + 2) == "ms") age = $(i + 1)
+    }
     END {
-        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s after_move_ms %s eye_ms %s unaccounted %s result %s\n",
+        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s after_move_ms %s eye_ms %s silent %s silent_age_ms %s unaccounted %s result %s\n",
             mode, run, full == "" ? "none" : full, cut == "" ? "none" : cut,
-            ex == "" ? "none" : ex, after, eye, un == "" ? "none" : un,
-            failed ? "FAIL" : "PASS"
+            ex == "" ? "none" : ex, after, eye, silent, age == "" ? "none" : age,
+            un == "" ? "none" : un, failed ? "FAIL" : "PASS"
     }' /tmp/sink.out
 
 exit "$failed"
