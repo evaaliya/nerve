@@ -60,8 +60,21 @@ struct arm_state {
     int64_t stopped_ns;
 };
 
+/*
+ * The treatment pose holds the laser head this far from the eye. It is
+ * outside ARM_STOP_MARGIN_M, so a stop never has to pass through it.
+ */
+#define ARM_TREAT_DISTANCE_M 0.030
+
 void arm_eye_pose(double q[ARM_JOINTS]);
 void arm_home_pose(double q[ARM_JOINTS]);
+
+/*
+ * The pose on the straight joint-space line from home to the eye,
+ * q = home + s * (eye - home), whose tool tip is ARM_TREAT_DISTANCE_M
+ * from the eye. s is found by bisection on [0, 1] to 1e-6.
+ */
+void arm_treat_pose(double q[ARM_JOINTS]);
 
 /* Tool tip of pose q, metres. */
 void arm_tool(const double q[ARM_JOINTS], double *x, double *y);

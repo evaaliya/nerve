@@ -57,6 +57,38 @@ double arm_eye_distance(const double q[ARM_JOINTS])
     return hypot(tx - ex, ty - ey);
 }
 
+static void line_pose(double s, double q[ARM_JOINTS])
+{
+    double home[ARM_JOINTS];
+    double eye[ARM_JOINTS];
+    int i;
+
+    arm_home_pose(home);
+    arm_eye_pose(eye);
+    for (i = 0; i < ARM_JOINTS; i++) {
+        q[i] = home[i] + s * (eye[i] - home[i]);
+    }
+}
+
+void arm_treat_pose(double q[ARM_JOINTS])
+{
+    /* At s = 0 the tool is far from the eye, at s = 1 it is on it. */
+    double lo = 0.0;
+    double hi = 1.0;
+
+    while (hi - lo > 1e-6) {
+        double mid = 0.5 * (lo + hi);
+
+        line_pose(mid, q);
+        if (arm_eye_distance(q) > ARM_TREAT_DISTANCE_M) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    line_pose(0.5 * (lo + hi), q);
+}
+
 /* Tool speed per unit joint speed along unit joint direction d. */
 static double tool_gain(const double q[ARM_JOINTS], const double d[ARM_JOINTS])
 {

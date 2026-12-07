@@ -541,9 +541,39 @@ static void test_plan(void)
     expect_int("a foreign object is refused", arm_approach_read(&a, &start, &eye_um), -1);
 }
 
+static void test_treat_pose(void)
+{
+    double q[ARM_JOINTS];
+    double home[ARM_JOINTS];
+    double eye[ARM_JOINTS];
+    double sent[ARM_JOINTS];
+    double s;
+    int i;
+
+    arm_treat_pose(q);
+    expect_near("treatment pose: 30 mm from the eye", arm_eye_distance(q),
+                ARM_TREAT_DISTANCE_M, 0.00001);
+    expect_int("treatment pose: outside the stop margin",
+               arm_eye_distance(q) >= ARM_STOP_MARGIN_M, 1);
+    arm_home_pose(home);
+    arm_eye_pose(eye);
+    s = (q[0] - home[0]) / (eye[0] - home[0]);
+    for (i = 1; i < ARM_JOINTS; i++) {
+        expect_near("treatment pose: on the joint line from home to the eye",
+                    home[i] + s * (eye[i] - home[i]), q[i], 1e-9);
+    }
+    /* COMMAND carries whole milliradians; the rounded pose is what the arm reaches. */
+    for (i = 0; i < ARM_JOINTS; i++) {
+        sent[i] = (double)(int32_t)(q[i] * 1000.0 + 0.5) / 1000.0;
+    }
+    expect_near("treatment pose in whole mrad: within 0.1 mm of 30 mm",
+                arm_eye_distance(sent), ARM_TREAT_DISTANCE_M, 0.0001);
+}
+
 int main(void)
 {
     test_model();
+    test_treat_pose();
     test_drive();
     test_late_and_early();
     test_track();
