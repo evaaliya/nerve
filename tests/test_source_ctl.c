@@ -193,6 +193,13 @@ int main(void)
     expect_int("stop flag", ctl.stop, 1);
     expect_int("stop again", source_ctl_apply(&ctl, "stop"), 0);
 
+    source_ctl_init(&ctl, 1);
+    expect_int("no stop time before stop", ctl.stop_ns == 0, 1);
+    expect_int("stop at a time", source_ctl_apply_at(&ctl, "stop", 5000000000LL), 0);
+    expect_int("stop keeps its time", ctl.stop_ns == 5000000000LL, 1);
+    expect_int("stop again at a later time", source_ctl_apply_at(&ctl, "stop", 6000000000LL), 0);
+    expect_int("a second stop keeps the first time", ctl.stop_ns == 5000000000LL, 1);
+
     source_ctl_init(&ctl, 0);
     expect_int("burst rejects flood", source_ctl_apply(&ctl, "flood on\n"), -1);
     expect_int("burst flood stays off", ctl.flood, 0);

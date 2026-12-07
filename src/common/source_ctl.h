@@ -63,6 +63,8 @@ struct source_control {
     int flood;
     int urgent_on;
     int stop;
+    /* When "stop" arrived (CLOCK_MONOTONIC ns); 0 before it. */
+    int64_t stop_ns;
     /* The zone sensor: 1 while a person is in the zone. */
     int person_in;
     /* When the "person in" now in force arrived (CLOCK_MONOTONIC ns). */

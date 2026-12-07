@@ -88,6 +88,9 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
     } else if (strcmp(cmd, "urgent on") == 0 || strcmp(cmd, "restore") == 0) {
         ctl->urgent_on = 1;
     } else if (strcmp(cmd, "stop") == 0) {
+        if (!ctl->stop) {
+            ctl->stop_ns = now_ns;
+        }
         ctl->stop = 1;
     } else if (strcmp(cmd, "person in") == 0) {
         if (!ctl->person_in) {

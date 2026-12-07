@@ -22,6 +22,8 @@
 # open, also in the pause between pulses) between the move, as the
 # source took it, and "eye steady" (300 ms later when the sink never
 # heard the move). Pulse time alone can hide a slow signal in a pause.
+# The shutter timer's closures are placed against "laser start", "laser
+# done" and "stop": in calm and flood none may fall inside the pattern.
 # The pulse time after the move is checked twice: as the sink reports it
 # when "eye moved" reaches it, and from the source's event time and the
 # sink's pulse times (one guest clock), which also covers a move the
@@ -281,6 +283,7 @@ fi
 steady_ns=$(awk -v ev="${ev_ns:-0}" '
     /^source: person-out event_ns / && $4 + 0 > ev + 0 && s == "" { s = $4 }
     END { print s }' /tmp/source.out)
+stop_ns=$(sed -n 's/^source: stop at_ns \([0-9]*\)$/\1/p' /tmp/source.out | head -1)
 heard=0
 grep '^sink: laser eye moved: URGENT' /tmp/sink.out >/dev/null && heard=1
 [ -n "$ev_ns" ] && [ -n "$steady_ns" ]
@@ -320,6 +323,52 @@ delay_ms=$(awk '
     }
     END { print (d == "" ? "none" : d) }' /tmp/sink.out)
 
+# Each closure by the shutter timer against the laser pattern and stop.
+# The spot is the one the pattern was at; age is how old the newest
+# URGENT was. "last URGENT" means the stream had ended: no URGENT came after.
+closures=$(awk -v stop="${stop_ns:-0}" '
+    /^sink: laser pulses limit_ns / {
+        for (i = 6; i <= NF; i++) {
+            split($i, a, ":"); split(a[2], b, "-")
+            np++; pspot[np] = a[1] + 0; pstart[np] = b[1] + 0
+        }
+    }
+    /^sink: shutter timer closes / {
+        start = $6; done = $8; last = $10
+        for (i = 11; i <= NF; i++) {
+            if ($i == "overflow") continue
+            split($i, a, ":"); split(a[2], b, "/")
+            nc++; at[nc] = b[1] + 0; iss[nc] = b[2] + 0
+        }
+    }
+    END {
+        for (k = 1; k <= nc; k++) {
+            if (start == 0 || at[k] < start) where = "before"
+            else if (done == 0 || at[k] <= done) where = "during"
+            else where = "after"
+            spot = 1
+            for (j = 1; j <= np; j++) if (pstart[j] < at[k] && pspot[j] + 1 > spot) spot = pspot[j] + 1
+            printf "laser: shutter closure %d %s the laser pattern, spot %02d, newest URGENT %.1f ms old, %s ms after laser done, %s ms after stop, for the last URGENT %s\n",
+                k, where, spot, (at[k] - iss[k]) / 1e6,
+                (done == 0 ? "none" : sprintf("%.1f", (at[k] - done) / 1e6)),
+                (stop == 0 ? "none" : sprintf("%.1f", (at[k] - stop) / 1e6)),
+                (iss[k] == last ? "yes" : "no")
+        }
+    }' /tmp/sink.out)
+[ -n "$closures" ] && echo "$closures"
+silent_during=$(sed -n 's/^sink: shutter timer: .*silent_during \([0-9]*\),.*/\1/p' /tmp/sink.out | head -1)
+silent_after=$(sed -n 's/^sink: shutter timer: .*silent_after \([0-9]*\)).*/\1/p' /tmp/sink.out | head -1)
+case "$mode" in
+    calm | flood)
+        first=$(echo "$closures" | grep ' during the laser pattern' | head -1)
+        [ "${silent_during:-x}" = 0 ]
+        check $? "no silence closed the shutter during the laser pattern (${silent_during:-none})${first:+: ${first#laser: }}"
+        ;;
+    kill | kill-move)
+        [ "${silent_during:-0}" -ge 1 ]
+        check $? "the silence closed the shutter during the laser pattern (${silent_during:-none})"
+        ;;
+esac
 restarts=$(grep -c '^supervisor: restarted ' /tmp/supervisor.out || true)
 if [ "$kills" -eq 1 ]; then
     [ "$restarts" -eq 1 ] && grep '^supervisor: restarted relay-b' /tmp/supervisor.out >/dev/null

@@ -1546,6 +1546,11 @@ static int end_live(int failed)
            (unsigned long long)g_ctl.issued_background);
     ctl_unlock();
     print_person_urgent();
+    ctl_lock();
+    if (g_ctl.stop_ns != 0) {
+        printf("source: stop at_ns %lld\n", (long long)g_ctl.stop_ns);
+    }
+    ctl_unlock();
     print_person_plan();
     pthread_mutex_lock(&g_issue_lock);
     print_urgent_issued();

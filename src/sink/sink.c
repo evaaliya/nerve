@@ -91,6 +91,14 @@ static unsigned g_shutter_stale;
 static int64_t g_shutter_late_max_ns;
 static int64_t g_shutter_age_max_ns;
 static unsigned g_shutter_arm_failed;
+/*
+ * Each closure by the shutter timer: when it fired and the issue time of
+ * the URGENT it closed for. Written by the shutter thread only, read
+ * once the network has stopped.
+ */
+#define SHUTTER_CLOSES_MAX 32
+static int64_t g_shutter_close_at_ns[SHUTTER_CLOSES_MAX];
+static int64_t g_shutter_close_issued_ns[SHUTTER_CLOSES_MAX];
 /* The laser procedure; owned by the model thread, like g_drive. */
 static struct laser_proc g_laser;
 static int g_head_in_place;
@@ -354,14 +362,52 @@ static void print_arm_summary(void)
            g_arm_cost_us[ARM_COST_BUCKETS - 1], g_arm_urgent_in_step,
            g_drive.person_stops, g_drive.state_stops, g_arm_reports);
     if (g_shutter_on) {
-        printf("sink: shutter timer: lead %.3f ms, closed the shutter %u times, "
-               "at most %.3f ms after its time, the newest URGENT at most %.1f "
-               "ms old (limit %.0f ms), stale %u, re-arm failures %u\n",
-               (double)g_shutter_lead_ns / 1e6, g_shutter_closes,
-               (double)g_shutter_late_max_ns / 1e6,
+        unsigned kept = g_shutter_closes < SHUTTER_CLOSES_MAX ? g_shutter_closes
+                                                              : SHUTTER_CLOSES_MAX;
+        int64_t started = __atomic_load_n(&g_laser.started_ns, __ATOMIC_RELAXED);
+        int64_t done = __atomic_load_n(&g_laser.done_ns, __ATOMIC_RELAXED);
+        int64_t newest = __atomic_load_n(&g_arm_link.urgent_issued_ns,
+                                         __ATOMIC_ACQUIRE);
+        unsigned before = 0;
+        unsigned during = 0;
+        unsigned after = 0;
+        unsigned i;
+
+        /* Laser pattern: from "laser start" to "laser done" (or the end). */
+        for (i = 0; i < kept; i++) {
+            int64_t at = g_shutter_close_at_ns[i];
+
+            if (started == 0 || at < started) {
+                before++;
+            } else if (done == 0 || at <= done) {
+                during++;
+            } else {
+                after++;
+            }
+        }
+        printf("sink: shutter timer: lead %.3f ms, closed the shutter %u times "
+               "(%u before the laser pattern, silent_during %u, silent_after "
+               "%u), at most %.3f ms after its time, the newest URGENT at most "
+               "%.1f ms old (limit %.0f ms), stale %u, re-arm failures %u\n",
+               (double)g_shutter_lead_ns / 1e6, g_shutter_closes, before, during,
+               after, (double)g_shutter_late_max_ns / 1e6,
                (double)g_shutter_age_max_ns / 1e6,
                (double)SIGNAL_DEADLINE_URGENT_NS / 1e6, g_shutter_stale,
                g_shutter_arm_failed);
+        /*
+         * Each closure as N:AT/ISSUED (CLOCK_MONOTONIC ns): when the timer
+         * closed and the issue time of the URGENT it closed for. last_urgent
+         * is the newest URGENT the sink ever took: a closure for it came
+         * after the URGENT stream ended.
+         */
+        printf("sink: shutter timer closes laser_start_ns %lld laser_done_ns "
+               "%lld last_urgent_issued_ns %lld",
+               (long long)started, (long long)done, (long long)newest);
+        for (i = 0; i < kept; i++) {
+            printf(" %u:%lld/%lld", i + 1, (long long)g_shutter_close_at_ns[i],
+                   (long long)g_shutter_close_issued_ns[i]);
+        }
+        printf("%s\n", g_shutter_closes > kept ? " overflow" : "");
     } else {
         printf("sink: no shutter timer; the model step closes the shutter\n");
     }
@@ -814,6 +860,10 @@ static void *shutter_thread(void *arg)
         if (!arm_link_on_shutter_timer(&g_arm_link, now, g_shutter_lead_ns)) {
             g_shutter_stale++;
             continue;
+        }
+        if (g_shutter_closes < SHUTTER_CLOSES_MAX) {
+            g_shutter_close_at_ns[g_shutter_closes] = now;
+            g_shutter_close_issued_ns[g_shutter_closes] = issued;
         }
         g_shutter_closes++;
         due = arm_link_shutter_due(issued, g_shutter_lead_ns);
