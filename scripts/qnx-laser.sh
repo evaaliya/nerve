@@ -13,6 +13,10 @@
 # The run fails when there is no "laser done", a pulse ran longer than
 # the URGENT deadline after the eye moved, a spot was fired twice or
 # while the eye moved, or the sink books are not "unaccounted 0".
+# The pulse time after the move is checked twice: as the sink reports it
+# when "eye moved" reaches it, and from the source's event time and the
+# sink's pulse times (one guest clock), which also covers a move the
+# sink never heard because a relay was dead.
 #   qnx-laser.sh calm|flood|kill [run-number]
 set -eu
 
@@ -207,6 +211,29 @@ over=$(awk '
     }
     END { print n + 0 }' /tmp/sink.out)
 [ "$over" -eq 0 ]; check $? "no exposure after the move above the URGENT deadline ($over lines)"
+# Pulse time in the 300 ms after the source took "eye moved", whatever
+# the sink heard. "eye steady" comes 300 ms or more after the move.
+ev_ns=$(sed -n 's/^source: person-in event_ns \([0-9]*\) .*/\1/p' /tmp/source.out | head -1)
+after=$(awk -v ev="${ev_ns:-0}" '
+    /^sink: laser pulses limit_ns / {
+        lim = $5
+        for (i = 6; i <= NF; i++) {
+            split($i, a, ":"); split(a[2], b, "-")
+            lo = b[1] + 0; hi = b[2] + 0
+            if (lo < ev) lo = ev
+            if (hi > ev + 300000000) hi = ev + 300000000
+            if (hi > lo) sum += hi - lo
+        }
+        found = 1
+    }
+    END {
+        if (!found || ev == 0) { print "none none"; exit }
+        printf "%.1f %d\n", sum / 1e6, (sum > lim) ? 1 : 0
+    }' /tmp/sink.out)
+after_ms=${after% *}
+after_over=${after#* }
+echo "laser: eye moved at source event_ns ${ev_ns:-none}; pulse time in the 300 ms after it ${after_ms} ms"
+[ "$after_over" = 0 ]; check $? "pulse time after the move within the URGENT deadline, from the source's clock (${after_ms} ms)"
 grep '^sink: laser done: .* none twice' /tmp/sink.out >/dev/null; check $? "no spot fired twice"
 grep '^sink: laser done: .* none while the eye moved' /tmp/sink.out >/dev/null
 check $? "no spot fired while the eye moved"
@@ -220,16 +247,16 @@ else
 fi
 
 # One line for the table of runs.
-awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v failed="$failed" '
+awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v after="$after_ms" -v failed="$failed" '
     /^sink: laser done:/ { full = $6; cut = $8 }
     /^sink: laser / && /eye moved/ && /exposure after the move/ {
         for (i = 1; i <= NF; i++) if ($i == "move" && $(i + 2) == "ms") ex = $(i + 1)
     }
     /^sink: unaccounted / { un = $3 }
     END {
-        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s eye_ms %s unaccounted %s result %s\n",
+        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s after_move_ms %s eye_ms %s unaccounted %s result %s\n",
             mode, run, full == "" ? "none" : full, cut == "" ? "none" : cut,
-            ex == "" ? "none" : ex, eye, un == "" ? "none" : un,
+            ex == "" ? "none" : ex, after, eye, un == "" ? "none" : un,
             failed ? "FAIL" : "PASS"
     }' /tmp/sink.out
 

@@ -573,6 +573,14 @@ static void write_laser(const struct laser_event *ev, int n)
         if (w > 0) {
             (void)write(STDOUT_FILENO, line, (size_t)w);
         }
+        if (ev[i].kind == LASER_EV_DONE || ev[i].kind == LASER_EV_ABORT) {
+            static char pulses[2048];
+
+            w = laser_pulse_line(&g_laser, pulses, sizeof pulses);
+            if (w > 0) {
+                (void)write(STDOUT_FILENO, pulses, (size_t)w);
+            }
+        }
     }
 }
 
@@ -716,7 +724,7 @@ static void start_arm(void)
 
     arm_link_init(&g_arm_link);
     arm_drive_init(&g_drive, monotonic_ns());
-    laser_init(&g_laser);
+    laser_init(&g_laser, ARM_MODEL_STEP_NS);
     {
         enum node_store_found found;
 

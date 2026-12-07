@@ -5,8 +5,9 @@
  * A retinal laser procedure on a fixed pattern. The arm holds the laser
  * head still at the treatment pose; a scanner inside the head places
  * the spots, so the arm does not move between them. The shutter opens
- * only while the gate is open, and closes when the eye moves or the
- * network leaves the states that let the arm move.
+ * only while the gate is open, and closes when the eye moves, when no
+ * URGENT has told the eye was steady within the URGENT deadline, or
+ * when the network leaves the states that let the arm move.
  * No QNX headers and no clock: the caller passes the time, as in
  * arm_drive. The model thread calls laser_update after arm_drive_update.
  */
@@ -55,7 +56,9 @@ enum laser_event_kind {
     LASER_EV_RESUMED = 6,
     LASER_EV_DONE = 7,
     /* The arm was sent elsewhere before the pattern was finished. */
-    LASER_EV_ABORT = 8
+    LASER_EV_ABORT = 8,
+    /* No URGENT told the eye was steady within the URGENT deadline. */
+    LASER_EV_SILENT = 9
 };
 
 struct laser_event {
@@ -67,11 +70,15 @@ struct laser_event {
     /* LASER_EV_EYE: when the shutter closed and how long a pulse ran after the move. */
     int64_t close_ns;
     int64_t exposure_ns;
+    /* LASER_EV_SILENT: how old the newest URGENT was. */
+    int64_t age_ns;
 };
 
 #define LASER_EVENTS_MAX 8
 
 struct laser_proc {
+    /* The caller's step: a shutter left open holds until the next one. */
+    int64_t step_ns;
     int phase;
     /* Start time of the request this procedure answers; -1 before any. */
     int64_t start_seen_ns;
@@ -82,6 +89,9 @@ struct laser_proc {
     int spot_state[LASER_SPOTS];
     /* Pulses begun per spot; more than 1 would be a spot fired twice. */
     int pulses[LASER_SPOTS];
+    /* When each spot's pulse began and ended (0 when it had none). */
+    int64_t spot_start_ns[LASER_SPOTS];
+    int64_t spot_end_ns[LASER_SPOTS];
     /* The pulse now open. */
     int pulse_on;
     int64_t pulse_start_ns;
@@ -94,6 +104,7 @@ struct laser_proc {
     /* Zone and state as last seen, for their changes. */
     int last_person;
     int last_state_ok;
+    int last_heard;
     /* The protocol. */
     int full;
     int cut;
@@ -104,7 +115,17 @@ struct laser_proc {
     int64_t max_exposure_ns;
 };
 
-void laser_init(struct laser_proc *lp);
+/* step_ns is the period the caller calls laser_update at. */
+void laser_init(struct laser_proc *lp, int64_t step_ns);
+
+/*
+ * 1 when the eye tracker was heard recently enough: the newest URGENT,
+ * by its issue time, is still within the URGENT deadline at the next
+ * step. An URGENT shows the eye as it was when it was issued, so a move
+ * after a silent link gets at most that deadline of pulse.
+ */
+int laser_tracker_heard(const struct laser_proc *lp,
+                        const struct arm_link_view *view, int64_t now_ns);
 
 /* Spot n (1..25): place on the retina in um from the centre, row by row from the top left. */
 void laser_spot_xy(int n, int *x_um, int *y_um);
@@ -116,11 +137,11 @@ void laser_spot_xy(int n, int *x_um, int *y_um);
 int laser_head_in_place(const struct arm_state *arm);
 
 /*
- * 1 when a pulse may begin: the head is in place (eye distance within
- * LASER_POSE_TOL_M of ARM_TREAT_DISTANCE_M), the arm rests with the
- * brake off, nobody moved (zone clear), and the state is ok.
+ * 1 when a pulse may begin or go on: the head is in place, the eye has
+ * not moved (zone clear), the tracker was heard, and the state is ok.
  */
-int laser_gate(const struct arm_link_view *view, const struct arm_state *arm);
+int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
+               const struct arm_state *arm, int64_t now_ns);
 
 /*
  * One model step at now_ns. view is what the model thread read this
@@ -130,6 +151,13 @@ int laser_gate(const struct arm_link_view *view, const struct arm_state *arm);
 int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
                  const struct arm_state *arm, int64_t now_ns,
                  struct laser_event *out, int cap);
+
+/*
+ * The pulse times on the model clock, for a check outside the sink:
+ * "sink: laser pulses limit_ns L NN:START-END ...", ending in a newline.
+ * -1 if it does not fit.
+ */
+int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap);
 
 /* One English line for an event, ending in a newline. -1 if it does not fit. */
 int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,

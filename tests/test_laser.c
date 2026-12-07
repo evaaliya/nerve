@@ -43,6 +43,9 @@ static void expect_text(const char *name, const char *got, const char *want)
 #define MS 1000000LL
 #define STEP (2 * MS)
 #define LOG_CAP 256
+/* The source issues URGENT about every 20 ms; it arrives 1 ms later. */
+#define HEARTBEAT (20 * MS)
+#define PULSES_CAP 64
 
 /* The sink's model thread on the host: link, arm, laser, 2 ms steps. */
 struct sim {
@@ -51,6 +54,16 @@ struct sim {
     struct laser_proc lp;
     int64_t t;
     int64_t issued;
+    /* The eye as the tracker sees it, and the heartbeat of URGENT. */
+    int moved;
+    int64_t moved_event;
+    int link_up;
+    int64_t last_beat;
+    /* Every pulse that ended: start and end. */
+    int64_t pulse_s[PULSES_CAP];
+    int64_t pulse_e[PULSES_CAP];
+    int pulses;
+    int was_on;
     /* Every laser event with the step it came in. */
     struct laser_event ev[LOG_CAP];
     int64_t ev_t[LOG_CAP];
@@ -85,17 +98,46 @@ static void command_treat(struct sim *s, int laser, int64_t laser_start)
     arm_link_on_command(&s->link, &sig);
 }
 
-/* An URGENT from the eye tracker: moved (1) or steady (0), arriving at now. */
-static void eye(struct sim *s, int moved, int64_t event_ns, int64_t now_ns)
+static void send_urgent(struct sim *s, int64_t issued, int64_t now_ns)
 {
     struct signal sig;
 
     memset(&sig, 0, sizeof sig);
     sig.class_id = SIGNAL_CLASS_URGENT;
-    sig.issued_ns = ++s->issued;
-    sig.arm.flags = moved ? SIGNAL_ARM_PERSON_IN : 0u;
-    sig.arm.event_ns = event_ns;
+    sig.issued_ns = issued;
+    sig.arm.flags = s->moved ? SIGNAL_ARM_PERSON_IN : 0u;
+    sig.arm.event_ns = s->moved_event;
     (void)arm_link_on_urgent(&s->link, &sig, now_ns);
+}
+
+/*
+ * The eye tracker says moved (1) or steady (0) at event_ns; source issues
+ * that URGENT at once and it arrives at now_ns, unless the link is down.
+ */
+static void eye(struct sim *s, int moved, int64_t event_ns, int64_t now_ns)
+{
+    s->moved = moved;
+    s->moved_event = event_ns;
+    if (s->link_up) {
+        send_urgent(s, event_ns, now_ns);
+    }
+}
+
+/* Pulse time inside [a, b], from every pulse that ended. */
+static int64_t pulse_time_in(const struct sim *s, int64_t a, int64_t b)
+{
+    int64_t sum = 0;
+    int i;
+
+    for (i = 0; i < s->pulses; i++) {
+        int64_t lo = s->pulse_s[i] > a ? s->pulse_s[i] : a;
+        int64_t hi = s->pulse_e[i] < b ? s->pulse_e[i] : b;
+
+        if (hi > lo) {
+            sum += hi - lo;
+        }
+    }
+    return sum;
 }
 
 static void step(struct sim *s)
@@ -107,6 +149,10 @@ static void step(struct sim *s)
     int n;
 
     s->t += STEP;
+    if (s->link_up && s->t - s->last_beat >= HEARTBEAT) {
+        send_urgent(s, s->t - MS, s->t);
+        s->last_beat = s->t;
+    }
     arm_link_read(&s->link, &v);
     (void)arm_drive_update(&s->drive, &v, s->t, &r);
     n = laser_update(&s->lp, &v, &s->drive.arm, s->t, ev, LASER_EVENTS_MAX);
@@ -118,6 +164,12 @@ static void step(struct sim *s)
     if (s->lp.pulse_on && (s->drive.arm.speed != 0.0 || s->drive.arm.brake)) {
         s->pulse_while_moving++;
     }
+    if (s->was_on && !s->lp.pulse_on && s->pulses < PULSES_CAP) {
+        s->pulse_s[s->pulses] = s->lp.last_start_ns;
+        s->pulse_e[s->pulses] = s->lp.last_end_ns;
+        s->pulses++;
+    }
+    s->was_on = s->lp.pulse_on;
     if (s->lp.pulse_on && s->first_pulse_ns == 0) {
         s->first_pulse_ns = s->lp.pulse_start_ns;
     }
@@ -136,7 +188,8 @@ static void setup(struct sim *s)
     memset(s, 0, sizeof *s);
     arm_link_init(&s->link);
     arm_drive_init(&s->drive, 0);
-    laser_init(&s->lp);
+    laser_init(&s->lp, STEP);
+    s->link_up = 1;
     arm_link_on_state(&s->link, 1, 0);
     command_treat(s, 0, 0);
     while (!laser_head_in_place(&s->drive.arm) && s->t < 5000 * MS) {
@@ -244,7 +297,7 @@ static void test_calm(void)
         laser_event_line(&s.lp, &s.ev[done], line, sizeof line);
         expect_text("calm: done line", line,
                     "sink: laser done: 25 spots, 25 full, 0 cut, none twice, "
-                    "none while the eye moved; the eye did not move\n");
+                    "none while the eye moved; no eye movement reached the sink\n");
     }
     laser_event_line(&s.lp, &s.ev[find(&s, LASER_EV_FIRED, 0) + 6], line,
                      sizeof line);
@@ -446,7 +499,8 @@ static void test_gate_while_moving(void)
     memset(&s, 0, sizeof s);
     arm_link_init(&s.link);
     arm_drive_init(&s.drive, 0);
-    laser_init(&s.lp);
+    laser_init(&s.lp, STEP);
+    s.link_up = 1;
     arm_link_on_state(&s.link, 1, 0);
     command_treat(&s, 1, 1);
     for (i = 0; i < 3000 && s.lp.phase != LASER_DONE; i++) {
@@ -481,6 +535,46 @@ static void test_abort(void)
     expect_protocol("withdrawn then new", &s, LASER_SPOTS, 0);
 }
 
+/*
+ * The link goes silent (a relay died) and the eye moves unheard. The
+ * network state has not noticed yet. The shutter must still close: the
+ * last URGENT showed a steady eye only at its issue time.
+ */
+static void test_silent_link(void)
+{
+    static struct sim s;
+    int64_t t0;
+    int64_t dead;
+    int64_t moved;
+    int64_t limit = SIGNAL_DEADLINE_URGENT_NS;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    dead = s.first_pulse_ns + 2 * (LASER_PULSE_NS + LASER_GAP_NS) + 3 * MS;
+    run_until(&s, dead);
+    s.link_up = 0;
+    moved = dead + 5 * MS;
+    run_until(&s, moved);
+    eye(&s, 1, moved, moved);
+    run_until(&s, moved + 300 * MS);
+    eye(&s, 0, s.t, s.t);
+    run_until(&s, dead + 1500 * MS);
+    expect_int("silent link: pulse time after the unheard move within the URGENT deadline",
+               pulse_time_in(&s, moved, moved + 300 * MS) <= limit, 1);
+    expect_int("silent link: no spot fires while nothing is heard",
+               pulse_time_in(&s, dead + limit, dead + 1500 * MS), 0);
+    expect_int("silent link: the shutter was held for the silence",
+               count(&s, LASER_EV_SILENT), 1);
+    s.link_up = 1;
+    run_until(&s, s.t + 3000 * MS);
+    expect_int("silent link: resumed once the tracker was heard again",
+               count(&s, LASER_EV_RESUMED) >= 1, 1);
+    expect_protocol("silent link", &s, s.lp.full, s.lp.cut);
+    expect_int("silent link: full + cut = 25", s.lp.full + s.lp.cut, LASER_SPOTS);
+}
+
 int main(void)
 {
     test_pattern();
@@ -492,6 +586,7 @@ int main(void)
     test_many();
     test_gate_while_moving();
     test_abort();
+    test_silent_link();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

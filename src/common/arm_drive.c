@@ -16,6 +16,9 @@ int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
     if (link == NULL || sig == NULL || sig->class_id != SIGNAL_CLASS_URGENT) {
         return 0;
     }
+    if (sig->issued_ns > __atomic_load_n(&link->urgent_issued_ns, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&link->urgent_issued_ns, sig->issued_ns, __ATOMIC_RELEASE);
+    }
     if (sig->issued_ns < link->zone_issued_ns) {
         return 0;
     }
@@ -96,6 +99,8 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
     view->state_ok = __atomic_load_n(&link->state_ok, __ATOMIC_ACQUIRE);
     view->state_since_ns = __atomic_load_n(&link->state_since_ns,
                                            __ATOMIC_RELAXED);
+    view->urgent_issued_ns = __atomic_load_n(&link->urgent_issued_ns,
+                                             __ATOMIC_ACQUIRE);
     for (tries = 0; tries < 8; tries++) {
         uint32_t s0 = __atomic_load_n(&link->target_seq, __ATOMIC_ACQUIRE);
         int32_t m[ARM_JOINTS];

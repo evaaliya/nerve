@@ -25,6 +25,11 @@ struct arm_link {
     uint64_t stop_number;
     /* Issue time of the newest URGENT that set the zone. */
     int64_t zone_issued_ns;
+    /*
+     * Issue time of the newest URGENT of any kind: the zone sensor was
+     * known at that time. The laser shutter needs it fresh.
+     */
+    int64_t urgent_issued_ns;
     /* Network state lets the arm move (NORMAL, DEGRADED, RECOVERING). */
     int state_ok;
     int64_t state_since_ns;
@@ -45,6 +50,7 @@ struct arm_link_view {
     uint64_t stop_number;
     int state_ok;
     int64_t state_since_ns;
+    int64_t urgent_issued_ns;
     uint32_t target_seq;
     double target[ARM_JOINTS];
     int laser_on;

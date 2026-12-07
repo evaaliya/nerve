@@ -7,10 +7,11 @@
 #include <stdio.h>
 #include <string.h>
 
-void laser_init(struct laser_proc *lp)
+void laser_init(struct laser_proc *lp, int64_t step_ns)
 {
     memset(lp, 0, sizeof *lp);
     lp->start_seen_ns = -1;
+    lp->step_ns = step_ns > 0 ? step_ns : 0;
 }
 
 void laser_spot_xy(int n, int *x_um, int *y_um)
@@ -31,9 +32,21 @@ int laser_head_in_place(const struct arm_state *arm)
     return fabs(off) <= LASER_POSE_TOL_M && arm->speed == 0.0 && !arm->brake;
 }
 
-int laser_gate(const struct arm_link_view *view, const struct arm_state *arm)
+int laser_tracker_heard(const struct laser_proc *lp,
+                        const struct arm_link_view *view, int64_t now_ns)
 {
-    return laser_head_in_place(arm) && !view->person_in && view->state_ok;
+    if (view->urgent_issued_ns <= 0) {
+        return 0;
+    }
+    return now_ns + lp->step_ns - view->urgent_issued_ns <=
+           SIGNAL_DEADLINE_URGENT_NS;
+}
+
+int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
+               const struct arm_state *arm, int64_t now_ns)
+{
+    return laser_head_in_place(arm) && !view->person_in && view->state_ok &&
+           laser_tracker_heard(lp, view, now_ns);
 }
 
 static int64_t overlap(int64_t a0, int64_t a1, int64_t b0, int64_t b1)
@@ -63,6 +76,8 @@ static void end_pulse(struct laser_proc *lp, int64_t end_ns, int full)
     lp->last_end_ns = end_ns < lp->pulse_start_ns ? lp->pulse_start_ns : end_ns;
     lp->have_last = 1;
     lp->spot_state[i] = full ? LASER_SPOT_FULL : LASER_SPOT_CUT;
+    lp->spot_start_ns[i] = lp->last_start_ns;
+    lp->spot_end_ns[i] = lp->last_end_ns;
     if (full) {
         lp->full++;
     } else {
@@ -77,12 +92,13 @@ static void start(struct laser_proc *lp, const struct arm_link_view *view,
 {
     int64_t seen = view->laser_start_ns;
 
-    laser_init(lp);
+    laser_init(lp, lp->step_ns);
     lp->start_seen_ns = seen;
     lp->phase = LASER_RUNNING;
     lp->started_ns = now_ns;
     lp->last_person = view->person_in;
     lp->last_state_ok = view->state_ok;
+    lp->last_heard = laser_tracker_heard(lp, view, now_ns);
 }
 
 int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
@@ -185,7 +201,25 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
-    if (lp->pulse_on && !laser_gate(view, arm)) {
+    {
+        int heard = laser_tracker_heard(lp, view, now_ns);
+
+        if (!heard && lp->last_heard) {
+            /* Closed now: the next step would be past the deadline. */
+            memset(&ev, 0, sizeof ev);
+            ev.kind = LASER_EV_SILENT;
+            ev.spot = lp->next + 1;
+            ev.age_ns = now_ns - view->urgent_issued_ns;
+            if (lp->pulse_on) {
+                ev.cut = 1;
+                end_pulse(lp, now_ns, 0);
+            }
+            lp->held = 1;
+            emit(out, cap, &n, &ev);
+        }
+        lp->last_heard = heard;
+    }
+    if (lp->pulse_on && !laser_gate(lp, view, arm, now_ns)) {
         /* Neither the eye nor the state: the head left its place. */
         memset(&ev, 0, sizeof ev);
         ev.kind = LASER_EV_PLACE;
@@ -195,7 +229,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
-    if (!lp->pulse_on && lp->next < LASER_SPOTS && laser_gate(view, arm) &&
+    if (!lp->pulse_on && lp->next < LASER_SPOTS && laser_gate(lp, view, arm, now_ns) &&
         (!lp->have_last || now_ns - lp->last_end_ns >= LASER_GAP_NS)) {
         int i = lp->next;
 
@@ -233,6 +267,40 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
 static double ms(int64_t ns)
 {
     return (double)ns / 1e6;
+}
+
+int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap)
+{
+    size_t used;
+    int w;
+    int i;
+
+    if (lp == NULL || buf == NULL || cap == 0) {
+        return -1;
+    }
+    w = snprintf(buf, cap, "sink: laser pulses limit_ns %lld",
+                 (long long)SIGNAL_DEADLINE_URGENT_NS);
+    if (w < 0 || (size_t)w >= cap) {
+        return -1;
+    }
+    used = (size_t)w;
+    for (i = 0; i < LASER_SPOTS; i++) {
+        if (lp->pulses[i] == 0) {
+            continue;
+        }
+        w = snprintf(buf + used, cap - used, " %02d:%lld-%lld", i + 1,
+                     (long long)lp->spot_start_ns[i], (long long)lp->spot_end_ns[i]);
+        if (w < 0 || (size_t)w >= cap - used) {
+            return -1;
+        }
+        used += (size_t)w;
+    }
+    if (used + 2 > cap) {
+        return -1;
+    }
+    buf[used++] = '\n';
+    buf[used] = '\0';
+    return (int)used;
 }
 
 int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
@@ -294,6 +362,20 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                      "its place\n",
                      ev->spot);
         break;
+    case LASER_EV_SILENT:
+        if (ev->cut) {
+            w = snprintf(buf, cap,
+                         "sink: laser shutter closed during spot %02d: no word "
+                         "from the eye tracker for %.1f ms (limit %.0f ms)\n"
+                         "sink: laser held: no word from the eye tracker\n",
+                         ev->spot, ms(ev->age_ns), limit);
+        } else {
+            w = snprintf(buf, cap,
+                         "sink: laser held before spot %02d: no word from the "
+                         "eye tracker for %.1f ms (limit %.0f ms)\n",
+                         ev->spot, ms(ev->age_ns), limit);
+        }
+        break;
     case LASER_EV_RESUMED:
         w = snprintf(buf, cap, "sink: laser resumed at spot %02d\n", ev->spot);
         break;
@@ -325,7 +407,7 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                      lp->while_state_bad);
         }
         if (lp->eye_events == 0) {
-            snprintf(exposure, sizeof exposure, "the eye did not move");
+            snprintf(exposure, sizeof exposure, "no eye movement reached the sink");
         } else {
             snprintf(exposure, sizeof exposure,
                      "max exposure after a move %.1f ms (limit %.0f ms)",
