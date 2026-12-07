@@ -779,10 +779,19 @@ static unsigned g_person_urgent_missed;
 static uint64_t g_person_event_number[PERSON_EVENT_CAP];
 static int64_t g_person_event_ns[PERSON_EVENT_CAP];
 static unsigned g_person_event_n;
+/* The URGENT that told "person out" ("eye steady") as an event, and when it happened. */
+static uint64_t g_person_out_number[PERSON_EVENT_CAP];
+static int64_t g_person_out_ns[PERSON_EVENT_CAP];
+static unsigned g_person_out_n;
 
 static void note_person_urgent(uint64_t number, const struct signal_arm *arm)
 {
     if ((arm->flags & SIGNAL_ARM_PERSON_IN) == 0) {
+        if ((arm->flags & SIGNAL_ARM_EVENT) != 0 && g_person_out_n < PERSON_EVENT_CAP) {
+            g_person_out_number[g_person_out_n] = number;
+            g_person_out_ns[g_person_out_n] = arm->event_ns;
+            g_person_out_n++;
+        }
         return;
     }
     if ((arm->flags & SIGNAL_ARM_EVENT) != 0 && g_person_event_n < PERSON_EVENT_CAP) {
@@ -804,6 +813,10 @@ static void print_person_urgent(void)
     for (i = 0; i < g_person_event_n; i++) {
         printf("source: person-in event_ns %lld URGENT %" PRIu64 "\n",
                (long long)g_person_event_ns[i], g_person_event_number[i]);
+    }
+    for (i = 0; i < g_person_out_n; i++) {
+        printf("source: person-out event_ns %lld URGENT %" PRIu64 "\n",
+               (long long)g_person_out_ns[i], g_person_out_number[i]);
     }
     if (g_person_urgent_n == 0) {
         return;

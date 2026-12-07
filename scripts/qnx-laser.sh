@@ -14,9 +14,14 @@
 #          the silence closes the shutter.
 # The network runs under supervisor -L in every mode, so the modes
 # differ only in the load and the kill. Quiet logs (SIGNAL_QUIET=1).
-# The run fails when there is no "laser done", a pulse ran longer than
-# the URGENT deadline after the eye moved, a spot was fired twice or
-# while the eye moved, or the sink books are not "unaccounted 0".
+# The run fails when there is no "laser done", the laser stayed allowed
+# to fire longer than the URGENT deadline after the eye moved, a pulse
+# ran longer than that after the move, a spot was fired twice or while
+# the eye moved, or the sink books are not "unaccounted 0".
+# The main check is the time the laser was allowed to fire (the gate
+# open, also in the pause between pulses) between the move, as the
+# source took it, and "eye steady" (300 ms later when the sink never
+# heard the move). Pulse time alone can hide a slow signal in a pause.
 # The pulse time after the move is checked twice: as the sink reports it
 # when "eye moved" reaches it, and from the source's event time and the
 # sink's pulse times (one guest clock), which also covers a move the
@@ -200,6 +205,9 @@ dump
 echo "--- laser ---"
 grep -E '^sink: (laser |arm at the treatment pose|state |unaccounted|shutter timer|no shutter timer)' /tmp/sink.out || true
 
+# Each check prints ok or FAIL and the run goes on to the table line; with
+# set -e the first failed test would end the script before check printed it.
+set +e
 failed=0
 check() {
     if [ "$1" -eq 0 ]; then
@@ -268,6 +276,50 @@ late=$(awk '
 if [ "$mode" = kill-move ]; then
     [ "$silent" -ge 1 ]; check $? "the silence closed the shutter before the unheard move ($silent)"
 fi
+# The time the laser was allowed to fire after the move, from the
+# source's event times and the sink's allowed intervals (one guest clock).
+steady_ns=$(awk -v ev="${ev_ns:-0}" '
+    /^source: person-out event_ns / && $4 + 0 > ev + 0 && s == "" { s = $4 }
+    END { print s }' /tmp/source.out)
+heard=0
+grep '^sink: laser eye moved: URGENT' /tmp/sink.out >/dev/null && heard=1
+[ -n "$ev_ns" ] && [ -n "$steady_ns" ]
+check $? "the source told when the eye moved and when it was steady (${ev_ns:-none}, ${steady_ns:-none})"
+allowed=$(awk -v ev="${ev_ns:-0}" -v steady="${steady_ns:-0}" -v heard="$heard" '
+    /^sink: laser allowed limit_ns / {
+        lim = $5
+        found = 1
+        end = steady + (heard ? 0 : 300000000)
+        for (i = 6; i <= NF; i++) {
+            if ($i == "overflow") { of = 1; continue }
+            split($i, a, ":"); split(a[2], b, "-")
+            lo = b[1] + 0; hi = b[2] + 0
+            if (lo < ev) lo = ev
+            if (hi > end) hi = end
+            if (hi > lo) sum += hi - lo
+        }
+    }
+    END {
+        if (!found || ev == 0 || steady == 0) { print "none 1 " of + 0; exit }
+        printf "%.1f %d %d\n", sum / 1e6, (sum > lim) ? 1 : 0, of + 0
+    }' /tmp/sink.out)
+allowed_ms=${allowed%% *}
+allowed_over=$(echo "$allowed" | awk '{ print $2 }')
+allowed_of=$(echo "$allowed" | awk '{ print $3 }')
+if [ "$heard" -eq 1 ]; then
+    window="to eye steady"
+else
+    window="to 300 ms after eye steady, the sink never heard the move"
+fi
+echo "laser: laser allowed to fire after the move ${allowed_ms} ms (window from the move ${window})"
+[ "$allowed_of" = 0 ]; check $? "every allowed interval kept (no overflow)"
+[ "$allowed_over" = 0 ]; check $? "laser allowed after the move within the URGENT deadline (${allowed_ms} ms)"
+delay_ms=$(awk '
+    /^sink: laser eye moved: URGENT / {
+        for (i = 1; i <= NF; i++) if ($i ~ /arrived$/) d = $(i + 1)
+    }
+    END { print (d == "" ? "none" : d) }' /tmp/sink.out)
+
 restarts=$(grep -c '^supervisor: restarted ' /tmp/supervisor.out || true)
 if [ "$kills" -eq 1 ]; then
     [ "$restarts" -eq 1 ] && grep '^supervisor: restarted relay-b' /tmp/supervisor.out >/dev/null
@@ -277,20 +329,17 @@ else
 fi
 
 # One line for the table of runs.
-awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v after="$after_ms" -v failed="$failed" -v silent="$silent" '
+awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v allowed="$allowed_ms" -v delay="$delay_ms" -v sd="${silent_during:-none}" -v sa="${silent_after:-none}" -v failed="$failed" '
     /^sink: laser done:/ { full = $6; cut = $8 }
     /^sink: laser / && /eye moved/ && /exposure after the move/ {
         for (i = 1; i <= NF; i++) if ($i == "move" && $(i + 2) == "ms") ex = $(i + 1)
     }
     /^sink: unaccounted / { un = $3 }
-    /^sink: laser / && /no word from the eye tracker for / {
-        for (i = 1; i <= NF; i++) if ($i == "for" && $(i + 2) == "ms") age = $(i + 1)
-    }
     END {
-        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s after_move_ms %s eye_ms %s silent %s silent_age_ms %s unaccounted %s result %s\n",
+        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s allowed_after_ms %s urgent_delay_ms %s silent_during %s silent_after %s unaccounted %s eye_ms %s result %s\n",
             mode, run, full == "" ? "none" : full, cut == "" ? "none" : cut,
-            ex == "" ? "none" : ex, after, eye, silent, age == "" ? "none" : age,
-            un == "" ? "none" : un, failed ? "FAIL" : "PASS"
+            ex == "" ? "none" : ex, allowed, delay, sd, sa,
+            un == "" ? "none" : un, eye, failed ? "FAIL" : "PASS"
     }' /tmp/sink.out
 
 exit "$failed"

@@ -99,6 +99,53 @@ static void emit(struct laser_event *out, int cap, int *n,
     (*n)++;
 }
 
+/* The gate opened at now_ns: the laser is allowed to fire from then. */
+static void allowed_open(struct laser_proc *lp, int64_t now_ns)
+{
+    lp->allowed_on = 1;
+    lp->allowed_open_ns = now_ns;
+}
+
+/* The gate closed at end_ns; an empty interval is not kept. */
+static void allowed_close(struct laser_proc *lp, int64_t end_ns)
+{
+    if (!lp->allowed_on) {
+        return;
+    }
+    lp->allowed_on = 0;
+    if (end_ns < lp->allowed_open_ns) {
+        end_ns = lp->allowed_open_ns;
+    }
+    if (end_ns == lp->allowed_open_ns) {
+        return;
+    }
+    if (lp->allowed_n >= LASER_ALLOWED_MAX) {
+        lp->allowed_overflow = 1;
+        return;
+    }
+    lp->allowed_start_ns[lp->allowed_n] = lp->allowed_open_ns;
+    lp->allowed_end_ns[lp->allowed_n] = end_ns;
+    lp->allowed_n++;
+}
+
+int64_t laser_allowed_between(const struct laser_proc *lp, int64_t from_ns,
+                              int64_t to_ns)
+{
+    int64_t sum = 0;
+    int i;
+
+    if (lp == NULL) {
+        return 0;
+    }
+    for (i = 0; i < lp->allowed_n; i++) {
+        sum += overlap(from_ns, to_ns, lp->allowed_start_ns[i], lp->allowed_end_ns[i]);
+    }
+    if (lp->allowed_on) {
+        sum += overlap(from_ns, to_ns, lp->allowed_open_ns, to_ns);
+    }
+    return sum;
+}
+
 /* The open pulse ends at end_ns; full when it ran its whole length. */
 static void end_pulse(struct laser_proc *lp, int64_t end_ns, int full)
 {
@@ -147,6 +194,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     int silent_now;
     int by_timer = 0;
     int64_t silent_ns = -1;
+    int gate_now;
 
     /* A failed read of the target (seq 0) says nothing about the laser. */
     if (view->target_seq != 0) {
@@ -160,6 +208,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
             if (lp->pulse_on) {
                 end_pulse(lp, now_ns, 0);
             }
+            allowed_close(lp, now_ns);
             memset(&ev, 0, sizeof ev);
             ev.kind = LASER_EV_ABORT;
             ev.spot = lp->next + 1;
@@ -198,6 +247,15 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
             close_ns = silent_ns;
         }
     }
+    /*
+     * The laser stops being allowed when the shutter closed: at the
+     * receive or timer thread's time when that is known (the same time
+     * a cut pulse ends at), else now.
+     */
+    gate_now = laser_gate(lp, view, arm, now_ns);
+    if (lp->allowed_on && !gate_now) {
+        allowed_close(lp, close_ns != INT64_MAX ? close_ns : now_ns);
+    }
     /* A pulse that ended before the shutter closed was delivered whole. */
     if (lp->pulse_on) {
         int64_t end = lp->pulse_start_ns + LASER_PULSE_NS;
@@ -220,6 +278,12 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         memset(&ev, 0, sizeof ev);
         ev.kind = LASER_EV_EYE;
         ev.close_ns = t_close;
+        ev.moved_ns = moved;
+        ev.issued_ns = view->stop_issued_ns;
+        ev.allowed_ns = laser_allowed_between(lp, moved, t_close);
+        if (ev.allowed_ns > lp->max_allowed_ns) {
+            lp->max_allowed_ns = ev.allowed_ns;
+        }
         if (lp->have_last) {
             exposure += overlap(moved, t_close, lp->last_start_ns, lp->last_end_ns);
         }
@@ -300,7 +364,11 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
             emit(out, cap, &n, &ev);
         }
     }
+    if (gate_now && !lp->allowed_on && lp->next < LASER_SPOTS) {
+        allowed_open(lp, now_ns);
+    }
     if (!lp->pulse_on && lp->next >= LASER_SPOTS) {
+        allowed_close(lp, now_ns);
         lp->phase = LASER_DONE;
         lp->done_ns = now_ns;
         memset(&ev, 0, sizeof ev);
@@ -336,6 +404,45 @@ int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap)
         }
         w = snprintf(buf + used, cap - used, " %02d:%lld-%lld", i + 1,
                      (long long)lp->spot_start_ns[i], (long long)lp->spot_end_ns[i]);
+        if (w < 0 || (size_t)w >= cap - used) {
+            return -1;
+        }
+        used += (size_t)w;
+    }
+    if (used + 2 > cap) {
+        return -1;
+    }
+    buf[used++] = '\n';
+    buf[used] = '\0';
+    return (int)used;
+}
+
+int laser_allowed_line(const struct laser_proc *lp, char *buf, size_t cap)
+{
+    size_t used;
+    int w;
+    int i;
+
+    if (lp == NULL || buf == NULL || cap == 0) {
+        return -1;
+    }
+    w = snprintf(buf, cap, "sink: laser allowed limit_ns %lld",
+                 (long long)SIGNAL_DEADLINE_URGENT_NS);
+    if (w < 0 || (size_t)w >= cap) {
+        return -1;
+    }
+    used = (size_t)w;
+    for (i = 0; i < lp->allowed_n; i++) {
+        w = snprintf(buf + used, cap - used, " %d:%lld-%lld", i + 1,
+                     (long long)lp->allowed_start_ns[i],
+                     (long long)lp->allowed_end_ns[i]);
+        if (w < 0 || (size_t)w >= cap - used) {
+            return -1;
+        }
+        used += (size_t)w;
+    }
+    if (lp->allowed_overflow) {
+        w = snprintf(buf + used, cap - used, " overflow");
         if (w < 0 || (size_t)w >= cap - used) {
             return -1;
         }
@@ -390,6 +497,16 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                          "already closed, exposure after the move 0.0 ms "
                          "(limit %.0f ms)\n",
                          ev->spot, limit);
+        }
+        if (w >= 0 && (size_t)w < cap) {
+            int w2 = snprintf(buf + w, cap - (size_t)w,
+                              "sink: laser eye moved: URGENT issued\u2192arrived "
+                              "%.1f ms, shutter forbidden %.1f ms after the move "
+                              "(limit %.0f ms)\n",
+                              ms(ev->close_ns - ev->issued_ns), ms(ev->allowed_ns),
+                              limit);
+
+            w = w2 < 0 ? -1 : w + w2;
         }
         break;
     case LASER_EV_HELD:

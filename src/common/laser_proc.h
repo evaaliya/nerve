@@ -72,6 +72,14 @@ struct laser_event {
     /* LASER_EV_EYE: when the shutter closed and how long a pulse ran after the move. */
     int64_t close_ns;
     int64_t exposure_ns;
+    /*
+     * LASER_EV_EYE: when the eye moved (source clock, the same guest
+     * clock), when the URGENT that told it was issued, and how long the
+     * laser stayed allowed to fire between the move and close_ns.
+     */
+    int64_t moved_ns;
+    int64_t issued_ns;
+    int64_t allowed_ns;
     /* LASER_EV_SILENT: how old the newest URGENT was when the shutter closed. */
     int64_t age_ns;
     /* LASER_EV_SILENT: 1 when the shutter timer closed it, 0 the model step. */
@@ -79,6 +87,9 @@ struct laser_event {
 };
 
 #define LASER_EVENTS_MAX 8
+
+/* Intervals the laser was allowed to fire, kept for the check outside the sink. */
+#define LASER_ALLOWED_MAX 64
 
 struct laser_proc {
     /* The caller's step: a pulse begins only if the tracker stays fresh that long. */
@@ -117,6 +128,19 @@ struct laser_proc {
     int while_state_bad;
     int eye_events;
     int64_t max_exposure_ns;
+    int64_t max_allowed_ns;
+    /*
+     * When the laser was allowed to fire: the gate was open, so a pulse
+     * could begin or go on (also in the pause between pulses). An
+     * interval ends at the time the shutter closed (the receive or timer
+     * thread's time), not at the model step that saw it.
+     */
+    int allowed_on;
+    int64_t allowed_open_ns;
+    int allowed_n;
+    int allowed_overflow;
+    int64_t allowed_start_ns[LASER_ALLOWED_MAX];
+    int64_t allowed_end_ns[LASER_ALLOWED_MAX];
 };
 
 /* step_ns is the period the caller calls laser_update at. */
@@ -173,6 +197,21 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
  * -1 if it does not fit.
  */
 int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap);
+
+/*
+ * How long the laser was allowed to fire between from_ns and to_ns,
+ * counting an interval still open as open until to_ns.
+ */
+int64_t laser_allowed_between(const struct laser_proc *lp, int64_t from_ns,
+                              int64_t to_ns);
+
+/*
+ * The intervals the laser was allowed to fire, on the model clock:
+ * "sink: laser allowed limit_ns L N:START-END ...", with " overflow" at
+ * the end when more than LASER_ALLOWED_MAX did not fit, ending in a
+ * newline. -1 if it does not fit in buf.
+ */
+int laser_allowed_line(const struct laser_proc *lp, char *buf, size_t cap);
 
 /* One English line for an event, ending in a newline. -1 if it does not fit. */
 int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,

@@ -610,11 +610,18 @@ static void write_laser(const struct laser_event *ev, int n)
             (void)write(STDOUT_FILENO, line, (size_t)w);
         }
         if (ev[i].kind == LASER_EV_DONE || ev[i].kind == LASER_EV_ABORT) {
-            static char pulses[2048];
+            static char pulses[4096];
 
             w = laser_pulse_line(&g_laser, pulses, sizeof pulses);
             if (w > 0) {
                 (void)write(STDOUT_FILENO, pulses, (size_t)w);
+            }
+            w = laser_allowed_line(&g_laser, pulses, sizeof pulses);
+            if (w > 0) {
+                (void)write(STDOUT_FILENO, pulses, (size_t)w);
+            } else {
+                (void)write(STDOUT_FILENO,
+                            "sink: laser allowed line did not fit\n", 37);
             }
         }
     }
