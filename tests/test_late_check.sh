@@ -1,7 +1,8 @@
 #!/bin/sh
 # Host test for scripts/qnx-late-check.sh check: each late URGENT or
 # COMMAND is inside a guest stall, inside a fault of the check, or a
-# failure. Uses fixtures, no guest.
+# failure; closes: the same for each close of the laser shutter timer
+# during the pattern. Uses fixtures, no guest.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -145,6 +146,62 @@ printf 'sink: late signal 5 class URGENT at 4000 ms, total 35000000 ns\n' > "$di
 run_check "$dir/a.out" "$dir/b.out"
 expect_status 1 "every log is read"
 expect_line "t: late URGENT 2: inside guest stalls 0, inside faults 0, outside 2" "two logs counted"
+
+# Closes of the laser shutter timer (closes): the same probe and rule.
+run_closes() {
+    LATE_CHECK_DIR="$dir" sh "$script" closes c "$dir/sink.out" > "$dir/out" 2>&1
+    echo $? > "$dir/status"
+}
+printf 'stall-probe: start 1000 ms, period 10 ms, threshold 5 ms\nstall-probe: woke 40000000 ns late at 5000 ms\n' > "$dir/stall-probe.out"
+: > "$dir/late-faults.txt"
+closes_line() {
+    printf 'sink: shutter timer closes laser_start_ns 2000000000 laser_done_ns %s last_urgent_issued_ns 9000000000 %s\n' "$1" "$2" > "$dir/sink.out"
+}
+
+# 10. Pattern 2000..8000 ms. Close 1 before it and 4 after it are not
+# held; close 2 waited 5000..5035 ms, 15 ms past one period, inside the
+# 40 ms stall: excused.
+closes_line 8000000000 "1:1530000000/1500000000 2:5035000000/5000000000 4:9030000000/9000000000"
+run_closes
+expect_status 0 "a close inside a guest stall passes"
+expect_line "c: silence close 2 inside a guest stall of 40 ms at 5000 ms (on its way 5000 ms to 5035 ms; 15.0 ms past one URGENT period, 35.0 ms of stalls on its way, at most 35.0 ms)" "stall close line"
+expect_line "c: silence closes during the laser pattern 1: inside guest stalls 1, inside faults 0, outside 0" "closes outside the pattern are not held"
+
+# 11. A close with no stall and no fault on its way fails.
+closes_line 8000000000 "1:3030000000/3000000000"
+run_closes
+expect_status 1 "a close in a calm stretch fails"
+expect_line "c: FAIL silence close 1 NOT inside a guest stall or a fault of this check (10.0 ms past one URGENT period; on its way 3000 ms to 3030 ms)" "unexcused close line"
+
+# 12. A close that only grazes the stall: 21 ms past one period, at most
+# 11 ms of stall on its way (4990..5001): fails.
+closes_line 8000000000 "1:5001000000/4960000000"
+run_closes
+expect_status 1 "a close that only grazes a stall fails"
+expect_line "do not cover the silence (21.0 ms past one URGENT period; on its way 4960 ms to 5001 ms)" "grazing close line"
+
+# 13. A close while the check's own fault (relay B killed) was on.
+printf 'begin kill-relay-b 6000\nend kill-relay-b 6500\n' > "$dir/late-faults.txt"
+closes_line 8000000000 "1:6031000000/6002000000"
+run_closes
+expect_status 0 "a close inside a fault of the check passes"
+expect_line "c: silence close 1 inside the fault kill-relay-b of this check (on its way 6002 ms to 6031 ms)" "fault close line"
+: > "$dir/late-faults.txt"
+
+# 14. A pattern not finished (laser_done_ns 0): every close after the
+# start is held.
+closes_line 0 "1:9030000000/9000000000"
+run_closes
+expect_status 1 "an unfinished pattern holds every later close"
+
+# 15. Overflow, and a sink without the closes line.
+closes_line 8000000000 "overflow"
+run_closes
+expect_status 1 "closes the sink could not keep fail"
+expect_line "c: FAIL the sink kept only part of the shutter closes (overflow)" "overflow line"
+printf 'sink: no shutter timer; the model step closes the shutter\n' > "$dir/sink.out"
+run_closes
+expect_status 2 "no closes line cannot be checked"
 
 if [ "$fails" -eq 0 ]; then
     echo "late-check: all tests passed"
