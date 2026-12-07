@@ -92,6 +92,9 @@ test: build/latency-report
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-arm \
 		tests/test_arm.c src/common/arm_model.c src/common/arm_drive.c \
 		src/common/arm_plan.c -lm
+	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-laser \
+		tests/test_laser.c src/common/laser_proc.c src/common/arm_model.c \
+		src/common/arm_drive.c -lm
 	mkdir -p build/replay
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/replay/arm-replay-pose \
 		scripts/arm-replay-pose.c src/common/arm_model.c -lm
@@ -112,6 +115,7 @@ test: build/latency-report
 	./build/test-node-store
 	./build/test-drop-notes
 	./build/test-arm
+	./build/test-laser
 	./build/test-sched
 	sh tests/test_late_check.sh
 	bash tests/test_series_watchdog.sh

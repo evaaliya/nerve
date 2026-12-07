@@ -1,0 +1,501 @@
+#include "arm_drive.h"
+#include "arm_model.h"
+#include "laser_proc.h"
+#include "signal_msg.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures;
+
+static void expect_int(const char *name, long long got, long long want)
+{
+    if (got == want) {
+        printf("PASS %s\n", name);
+        return;
+    }
+    printf("FAIL %s (got %lld, want %lld)\n", name, got, want);
+    failures++;
+}
+
+static void expect_near(const char *name, double got, double want, double tol)
+{
+    if (fabs(got - want) <= tol) {
+        printf("PASS %s\n", name);
+        return;
+    }
+    printf("FAIL %s (got %.6f, want %.6f +- %.6f)\n", name, got, want, tol);
+    failures++;
+}
+
+static void expect_text(const char *name, const char *got, const char *want)
+{
+    if (strcmp(got, want) == 0) {
+        printf("PASS %s\n", name);
+        return;
+    }
+    printf("FAIL %s\n  got:  %s  want: %s", name, got, want);
+    failures++;
+}
+
+#define MS 1000000LL
+#define STEP (2 * MS)
+#define LOG_CAP 256
+
+/* The sink's model thread on the host: link, arm, laser, 2 ms steps. */
+struct sim {
+    struct arm_link link;
+    struct arm_drive drive;
+    struct laser_proc lp;
+    int64_t t;
+    int64_t issued;
+    /* Every laser event with the step it came in. */
+    struct laser_event ev[LOG_CAP];
+    int64_t ev_t[LOG_CAP];
+    int n;
+    /* Steps on which a pulse was open while the arm moved. */
+    int pulse_while_moving;
+    /* Pulse starts, by step time. */
+    int64_t first_pulse_ns;
+};
+
+static int32_t mrad(double rad)
+{
+    double m = rad * 1000.0;
+
+    return (int32_t)(m < 0.0 ? m - 0.5 : m + 0.5);
+}
+
+static void command_treat(struct sim *s, int laser, int64_t laser_start)
+{
+    struct signal sig;
+    double q[ARM_JOINTS];
+
+    arm_treat_pose(q);
+    memset(&sig, 0, sizeof sig);
+    sig.class_id = SIGNAL_CLASS_COMMAND;
+    sig.issued_ns = ++s->issued;
+    sig.arm.flags = SIGNAL_ARM_TARGET | (laser ? SIGNAL_ARM_LASER : 0u);
+    sig.arm.joint_mrad[0] = mrad(q[0]);
+    sig.arm.joint_mrad[1] = mrad(q[1]);
+    sig.arm.joint_mrad[2] = mrad(q[2]);
+    sig.arm.event_ns = laser_start;
+    arm_link_on_command(&s->link, &sig);
+}
+
+/* An URGENT from the eye tracker: moved (1) or steady (0), arriving at now. */
+static void eye(struct sim *s, int moved, int64_t event_ns, int64_t now_ns)
+{
+    struct signal sig;
+
+    memset(&sig, 0, sizeof sig);
+    sig.class_id = SIGNAL_CLASS_URGENT;
+    sig.issued_ns = ++s->issued;
+    sig.arm.flags = moved ? SIGNAL_ARM_PERSON_IN : 0u;
+    sig.arm.event_ns = event_ns;
+    (void)arm_link_on_urgent(&s->link, &sig, now_ns);
+}
+
+static void step(struct sim *s)
+{
+    struct arm_link_view v;
+    struct arm_stop_report r;
+    struct laser_event ev[LASER_EVENTS_MAX];
+    int k;
+    int n;
+
+    s->t += STEP;
+    arm_link_read(&s->link, &v);
+    (void)arm_drive_update(&s->drive, &v, s->t, &r);
+    n = laser_update(&s->lp, &v, &s->drive.arm, s->t, ev, LASER_EVENTS_MAX);
+    for (k = 0; k < n && s->n < LOG_CAP; k++) {
+        s->ev[s->n] = ev[k];
+        s->ev_t[s->n] = s->t;
+        s->n++;
+    }
+    if (s->lp.pulse_on && (s->drive.arm.speed != 0.0 || s->drive.arm.brake)) {
+        s->pulse_while_moving++;
+    }
+    if (s->lp.pulse_on && s->first_pulse_ns == 0) {
+        s->first_pulse_ns = s->lp.pulse_start_ns;
+    }
+}
+
+static void run_until(struct sim *s, int64_t t)
+{
+    while (s->t + STEP <= t) {
+        step(s);
+    }
+}
+
+/* Network NORMAL, the arm sent to the treatment pose and left to rest there. */
+static void setup(struct sim *s)
+{
+    memset(s, 0, sizeof *s);
+    arm_link_init(&s->link);
+    arm_drive_init(&s->drive, 0);
+    laser_init(&s->lp);
+    arm_link_on_state(&s->link, 1, 0);
+    command_treat(s, 0, 0);
+    while (!laser_head_in_place(&s->drive.arm) && s->t < 5000 * MS) {
+        step(s);
+    }
+}
+
+/* The first event of a kind from index from on; -1 when none. */
+static int find(const struct sim *s, int kind, int from)
+{
+    int i;
+
+    for (i = from; i < s->n; i++) {
+        if (s->ev[i].kind == kind) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int count(const struct sim *s, int kind)
+{
+    int i;
+    int c = 0;
+
+    for (i = 0; i < s->n; i++) {
+        c += s->ev[i].kind == kind;
+    }
+    return c;
+}
+
+/* Every spot pulsed at most once, and every spot is full or cut. */
+static void expect_protocol(const char *what, const struct sim *s, int full, int cut)
+{
+    char name[160];
+    int i;
+    int most = 0;
+    int waiting = 0;
+
+    for (i = 0; i < LASER_SPOTS; i++) {
+        if (s->lp.pulses[i] > most) {
+            most = s->lp.pulses[i];
+        }
+        waiting += s->lp.spot_state[i] == LASER_SPOT_WAITING;
+    }
+    snprintf(name, sizeof name, "%s: done", what);
+    expect_int(name, s->lp.phase, LASER_DONE);
+    snprintf(name, sizeof name, "%s: %d full", what, full);
+    expect_int(name, s->lp.full, full);
+    snprintf(name, sizeof name, "%s: %d cut", what, cut);
+    expect_int(name, s->lp.cut, cut);
+    snprintf(name, sizeof name, "%s: no spot left waiting", what);
+    expect_int(name, waiting, 0);
+    snprintf(name, sizeof name, "%s: no spot pulsed twice", what);
+    expect_int(name, most <= 1 && s->lp.twice == 0, 1);
+    snprintf(name, sizeof name, "%s: no pulse while the eye moved", what);
+    expect_int(name, s->lp.while_eye_moved, 0);
+    snprintf(name, sizeof name, "%s: no pulse while the network was not normal", what);
+    expect_int(name, s->lp.while_state_bad, 0);
+    snprintf(name, sizeof name, "%s: no pulse while the arm moved or braked", what);
+    expect_int(name, s->pulse_while_moving, 0);
+}
+
+static void test_pattern(void)
+{
+    int x;
+    int y;
+
+    laser_spot_xy(1, &x, &y);
+    expect_int("spot 01 is the top left (x)", x, -800);
+    expect_int("spot 01 is the top left (y)", y, 800);
+    laser_spot_xy(13, &x, &y);
+    expect_int("spot 13 is the centre (x)", x, 0);
+    expect_int("spot 13 is the centre (y)", y, 0);
+    laser_spot_xy(25, &x, &y);
+    expect_int("spot 25 is the bottom right (x)", x, 800);
+    expect_int("spot 25 is the bottom right (y)", y, -800);
+}
+
+/* (a) No disturbance: 25 full spots in 25 x 20 + 24 x 30 ms. */
+static void test_calm(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int done;
+
+    setup(&s);
+    expect_int("calm: the head rests at the treatment pose",
+               laser_head_in_place(&s.drive.arm), 1);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 3000 * MS);
+    expect_int("calm: one start", count(&s, LASER_EV_START), 1);
+    expect_int("calm: 25 fired lines", count(&s, LASER_EV_FIRED), LASER_SPOTS);
+    expect_protocol("calm", &s, LASER_SPOTS, 0);
+    expect_near("calm: 25 x 20 + 24 x 30 ms from first pulse to done (ms)",
+                (double)(s.lp.done_ns - s.first_pulse_ns) / MS,
+                (double)(LASER_SPOTS * LASER_PULSE_NS +
+                         (LASER_SPOTS - 1) * LASER_GAP_NS) / MS,
+                (double)STEP / MS);
+    done = find(&s, LASER_EV_DONE, 0);
+    expect_int("calm: one done line", done >= 0, 1);
+    if (done >= 0) {
+        laser_event_line(&s.lp, &s.ev[done], line, sizeof line);
+        expect_text("calm: done line", line,
+                    "sink: laser done: 25 spots, 25 full, 0 cut, none twice, "
+                    "none while the eye moved; the eye did not move\n");
+    }
+    laser_event_line(&s.lp, &s.ev[find(&s, LASER_EV_FIRED, 0) + 6], line,
+                     sizeof line);
+    expect_text("calm: spot 07 line", line,
+                "sink: laser spot 07 fired (x -400 um, y 400 um)\n");
+    /* The same request again (the next COMMAND repeats it) starts nothing. */
+    command_treat(&s, 1, t0);
+    run_until(&s, s.t + 200 * MS);
+    expect_int("calm: a repeated COMMAND does not start again",
+               count(&s, LASER_EV_START), 1);
+}
+
+/* (b) Eye moved in the middle of a pulse: that spot is cut, exposure measured. */
+static void test_eye_mid_pulse(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int64_t spot3;
+    int64_t moved;
+    int64_t arrive;
+    int i;
+    int r;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    spot3 = s.first_pulse_ns + 2 * (LASER_PULSE_NS + LASER_GAP_NS);
+    moved = spot3 + 5 * MS;
+    arrive = moved + 3400000LL;
+    run_until(&s, arrive - MS);
+    eye(&s, 1, moved, arrive);
+    run_until(&s, spot3 + 400 * MS);
+    i = find(&s, LASER_EV_EYE, 0);
+    expect_int("eye mid pulse: one eye-moved line", count(&s, LASER_EV_EYE), 1);
+    expect_int("eye mid pulse: spot 3 was cut", i >= 0 && s.ev[i].cut && s.ev[i].spot == 3, 1);
+    expect_int("eye mid pulse: shutter closed at the URGENT's arrival",
+               i >= 0 ? s.ev[i].close_ns : 0, arrive);
+    expect_int("eye mid pulse: exposure = close - eye moved (ns)",
+               i >= 0 ? s.ev[i].exposure_ns : 0, arrive - moved);
+    expect_int("eye mid pulse: spot 3 state", s.lp.spot_state[2], LASER_SPOT_CUT);
+    expect_int("eye mid pulse: spot 4 waits for eye steady", s.lp.pulses[3], 0);
+    if (i >= 0) {
+        laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
+        expect_text("eye mid pulse: line", line,
+                    "sink: laser shutter closed during spot 03: eye moved, "
+                    "exposure after the move 3.4 ms (limit 31 ms)\n");
+    }
+    eye(&s, 0, s.t, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    r = find(&s, LASER_EV_RESUMED, 0);
+    expect_int("eye mid pulse: resumed at spot 4", r >= 0 ? s.ev[r].spot : 0, 4);
+    expect_int("eye mid pulse: resumed only after eye steady",
+               r >= 0 && s.ev_t[r] > spot3 + 400 * MS, 1);
+    expect_protocol("eye mid pulse", &s, LASER_SPOTS - 1, 1);
+    laser_event_line(&s.lp, &s.ev[find(&s, LASER_EV_DONE, 0)], line, sizeof line);
+    expect_text("eye mid pulse: done line", line,
+                "sink: laser done: 25 spots, 24 full, 1 cut, none twice, none "
+                "while the eye moved; max exposure after a move 3.4 ms (limit 31 ms)\n");
+}
+
+/* (c) Eye moved in the pause: nothing was firing, exposure 0. */
+static void test_eye_in_pause(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int64_t pause;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    /* 10 ms into the pause after spot 1. */
+    pause = s.first_pulse_ns + LASER_PULSE_NS + 10 * MS;
+    run_until(&s, pause);
+    eye(&s, 1, pause, pause + 3 * MS);
+    run_until(&s, pause + 300 * MS);
+    i = find(&s, LASER_EV_EYE, 0);
+    expect_int("eye in pause: no spot cut", i >= 0 && !s.ev[i].cut && s.lp.cut == 0, 1);
+    expect_int("eye in pause: exposure 0", i >= 0 ? s.ev[i].exposure_ns : -1, 0);
+    if (i >= 0) {
+        laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
+        expect_text("eye in pause: line", line,
+                    "sink: laser eye moved before spot 02: shutter was already "
+                    "closed, exposure after the move 0.0 ms (limit 31 ms)\n");
+    }
+    expect_int("eye in pause: spot 2 waits", s.lp.pulses[1], 0);
+    eye(&s, 0, s.t, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    expect_protocol("eye in pause", &s, LASER_SPOTS, 0);
+}
+
+/* The eye moved near the end of a pulse; the pulse ended before the URGENT came. */
+static void test_eye_after_pulse_end(void)
+{
+    static struct sim s;
+    int64_t t0;
+    int64_t moved;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    moved = s.first_pulse_ns + LASER_PULSE_NS - 2 * MS;
+    run_until(&s, moved);
+    eye(&s, 1, moved, moved + 5 * MS);
+    run_until(&s, moved + 300 * MS);
+    i = find(&s, LASER_EV_EYE, 0);
+    expect_int("eye at pulse end: spot 1 stays full", s.lp.spot_state[0], LASER_SPOT_FULL);
+    expect_int("eye at pulse end: exposure is the 2 ms the pulse ran after the move",
+               i >= 0 ? s.ev[i].exposure_ns : -1, 2 * MS);
+    eye(&s, 0, s.t, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    expect_protocol("eye at pulse end", &s, LASER_SPOTS, 0);
+}
+
+/* (d) The network leaves NORMAL during a pulse, then comes back. */
+static void test_state(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int64_t bad;
+    int h;
+    int r;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 2 * STEP);
+    bad = s.first_pulse_ns + 2 * (LASER_PULSE_NS + LASER_GAP_NS) + 7 * MS;
+    run_until(&s, bad);
+    arm_link_on_state(&s.link, 0, bad + MS);
+    run_until(&s, bad + 500 * MS);
+    h = find(&s, LASER_EV_HELD, 0);
+    expect_int("state: held during spot 3, spot cut",
+               h >= 0 && s.ev[h].cut && s.ev[h].spot == 3, 1);
+    expect_int("state: shutter closed at the state change",
+               s.lp.last_end_ns, bad + MS);
+    expect_int("state: nothing fires while held", s.lp.pulses[3], 0);
+    if (h >= 0) {
+        laser_event_line(&s.lp, &s.ev[h], line, sizeof line);
+        expect_text("state: lines", line,
+                    "sink: laser shutter closed during spot 03: network not normal\n"
+                    "sink: laser held: network not normal\n");
+    }
+    arm_link_on_state(&s.link, 1, s.t + MS);
+    run_until(&s, s.t + 2000 * MS);
+    r = find(&s, LASER_EV_RESUMED, 0);
+    expect_int("state: resumed at the next spot, 4", r >= 0 ? s.ev[r].spot : 0, 4);
+    if (r >= 0) {
+        laser_event_line(&s.lp, &s.ev[r], line, sizeof line);
+        expect_text("state: resumed line", line, "sink: laser resumed at spot 04\n");
+    }
+    expect_protocol("state", &s, LASER_SPOTS - 1, 1);
+}
+
+/* (e) Many interruptions: still no spot twice, every spot accounted. */
+static void test_many(void)
+{
+    static struct sim s;
+    int64_t t0;
+    int k;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    for (k = 0; k < 12; k++) {
+        int64_t at = s.t + (17 + 7 * k) * MS;
+
+        run_until(&s, at);
+        if (k % 3 == 2) {
+            arm_link_on_state(&s.link, 0, at);
+            run_until(&s, at + 60 * MS);
+            arm_link_on_state(&s.link, 1, s.t);
+        } else {
+            eye(&s, 1, at - MS, at);
+            run_until(&s, at + 60 * MS);
+            eye(&s, 0, s.t, s.t);
+        }
+    }
+    run_until(&s, s.t + 3000 * MS);
+    expect_protocol("many interruptions", &s, s.lp.full, s.lp.cut);
+    expect_int("many interruptions: full + cut = 25", s.lp.full + s.lp.cut, LASER_SPOTS);
+    expect_int("many interruptions: some spots cut", s.lp.cut > 0, 1);
+}
+
+/* (f) The gate stays shut while the arm travels to the treatment pose. */
+static void test_gate_while_moving(void)
+{
+    static struct sim s;
+    int64_t rest = 0;
+    int i;
+
+    memset(&s, 0, sizeof s);
+    arm_link_init(&s.link);
+    arm_drive_init(&s.drive, 0);
+    laser_init(&s.lp);
+    arm_link_on_state(&s.link, 1, 0);
+    command_treat(&s, 1, 1);
+    for (i = 0; i < 3000 && s.lp.phase != LASER_DONE; i++) {
+        step(&s);
+        if (rest == 0 && laser_head_in_place(&s.drive.arm)) {
+            rest = s.t;
+        }
+    }
+    expect_int("moving: the arm needed time to arrive", rest > 100 * MS, 1);
+    expect_int("moving: first pulse only once the head rests",
+               s.first_pulse_ns >= rest && rest > 0, 1);
+    expect_protocol("moving", &s, LASER_SPOTS, 0);
+}
+
+/* The arm sent away stops the procedure; the next request starts a new one. */
+static void test_abort(void)
+{
+    static struct sim s;
+    int64_t t0;
+
+    setup(&s);
+    t0 = s.t;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 120 * MS);
+    command_treat(&s, 0, 0);
+    run_until(&s, s.t + 20 * MS);
+    expect_int("withdrawn: one stop line", count(&s, LASER_EV_ABORT), 1);
+    expect_int("withdrawn: no more pulses", s.lp.pulse_on, 0);
+    command_treat(&s, 1, t0 + 500 * MS);
+    run_until(&s, s.t + 3000 * MS);
+    expect_int("withdrawn: a new request starts again", count(&s, LASER_EV_START), 2);
+    expect_protocol("withdrawn then new", &s, LASER_SPOTS, 0);
+}
+
+int main(void)
+{
+    test_pattern();
+    test_calm();
+    test_eye_mid_pulse();
+    test_eye_in_pause();
+    test_eye_after_pulse_end();
+    test_state();
+    test_many();
+    test_gate_while_moving();
+    test_abort();
+    if (failures != 0) {
+        printf("%d test(s) failed\n", failures);
+        return EXIT_FAILURE;
+    }
+    printf("all tests passed\n");
+    return EXIT_SUCCESS;
+}

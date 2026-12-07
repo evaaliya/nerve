@@ -529,6 +529,77 @@ int main(void)
         expect_int("burst person stays out", ctl.person_in, 0);
     }
 
+    /* The treatment: eye tracker, treatment pose, laser request. */
+    {
+        struct signal_arm arm;
+        struct source_control same;
+
+        source_ctl_init(&ctl, 1);
+        source_ctl_init(&same, 1);
+        expect_int("eye moved", source_ctl_apply_at(&ctl, "eye moved\n", 4100), 0);
+        (void)source_ctl_apply_at(&same, "person in", 4100);
+        expect_int("eye moved is person in", ctl.person_in, 1);
+        expect_int("eye moved keeps the event time", ctl.person_event_ns == 4100, 1);
+        expect_u32("eye moved wakes URGENT", ctl.wake, SOURCE_WAKE_URGENT);
+        expect_int("eye moved leaves the same state as person in",
+                   memcmp(&ctl, &same, sizeof ctl), 0);
+        expect_int("eye steady", source_ctl_apply_at(&ctl, "eye steady", 4400), 0);
+        (void)source_ctl_apply_at(&same, "person out", 4400);
+        expect_int("eye steady is person out", ctl.person_in, 0);
+        expect_int("eye steady leaves the same state as person out",
+                   memcmp(&ctl, &same, sizeof ctl), 0);
+
+        ctl.wake = 0;
+        expect_int("laser start before arm treat is rejected",
+                   source_ctl_apply_at(&ctl, "laser start", 5000), -1);
+        expect_text("laser needs the treatment pose", ctl.error,
+                    "laser needs the arm in treatment (arm treat)");
+        expect_int("arm treat", source_ctl_apply(&ctl, "arm treat"), 0);
+        expect_u32("arm treat wakes COMMAND", ctl.wake, SOURCE_WAKE_COMMAND);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_u32("treat COMMAND: a target, no laser", arm.flags, SIGNAL_ARM_TARGET);
+        expect_int("treat joint 1", arm.joint_mrad[0], 234);
+        expect_int("treat joint 2", arm.joint_mrad[1], 1266);
+        expect_int("treat joint 3", arm.joint_mrad[2], 599);
+        ctl.wake = 0;
+        expect_int("laser start", source_ctl_apply_at(&ctl, "laser start", 6000), 0);
+        expect_u32("laser start wakes COMMAND", ctl.wake, SOURCE_WAKE_COMMAND);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_u32("COMMAND carries the laser", arm.flags,
+                   SIGNAL_ARM_TARGET | SIGNAL_ARM_LASER);
+        expect_int("COMMAND carries the laser start time", arm.event_ns == 6000, 1);
+        expect_int("treat joint 2 with the laser", arm.joint_mrad[1], 1266);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_int("every COMMAND repeats the same start", arm.event_ns == 6000, 1);
+        ctl.wake = 0;
+        expect_int("laser start again is rejected",
+                   source_ctl_apply_at(&ctl, "laser start", 6500), -1);
+        expect_text("laser already running", ctl.error, "laser already running");
+        expect_int("the first start time stays", ctl.laser_start_ns == 6000, 1);
+        expect_u32("a rejected start wakes nothing", ctl.wake, 0);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        expect_u32("URGENT does not carry the laser", arm.flags & SIGNAL_ARM_LASER, 0);
+        expect_int("arm home ends the laser request", source_ctl_apply(&ctl, "arm home"), 0);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_u32("home COMMAND has no laser", arm.flags, SIGNAL_ARM_TARGET);
+        expect_int("arm treat again", source_ctl_apply(&ctl, "arm treat"), 0);
+        expect_int("a new laser start", source_ctl_apply_at(&ctl, "laser start", 9000), 0);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_int("the new start time", arm.event_ns == 9000, 1);
+        expect_status("treat status", &ctl,
+                      "emission live\n"
+                      "mode normal\n"
+                      "flood off\n"
+                      "urgent on\n"
+                      "stop no\n"
+                      "person out\n"
+                      "arm treat\n"
+                      "issued URGENT 0\n"
+                      "issued COMMAND 0\n"
+                      "issued BACKGROUND 0\n"
+                      "error none\n");
+    }
+
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;
