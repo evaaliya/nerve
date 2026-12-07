@@ -67,6 +67,30 @@ static unsigned g_arm_cost_us[ARM_COST_BUCKETS];
 static int64_t g_arm_cost_max_ns;
 static unsigned g_arm_urgent_in_step;
 static unsigned g_arm_reports;
+/*
+ * The shutter timer: one absolute CLOCK_MONOTONIC timer, re-armed by the
+ * receive thread for each newer URGENT to that URGENT's issue time plus
+ * the URGENT deadline, minus two clock ticks. A high-resolution timer
+ * still fires up to about 1 ms late on the emulated guest; a timer that
+ * stays tick-aligned adds up to one tick more. Its pulse wakes the shutter thread at URGENT priority, which closes the
+ * shutter if no newer URGENT came. So on a silent link the shutter
+ * closes before the deadline, not at the next model step, which may
+ * come late.
+ */
+#define PULSE_SHUTTER _PULSE_CODE_MINAVAIL
+static timer_t g_shutter_timer;
+static int g_shutter_on;
+/* 1 when the tolerance made it a high-resolution timer. */
+static int g_shutter_precise;
+#define SHUTTER_TOLERANCE_NS 100000L
+static int g_shutter_chid = -1;
+static int64_t g_shutter_lead_ns;
+static int64_t g_shutter_armed_for;
+static unsigned g_shutter_closes;
+static unsigned g_shutter_stale;
+static int64_t g_shutter_late_max_ns;
+static int64_t g_shutter_age_max_ns;
+static unsigned g_shutter_arm_failed;
 /* The laser procedure; owned by the model thread, like g_drive. */
 static struct laser_proc g_laser;
 static int g_head_in_place;
@@ -329,6 +353,18 @@ static void print_arm_summary(void)
            (long long)g_arm_cost_max_ns,
            g_arm_cost_us[ARM_COST_BUCKETS - 1], g_arm_urgent_in_step,
            g_drive.person_stops, g_drive.state_stops, g_arm_reports);
+    if (g_shutter_on) {
+        printf("sink: shutter timer: lead %.3f ms, closed the shutter %u times, "
+               "at most %.3f ms after its time, the newest URGENT at most %.1f "
+               "ms old (limit %.0f ms), stale %u, re-arm failures %u\n",
+               (double)g_shutter_lead_ns / 1e6, g_shutter_closes,
+               (double)g_shutter_late_max_ns / 1e6,
+               (double)g_shutter_age_max_ns / 1e6,
+               (double)SIGNAL_DEADLINE_URGENT_NS / 1e6, g_shutter_stale,
+               g_shutter_arm_failed);
+    } else {
+        printf("sink: no shutter timer; the model step closes the shutter\n");
+    }
     if (__atomic_load_n(&g_laser.phase, __ATOMIC_RELAXED) == LASER_RUNNING) {
         printf("sink: laser unfinished at the end of the run: next spot %02d, "
                "%d full, %d cut\n",
@@ -716,6 +752,149 @@ static void *arm_thread(void *arg)
     return NULL;
 }
 
+/* The receive thread: re-arm the shutter timer for the newest URGENT. */
+static void shutter_rearm(void)
+{
+    struct itimerspec spec;
+    int64_t issued;
+    int64_t due;
+
+    if (!g_shutter_on) {
+        return;
+    }
+    issued = __atomic_load_n(&g_arm_link.urgent_issued_ns, __ATOMIC_ACQUIRE);
+    if (issued <= g_shutter_armed_for) {
+        return;
+    }
+    g_shutter_armed_for = issued;
+    due = arm_link_shutter_due(issued, g_shutter_lead_ns);
+    memset(&spec, 0, sizeof spec);
+    spec.it_value.tv_sec = (time_t)(due / 1000000000LL);
+    spec.it_value.tv_nsec = (long)(due % 1000000000LL);
+    if (timer_settime(g_shutter_timer, TIMER_ABSTIME, &spec, NULL) == -1) {
+        g_shutter_arm_failed++;
+    }
+}
+
+/* Waits for the shutter timer; no print here, the summary tells. */
+static void *shutter_thread(void *arg)
+{
+    struct _pulse pulse;
+
+    (void)arg;
+    if (ThreadCtl(_NTO_TCTL_RUNMASK, (void *)(uintptr_t)1) == -1) {
+        fprintf(stderr, "sink: pinning the shutter thread to CPU 0 failed: %s\n",
+                strerror(errno));
+    }
+    for (;;) {
+        int64_t now;
+        int64_t issued;
+        int64_t due;
+
+        if (MsgReceivePulse(g_shutter_chid, &pulse, sizeof pulse, NULL) == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            fprintf(stderr, "sink: the shutter thread stopped: %s\n",
+                    strerror(errno));
+            return NULL;
+        }
+        if (pulse.code != PULSE_SHUTTER) {
+            continue;
+        }
+        now = monotonic_ns();
+        issued = __atomic_load_n(&g_arm_link.urgent_issued_ns, __ATOMIC_ACQUIRE);
+        if (!arm_link_on_shutter_timer(&g_arm_link, now, g_shutter_lead_ns)) {
+            g_shutter_stale++;
+            continue;
+        }
+        g_shutter_closes++;
+        due = arm_link_shutter_due(issued, g_shutter_lead_ns);
+        if (now - due > g_shutter_late_max_ns) {
+            g_shutter_late_max_ns = now - due;
+        }
+        if (now - issued > g_shutter_age_max_ns) {
+            g_shutter_age_max_ns = now - issued;
+        }
+    }
+    return NULL;
+}
+
+/* Before the security type changes: the channel and the timer. */
+static void start_shutter(void)
+{
+    struct _clockperiod period;
+    struct sigevent event;
+    pthread_t thread;
+    int coid;
+    int rc;
+
+    memset(&period, 0, sizeof period);
+    if (ClockPeriod(CLOCK_MONOTONIC, NULL, &period, 0) == -1 ||
+        period.nsec == 0) {
+        fprintf(stderr, "sink: reading the clock tick failed: %s; no shutter "
+                "timer, the model step closes the shutter\n", strerror(errno));
+        return;
+    }
+    g_shutter_lead_ns = 2 * (int64_t)period.nsec;
+    g_arm_link.shutter_lead_ns = g_shutter_lead_ns;
+    g_shutter_chid = ChannelCreate(0);
+    if (g_shutter_chid == -1) {
+        fprintf(stderr, "sink: the shutter channel failed: %s; no shutter "
+                "timer\n", strerror(errno));
+        return;
+    }
+    coid = ConnectAttach(0, 0, g_shutter_chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) {
+        fprintf(stderr, "sink: attaching the shutter channel failed: %s; no "
+                "shutter timer\n", strerror(errno));
+        return;
+    }
+    memset(&event, 0, sizeof event);
+    SIGEV_PULSE_INIT(&event, coid, SIGNAL_PRIO_URGENT, PULSE_SHUTTER, 0);
+    if (MsgRegisterEvent(&event, coid) == -1) {
+        fprintf(stderr, "sink: registering the shutter pulse failed: %s; no "
+                "shutter timer\n", strerror(errno));
+        return;
+    }
+    if (timer_create(CLOCK_MONOTONIC, &event, &g_shutter_timer) == -1) {
+        fprintf(stderr, "sink: creating the shutter timer failed: %s; no "
+                "shutter timer\n", strerror(errno));
+        return;
+    }
+    /*
+     * A tolerance below the tick, set before the timer is first armed,
+     * makes it a high-resolution timer: its expiry is not aligned to the
+     * tick. It needs PROCMGR_AID_HIGH_RESOLUTION_TIMER; without it the
+     * timer stays tick-aligned and the two-tick lead still covers that.
+     */
+    {
+        struct itimerspec tol;
+
+        memset(&tol, 0, sizeof tol);
+        tol.it_value.tv_nsec = SHUTTER_TOLERANCE_NS;
+        if (timer_settime(g_shutter_timer, TIMER_TOLERANCE, &tol, NULL) == 0) {
+            g_shutter_precise = 1;
+        } else {
+            fprintf(stderr, "sink: the shutter timer stays tick-aligned: "
+                    "setting its tolerance failed: %s\n", strerror(errno));
+        }
+    }
+    rc = pthread_create(&thread, NULL, shutter_thread, NULL);
+    if (rc != 0) {
+        fprintf(stderr, "sink: the shutter thread did not start: %s; no "
+                "shutter timer\n", strerror(rc));
+        return;
+    }
+    g_shutter_on = 1;
+    printf("sink: shutter timer at priority %d, fires %.3f ms (two clock ticks) "
+           "before the URGENT deadline of %.0f ms, %s\n",
+           SIGNAL_PRIO_URGENT, (double)g_shutter_lead_ns / 1e6,
+           (double)SIGNAL_DEADLINE_URGENT_NS / 1e6,
+           g_shutter_precise ? "high resolution (tolerance 0.100 ms)"
+                             : "aligned to the tick");
+}
+
 static void start_arm(void)
 {
     const char *off = getenv("SIGNAL_ARM");
@@ -747,6 +926,7 @@ static void start_arm(void)
         return;
     }
     g_arm_on = 1;
+    start_shutter();
     printf("sink: arm model every %lld ns at priority %d, speed %.0f mm/s, "
            "brake %.2f m/s^2, home %.1f mm from the eye, build %s\n",
            (long long)ARM_MODEL_STEP_NS, ARM_MODEL_PRIO, ARM_SPEED_M_S * 1000.0,
@@ -1085,6 +1265,7 @@ int main(int argc, char **argv)
             }
             (void)arm_link_on_urgent(&g_arm_link, &buffer.body.message.body,
                                      now_ns);
+            shutter_rearm();
         } else if (buffer.body.message.body.class_id == SIGNAL_CLASS_COMMAND) {
             arm_link_on_command(&g_arm_link, &buffer.body.message.body);
         }

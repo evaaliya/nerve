@@ -83,6 +83,30 @@ void arm_link_on_state(struct arm_link *link, int ok, int64_t now_ns)
     __atomic_store_n(&link->state_ok, ok, __ATOMIC_RELEASE);
 }
 
+int64_t arm_link_shutter_due(int64_t issued_ns, int64_t lead_ns)
+{
+    return issued_ns + SIGNAL_DEADLINE_URGENT_NS - lead_ns;
+}
+
+int arm_link_on_shutter_timer(struct arm_link *link, int64_t now_ns,
+                              int64_t lead_ns)
+{
+    int64_t issued;
+
+    if (link == NULL) {
+        return 0;
+    }
+    issued = __atomic_load_n(&link->urgent_issued_ns, __ATOMIC_ACQUIRE);
+    if (issued <= 0 || now_ns < arm_link_shutter_due(issued, lead_ns) ||
+        __atomic_load_n(&link->silent_issued_ns, __ATOMIC_RELAXED) == issued) {
+        return 0;
+    }
+    /* The time first, the URGENT it answers last: the reader sees them whole. */
+    __atomic_store_n(&link->silent_close_ns, now_ns, __ATOMIC_RELAXED);
+    __atomic_store_n(&link->silent_issued_ns, issued, __ATOMIC_RELEASE);
+    return 1;
+}
+
 void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
 {
     int tries;
@@ -101,6 +125,12 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
                                            __ATOMIC_RELAXED);
     view->urgent_issued_ns = __atomic_load_n(&link->urgent_issued_ns,
                                              __ATOMIC_ACQUIRE);
+    view->silent_issued_ns = __atomic_load_n(&link->silent_issued_ns,
+                                             __ATOMIC_ACQUIRE);
+    view->silent_close_ns = __atomic_load_n(&link->silent_close_ns,
+                                            __ATOMIC_RELAXED);
+    view->shutter_lead_ns = __atomic_load_n(&link->shutter_lead_ns,
+                                            __ATOMIC_RELAXED);
     for (tries = 0; tries < 8; tries++) {
         uint32_t s0 = __atomic_load_n(&link->target_seq, __ATOMIC_ACQUIRE);
         int32_t m[ARM_JOINTS];

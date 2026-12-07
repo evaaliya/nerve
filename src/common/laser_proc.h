@@ -7,7 +7,9 @@
  * the spots, so the arm does not move between them. The shutter opens
  * only while the gate is open, and closes when the eye moves, when no
  * URGENT has told the eye was steady within the URGENT deadline, or
- * when the network leaves the states that let the arm move.
+ * when the network leaves the states that let the arm move. On silence
+ * a timer outside this module closes it (arm_link_on_shutter_timer);
+ * the model step closes it only if that timer has not.
  * No QNX headers and no clock: the caller passes the time, as in
  * arm_drive. The model thread calls laser_update after arm_drive_update.
  */
@@ -70,14 +72,16 @@ struct laser_event {
     /* LASER_EV_EYE: when the shutter closed and how long a pulse ran after the move. */
     int64_t close_ns;
     int64_t exposure_ns;
-    /* LASER_EV_SILENT: how old the newest URGENT was. */
+    /* LASER_EV_SILENT: how old the newest URGENT was when the shutter closed. */
     int64_t age_ns;
+    /* LASER_EV_SILENT: 1 when the shutter timer closed it, 0 the model step. */
+    int by_timer;
 };
 
 #define LASER_EVENTS_MAX 8
 
 struct laser_proc {
-    /* The caller's step: a shutter left open holds until the next one. */
+    /* The caller's step: a pulse begins only if the tracker stays fresh that long. */
     int64_t step_ns;
     int phase;
     /* Start time of the request this procedure answers; -1 before any. */
@@ -120,12 +124,21 @@ void laser_init(struct laser_proc *lp, int64_t step_ns);
 
 /*
  * 1 when the eye tracker was heard recently enough: the newest URGENT,
- * by its issue time, is still within the URGENT deadline at the next
- * step. An URGENT shows the eye as it was when it was issued, so a move
- * after a silent link gets at most that deadline of pulse.
+ * by its issue time, is within the URGENT deadline at now_ns, and the
+ * shutter timer has not closed the shutter for it. An URGENT shows the
+ * eye as it was when it was issued, so a move after a silent link gets
+ * at most that deadline of pulse.
  */
-int laser_tracker_heard(const struct laser_proc *lp,
-                        const struct arm_link_view *view, int64_t now_ns);
+int laser_tracker_heard(const struct arm_link_view *view, int64_t now_ns);
+
+/*
+ * When the shutter closed for silence: the shutter timer's time if it
+ * fired for the newest URGENT, else now_ns once the deadline has passed
+ * (the model step as a fallback), else -1 while the tracker is heard.
+ * by_timer, when not NULL, tells which.
+ */
+int64_t laser_silent_close(const struct arm_link_view *view, int64_t now_ns,
+                           int *by_timer);
 
 /* Spot n (1..25): place on the retina in um from the centre, row by row from the top left. */
 void laser_spot_xy(int n, int *x_um, int *y_um);
@@ -137,8 +150,10 @@ void laser_spot_xy(int n, int *x_um, int *y_um);
 int laser_head_in_place(const struct arm_state *arm);
 
 /*
- * 1 when a pulse may begin or go on: the head is in place, the eye has
- * not moved (zone clear), the tracker was heard, and the state is ok.
+ * 1 when a pulse may go on: the head is in place, the eye has not moved
+ * (zone clear), the tracker was heard, and the state is ok. A pulse
+ * begins only if, in addition, the tracker stays heard until the next
+ * step, so the shutter timer does not cut a pulse just begun.
  */
 int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
                const struct arm_state *arm, int64_t now_ns);

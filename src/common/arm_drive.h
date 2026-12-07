@@ -30,6 +30,15 @@ struct arm_link {
      * known at that time. The laser shutter needs it fresh.
      */
     int64_t urgent_issued_ns;
+    /*
+     * The shutter timer closed the shutter at silent_close_ns because no
+     * URGENT newer than the one issued at silent_issued_ns came within
+     * the URGENT deadline. Written by the timer thread only.
+     */
+    int64_t silent_issued_ns;
+    int64_t silent_close_ns;
+    /* How long before the deadline the shutter timer is set; 0 without one. Set once at start. */
+    int64_t shutter_lead_ns;
     /* Network state lets the arm move (NORMAL, DEGRADED, RECOVERING). */
     int state_ok;
     int64_t state_since_ns;
@@ -51,6 +60,9 @@ struct arm_link_view {
     int state_ok;
     int64_t state_since_ns;
     int64_t urgent_issued_ns;
+    int64_t silent_issued_ns;
+    int64_t silent_close_ns;
+    int64_t shutter_lead_ns;
     uint32_t target_seq;
     double target[ARM_JOINTS];
     int laser_on;
@@ -77,6 +89,20 @@ void arm_link_on_command(struct arm_link *link, const struct signal *sig);
 
 /* The network state changed at now_ns; ok when it lets the arm move. */
 void arm_link_on_state(struct arm_link *link, int ok, int64_t now_ns);
+
+/*
+ * The shutter timer fired at now_ns. It is armed lead_ns before the
+ * URGENT deadline of the newest URGENT, because a timer fires on a
+ * clock tick at or after the time it was set to. 1 when it closed the
+ * shutter: no newer URGENT re-armed it (now_ns is at or past the newest
+ * URGENT's issue time plus the deadline minus lead_ns) and it had not
+ * closed for that URGENT yet. 0 for a stale expiry.
+ */
+int arm_link_on_shutter_timer(struct arm_link *link, int64_t now_ns,
+                              int64_t lead_ns);
+
+/* When the shutter timer should fire for the URGENT issued at issued_ns. */
+int64_t arm_link_shutter_due(int64_t issued_ns, int64_t lead_ns);
 
 void arm_link_read(const struct arm_link *link, struct arm_link_view *view);
 

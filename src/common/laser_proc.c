@@ -32,21 +32,54 @@ int laser_head_in_place(const struct arm_state *arm)
     return fabs(off) <= LASER_POSE_TOL_M && arm->speed == 0.0 && !arm->brake;
 }
 
-int laser_tracker_heard(const struct laser_proc *lp,
-                        const struct arm_link_view *view, int64_t now_ns)
+static int timer_closed(const struct arm_link_view *view)
 {
-    if (view->urgent_issued_ns <= 0) {
+    return view->urgent_issued_ns > 0 &&
+           view->silent_issued_ns == view->urgent_issued_ns;
+}
+
+int laser_tracker_heard(const struct arm_link_view *view, int64_t now_ns)
+{
+    if (view->urgent_issued_ns <= 0 || timer_closed(view)) {
         return 0;
     }
-    return now_ns + lp->step_ns - view->urgent_issued_ns <=
-           SIGNAL_DEADLINE_URGENT_NS;
+    return now_ns - view->urgent_issued_ns < SIGNAL_DEADLINE_URGENT_NS;
+}
+
+int64_t laser_silent_close(const struct arm_link_view *view, int64_t now_ns,
+                           int *by_timer)
+{
+    if (by_timer != NULL) {
+        *by_timer = 0;
+    }
+    if (timer_closed(view)) {
+        if (by_timer != NULL) {
+            *by_timer = 1;
+        }
+        return view->silent_close_ns;
+    }
+    if (laser_tracker_heard(view, now_ns)) {
+        return -1;
+    }
+    return now_ns;
 }
 
 int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
                const struct arm_state *arm, int64_t now_ns)
 {
+    (void)lp;
     return laser_head_in_place(arm) && !view->person_in && view->state_ok &&
-           laser_tracker_heard(lp, view, now_ns);
+           laser_tracker_heard(view, now_ns);
+}
+
+/*
+ * A pulse begins only if the tracker is still heard at the next step
+ * and the shutter timer is not due before then.
+ */
+static int room_for_a_step(const struct laser_proc *lp,
+                           const struct arm_link_view *view, int64_t now_ns)
+{
+    return laser_tracker_heard(view, now_ns + lp->step_ns + view->shutter_lead_ns);
 }
 
 static int64_t overlap(int64_t a0, int64_t a1, int64_t b0, int64_t b1)
@@ -98,7 +131,7 @@ static void start(struct laser_proc *lp, const struct arm_link_view *view,
     lp->started_ns = now_ns;
     lp->last_person = view->person_in;
     lp->last_state_ok = view->state_ok;
-    lp->last_heard = laser_tracker_heard(lp, view, now_ns);
+    lp->last_heard = laser_tracker_heard(view, now_ns);
 }
 
 int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
@@ -110,6 +143,10 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     int eye_now;
     int state_now;
     int64_t close_ns = INT64_MAX;
+    int heard;
+    int silent_now;
+    int by_timer = 0;
+    int64_t silent_ns = -1;
 
     /* A failed read of the target (seq 0) says nothing about the laser. */
     if (view->target_seq != 0) {
@@ -148,6 +185,18 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     }
     if (state_now && view->state_since_ns < close_ns) {
         close_ns = view->state_since_ns;
+    }
+    heard = laser_tracker_heard(view, now_ns);
+    silent_now = !heard && lp->last_heard;
+    lp->last_heard = heard;
+    if (silent_now) {
+        silent_ns = laser_silent_close(view, now_ns, &by_timer);
+        if (silent_ns < 0 || silent_ns > now_ns) {
+            silent_ns = now_ns;
+        }
+        if (silent_ns < close_ns) {
+            close_ns = silent_ns;
+        }
     }
     /* A pulse that ended before the shutter closed was delivered whole. */
     if (lp->pulse_on) {
@@ -201,23 +250,19 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
-    {
-        int heard = laser_tracker_heard(lp, view, now_ns);
-
-        if (!heard && lp->last_heard) {
-            /* Closed now: the next step would be past the deadline. */
-            memset(&ev, 0, sizeof ev);
-            ev.kind = LASER_EV_SILENT;
-            ev.spot = lp->next + 1;
-            ev.age_ns = now_ns - view->urgent_issued_ns;
-            if (lp->pulse_on) {
-                ev.cut = 1;
-                end_pulse(lp, now_ns, 0);
-            }
-            lp->held = 1;
-            emit(out, cap, &n, &ev);
+    if (silent_now) {
+        /* Closed when the shutter timer fired, or at this step without it. */
+        memset(&ev, 0, sizeof ev);
+        ev.kind = LASER_EV_SILENT;
+        ev.spot = lp->next + 1;
+        ev.age_ns = silent_ns - view->urgent_issued_ns;
+        ev.by_timer = by_timer;
+        if (lp->pulse_on) {
+            ev.cut = 1;
+            end_pulse(lp, silent_ns, 0);
         }
-        lp->last_heard = heard;
+        lp->held = 1;
+        emit(out, cap, &n, &ev);
     }
     if (lp->pulse_on && !laser_gate(lp, view, arm, now_ns)) {
         /* Neither the eye nor the state: the head left its place. */
@@ -230,6 +275,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         emit(out, cap, &n, &ev);
     }
     if (!lp->pulse_on && lp->next < LASER_SPOTS && laser_gate(lp, view, arm, now_ns) &&
+        room_for_a_step(lp, view, now_ns) &&
         (!lp->have_last || now_ns - lp->last_end_ns >= LASER_GAP_NS)) {
         int i = lp->next;
 
@@ -366,14 +412,18 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
         if (ev->cut) {
             w = snprintf(buf, cap,
                          "sink: laser shutter closed during spot %02d: no word "
-                         "from the eye tracker for %.1f ms (limit %.0f ms)\n"
+                         "from the eye tracker for %.1f ms (limit %.0f ms), "
+                         "closed by the %s\n"
                          "sink: laser held: no word from the eye tracker\n",
-                         ev->spot, ms(ev->age_ns), limit);
+                         ev->spot, ms(ev->age_ns), limit,
+                         ev->by_timer ? "shutter timer" : "model step");
         } else {
             w = snprintf(buf, cap,
                          "sink: laser held before spot %02d: no word from the "
-                         "eye tracker for %.1f ms (limit %.0f ms)\n",
-                         ev->spot, ms(ev->age_ns), limit);
+                         "eye tracker for %.1f ms (limit %.0f ms), closed by "
+                         "the %s\n",
+                         ev->spot, ms(ev->age_ns), limit,
+                         ev->by_timer ? "shutter timer" : "model step");
         }
         break;
     case LASER_EV_RESUMED:
