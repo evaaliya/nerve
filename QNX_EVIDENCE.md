@@ -2858,3 +2858,47 @@ All 17 steps after the change, with `run-flood-hang` 30 times because the change
 - `series.sh 5 run-long-flood`, `measure` (34), `run-long-live` (PASS), `run-arm-stop` (stopped before the eye 34 of 34 calm, 34 of 34 under flood): pass.
 - `run-live-restart`: the first run failed: three late URGENTs next to a 77 ms stop were not covered by the stops the probe saw on their way (71 stops over 5 ms in that run). Repeated three times: 3 of 3 pass, every late URGENT inside a stop.
 - `unaccounted 0` in every log.
+
+## 2026-12-08 02:50 – 03:00 +06 · a laser shutter close excused by the rule late signals get
+
+Every millisecond in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: the laser check failed a calm or flooded run on any close of the shutter timer inside the pattern, while late signals inside guest stalls are excused everywhere else. The previous entry found that every such failure after the URGENT schedule change came with guest stalls in the run. Now one rule holds both. `scripts/qnx-late-check.sh` keeps the stall time on a way in one function used by both its checks; the late-signal check gives the same output and exit code as before (its 29 host tests unchanged, and 300 random sets of stalls, faults and late signals compared byte for byte against the previous script: 0 differences). The new `closes` command holds each close of the shutter timer during the laser pattern. A close waited on the way from the issue of the newest URGENT to the close. It is excused when that way met a fault the run caused (relay B killed in kill and kill-move), or when the stall time the probe saw on it, each stall widened by the probe period as for late signals, covers how much longer than one URGENT period (20 ms) the silence lasted. Any other close during the pattern fails the run, in every mode. Host tests (`tests/test_late_check.sh`, 13 new): a close inside a stall passes, a close with no stall fails, a close that only grazes a stall fails, a close inside the run's fault passes, closes before and after the pattern are not held, an overflow of the sink's list fails, and a sink without the closes line cannot be checked.
+
+The programs are the build of the previous entry (source `6ea6f3c1…`, sink `1f0ed74e…`); only the guest scripts changed.
+
+### The laser series (16 runs to the end, 02:50:43 – 02:53:14)
+
+Logs in `build/laser/runs/20261208-025043`. "Closes during" are the shutter timer's closes inside the pattern; "by stalls" and "by the fault" are how they were excused; "unexcused" fails the run.
+
+| Mode | Run | Full | Cut | Allowed after the move | Closes during | by stalls | by the fault | unexcused | Stalls over 5 ms | Worst stall | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | 2.0 | 0 | 0 | 0 | 0 | 0 | 0.0 | PASS |
+| calm | 2 | 24 | 1 | 2.9 | 0 | 0 | 0 | 0 | 3 | 33.3 | PASS |
+| calm | 3 | 25 | 0 | 2.7 | 0 | 0 | 0 | 0 | 1 | 7.2 | PASS |
+| calm | 4 | 25 | 0 | 1.3 | 0 | 0 | 0 | 0 | 0 | 0.0 | PASS |
+| flood | 1 | 25 | 0 | 0.7 | 0 | 0 | 0 | 0 | 2 | 5.5 | PASS |
+| flood | 2 | 25 | 0 | 0.7 | 0 | 0 | 0 | 0 | 0 | 0.0 | PASS |
+| flood | 3 | 24 | 1 | 0.9 | 2 | 2 | 0 | 0 | 7 | 30.5 | PASS |
+| flood | 4 | 25 | 0 | 0.7 | 0 | 0 | 0 | 0 | 0 | 0.0 | PASS |
+| kill | 1 | 25 | 0 | 0.0 | 1 | 0 | 1 | 0 | 0 | 0.0 | PASS |
+| kill | 2 | 25 | 0 | 1.2 | 1 | 0 | 1 | 0 | 1 | 5.2 | PASS |
+| kill | 3 | 25 | 0 | 0.0 | 13 | 0 | 13 | 0 | 16 | 55.5 | PASS |
+| kill | 4 | 25 | 0 | 0.0 | 1 | 0 | 1 | 0 | 2 | 6.5 | PASS |
+| kill-move | 1 | 25 | 0 | 0.0 | 1 | 0 | 1 | 0 | 3 | 43.4 | PASS |
+| kill-move | 2 | 25 | 0 | 0.0 | 1 | 0 | 1 | 0 | 0 | 0.0 | PASS |
+| kill-move | 3 | 25 | 0 | 0.0 | 1 | 0 | 1 | 0 | 0 | 0.0 | PASS |
+| kill-move | 4 | 24 | 1 | 0.0 | 1 | 0 | 1 | 0 | 4 | 16.0 | PASS |
+
+16 of 16 pass; no close was unexcused. The laser stayed allowed at most 2.9 ms after a move; no spot was fired twice or while the eye moved. The two closes in flood run 3:
+
+```text
+laser-closes: silence close 1 inside a guest stall of 21 ms at 6885126 ms (on its way 6885121 ms to 6885222 ms; 81.8 ms past one URGENT period, 63.3 ms of stalls on its way, at most 100.4 ms)
+laser-closes: silence close 2 inside a guest stall of 31 ms at 6885230 ms (on its way 6885223 ms to 6885262 ms; 19.7 ms past one URGENT period, 30.5 ms of stalls on its way, at most 37.4 ms)
+```
+
+In kill run 3 the 13 closes all fell inside the marked fault, which lasts from the kill of relay B until its restart is seen after the pattern; the run also had 16 stalls over 5 ms. A close in that window is excused whether or not the kill caused it, the same as a late signal in it.
+
+### The same rule elsewhere on the guest
+
+`make run`: exit 0. `series.sh 5 scenarios`: 4 of 5. S1 of run 1 failed on "state left NORMAL": URGENT 42 came 2.4 ms late inside a 15 ms guest stall, which late-check excused (`S1 late-check: late URGENT 42 inside a guest stall of 15 ms ...`), but the network went to SAFE on it, and the S1 state row does not excuse stalls. The same row failed twice the day before for the same reason.
