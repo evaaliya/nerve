@@ -320,3 +320,16 @@ def silence_close(log):
         raise LaserReplayError("the silence was closed by the %s" % s["by"])
     s["close_ns"], s["newest_urgent_ns"] = inside[0]
     return s
+
+
+def check_one_speed(frames, slowdown):
+    """frames: (real ns, screen ns) of every frame logged. Each must be on
+    screen at exactly slowdown times its real time: one speed for the
+    whole take, no other factor and no skip."""
+    if not frames:
+        raise LaserReplayError("no frames logged")
+    for t, v in frames:
+        if v != slowdown * t:
+            raise LaserReplayError("frame at %d ns real is at %d ns on screen, not %d x"
+                                   % (t, v, slowdown))
+    return len(frames)

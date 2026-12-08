@@ -35,7 +35,7 @@ time and takes 20 ms, and a return that takes 20 ms and ends at its
 Two timelines. "replay": real time, integer ns of the guest clock, zero
 at laser start. "video": screen time, exactly SLOWDOWN times the real
 time, for every frame of the take (no other factor, no skip); every frame
-is logged on both, and check_one_speed() fails the build otherwise. The
+is logged on both, and lm.check_one_speed() fails the build otherwise. The
 camera does not move.
 """
 
@@ -339,7 +339,7 @@ class KillMove(Take):
                 for t, text, level in super().events()]
 
 
-# Every (replay, video) pair logged, for check_one_speed().
+# Every (replay, video) pair logged, for lm.check_one_speed().
 FRAMES = []
 
 
@@ -351,17 +351,6 @@ def at(take, t):
     FRAMES.append((t, v))
     rr.set_time(TIMELINE, duration=np.timedelta64(t, "ns"))
     rr.set_time(VIDEO_TIMELINE, duration=np.timedelta64(v, "ns"))
-
-
-def check_one_speed(frames):
-    """Every frame on screen time = real time x SLOWDOWN, exactly."""
-    if not frames:
-        raise lm.LaserReplayError("no frames logged")
-    for t, v in frames:
-        if v != SLOWDOWN * t:
-            raise lm.LaserReplayError("frame at %d ns real is at %d ns on screen, "
-                                      "not %d x" % (t, v, SLOWDOWN))
-    return len(frames)
 
 
 def check_drawn_move(take):
@@ -670,7 +659,7 @@ def main(argv=None):
     log_chain(take)
     log_text(take)
     rr.disconnect()
-    frames = check_one_speed(FRAMES)
+    frames = lm.check_one_speed(FRAMES, SLOWDOWN)
 
     print("laser replay, scene %s: treatment pose %.3f mm from the eye (log %s mm); "
           "%d spots, %d full, %d cut, unaccounted %d"

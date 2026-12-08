@@ -2,11 +2,12 @@
 
     /usr/bin/python3 tests/test_laser_replay.py
         the log parser and the replay's checks (scripts/laser_replay_model.py)
-        on small logs built here and on the kept run; standard library only
-        (make test runs this);
-    build/replay/venv/bin/python tests/test_laser_replay.py build/replay/laser-kill-move.rrd
+        on small logs built here and on the two kept runs, and the one-speed
+        check; standard library only (make test runs this);
+    build/replay/venv/bin/python tests/test_laser_replay.py RRD LOG
         the same, and the written recording read back with Rerun: what the
-        viewer shows against the run log (make laser-replay-rrd runs this).
+        viewer shows against its run log (make laser-replay-a-rrd and
+        make laser-replay-b-rrd run this with their recording and log).
 
 The small logs follow the line formats of the sink, source, supervisor
 and the laser script; their numbers are made up and chosen so the story
@@ -16,8 +17,8 @@ closes, the eye moves and is steady again, relay B is back, pulses
 the log by hand (replay/kept-laser/README.md), not by the parser.
 """
 
-import copy
 import os
+import re
 import sys
 import unittest
 
@@ -27,6 +28,7 @@ import laser_replay_model as lm  # noqa: E402
 
 KEPT = os.path.join(ROOT, "replay", "kept-laser")
 RRD = None
+RRD_LOG = None
 MS = 1_000_000
 
 
@@ -256,19 +258,36 @@ class Checks(unittest.TestCase):
         self.fails(lines, "never steady")
 
 
-class VideoClockTest(unittest.TestCase):
-    def test_segments(self):
-        c = lm.VideoClock([(-200, 20), (0, 15), (100, 50)], 300)
-        self.assertEqual(c.video_ns(-200), 0)
-        self.assertEqual(c.video_ns(0), 4000)
-        self.assertEqual(c.video_ns(100), 5500)
-        self.assertEqual(c.video_ns(300), 15500)
-        self.assertEqual(c.slowdown(99), 15)
-        self.assertEqual(c.slowdown(100), 50)
+class OneSpeed(unittest.TestCase):
+    """Screen time is real time x 15 for every frame, nothing else."""
+
+    def test_the_script_has_one_slowdown_and_it_is_15(self):
+        with open(os.path.join(ROOT, "scripts", "laser_replay_rrd.py"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(re.findall(r"^\w*SLOWDOWN\w* = .*$", text, re.M), ["SLOWDOWN = 15"])
+        self.assertNotIn("VideoClock", text)
+
+    def test_frames_at_15_times_pass(self):
+        frames = [(t, 15 * t) for t in (-100 * MS, 0, 7, 1162 * MS, 1583 * MS)]
+        self.assertEqual(lm.check_one_speed(frames, 15), 5)
+
+    def test_a_frame_at_another_factor_fails(self):
+        for slow in (14, 16, 50, 3):
+            frames = [(t, 15 * t) for t in range(0, 10 * MS, MS)]
+            frames.insert(4, (4 * MS + 1, slow * (4 * MS + 1)))
+            with self.assertRaises(lm.LaserReplayError) as e:
+                lm.check_one_speed(frames, 15)
+            self.assertIn("not 15 x", str(e.exception))
+
+    def test_a_frame_shifted_by_a_skip_fails(self):
+        # Same factor, but a skip moved it: 15 x (t - 1 ms).
+        frames = [(0, 0), (5 * MS, 15 * (5 * MS - MS))]
         with self.assertRaises(lm.LaserReplayError):
-            c.video_ns(301)
+            lm.check_one_speed(frames, 15)
+
+    def test_no_frames_fails(self):
         with self.assertRaises(lm.LaserReplayError):
-            lm.VideoClock([(0, 1), (-5, 2)], 10)
+            lm.check_one_speed([], 15)
 
 
 class KeptRun(unittest.TestCase):
@@ -303,32 +322,117 @@ class KeptRun(unittest.TestCase):
         self.assertLessEqual(f["kill-relay-b"][0], self.log["killed_ns"])
 
 
+class KeptRunA(unittest.TestCase):
+    """Scene A: calm run 2, the eye moved while spot 23 was being fired
+    (replay/kept-laser/README.md). Numbers read off the log by hand."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(KEPT, "calm-02.txt"), encoding="utf-8") as f:
+            cls.lines = f.read().splitlines()
+        cls.log = lm.parse_lines(cls.lines)
+
+    def test_passes_the_checks(self):
+        self.assertTrue(lm.check(self.log))
+
+    def test_the_run_as_its_log_says(self):
+        log = self.log
+        self.assertEqual(len(log["fired"]), 24)
+        self.assertEqual(log["cut"], [23])
+        self.assertEqual(log["eye_cuts"], [{"spot": 23, "exposure_ms": "2.9", "limit_ms": 31}])
+        self.assertEqual(log["silences"], [])
+        self.assertEqual(log["laser_start_ns"], 6845119360000)
+        self.assertEqual(log["laser_done_ns"], 6846702216992)
+        self.assertEqual(lm.moves_of(log), [(6846280918000, 6846626934992)])
+        self.assertEqual(log["pulses"][22], (23, 6846278908000, 6846283790000))
+        self.assertEqual(log["pulses"][23], (24, 6846630092992, 6846650092992))
+        self.assertEqual(log["allowed"], [(6845119360000, 6846283790000),
+                                          (6846630092992, 6846702216992)])
+        self.assertEqual(log["resumed"], [24])
+        self.assertIsNone(log["killed_ns"])
+        self.assertEqual(log["restarted"], 0)
+        self.assertEqual(log["unaccounted"], 0)
+        self.assertEqual(log["treat_mm"], "30.07")
+
+    def test_the_cut_pulse_ran_on_after_the_move_by_the_logged_exposure(self):
+        (t0, _), = lm.moves_of(self.log)
+        n, a, b = self.log["pulses"][22]
+        self.assertEqual(b - t0, 2872000)
+        self.assertTrue(lm.cut_by_the_move(self.log, n, a, b, t0))
+
+    def edited(self, start, new):
+        return lm.parse_lines(replace(self.lines, start, new))
+
+    def pulses_edit(self, change):
+        p = {n: (a, b) for n, a, b in self.log["pulses"]}
+        change(p)
+        return "sink: laser pulses limit_ns 31000000 " + " ".join(
+            "%02d:%d-%d" % (n, a, b) for n, (a, b) in sorted(p.items()))
+
+    def fails(self, log, text):
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.check(log)
+        self.assertIn(text, str(e.exception))
+
+    def test_without_the_eye_moved_line_the_overlap_fails(self):
+        lines = [l for l in self.lines if not l.startswith(
+            "sink: laser shutter closed during spot 23: eye moved")]
+        lines.insert(lines.index("sink: laser spot 22 fired (x -400 um, y -800 um)") + 1,
+                     "sink: laser shutter closed during spot 23: other reason")
+        self.fails(lm.parse_lines(lines), "while the eye moved")
+
+    def test_an_exposure_that_disagrees_with_the_line_fails(self):
+        self.fails(self.edited("sink: laser shutter closed during spot 23:",
+                               "sink: laser shutter closed during spot 23: eye moved, exposure "
+                               "after the move 1.0 ms (limit 31 ms)"), "while the eye moved")
+
+    def test_a_pulse_that_starts_after_the_move_fails(self):
+        (t0, _), = lm.moves_of(self.log)
+        line = self.pulses_edit(lambda p: p.__setitem__(23, (t0 + MS, p[23][1])))
+        log = self.edited("sink: laser pulses ", line)
+        log["eye_cuts"] = [dict(log["eye_cuts"][0])]
+        self.fails(log, "while the eye moved")
+
+    def test_an_overlap_at_the_deadline_is_not_excused(self):
+        # A 20 ms pulse cannot run 31 ms past the move (the pulse-length
+        # check stops it first), so the rule itself is asked.
+        (t0, _), = lm.moves_of(self.log)
+        n, a, _ = self.log["pulses"][22]
+        log = dict(self.log, eye_cuts=[{"spot": 23, "exposure_ms": "31.0", "limit_ms": 31}])
+        self.assertFalse(lm.cut_by_the_move(log, n, a, t0 + 31 * MS, t0))
+        log = dict(self.log, eye_cuts=[{"spot": 23, "exposure_ms": "30.9", "limit_ms": 31}])
+        self.assertTrue(lm.cut_by_the_move(log, n, a, t0 + 30900 * 1000, t0))
+
+    def test_allowed_past_the_cut_pulse_fails(self):
+        log = dict(self.log, allowed=[(self.log["allowed"][0][0], 6846290000000),
+                                      self.log["allowed"][1]])
+        self.fails(log, "laser allowed")
+
+
 def rgba(c):
     return (c[0] << 24) | (c[1] << 16) | (c[2] << 8) | 0xFF
 
 
-@unittest.skipUnless(RRD or (len(sys.argv) > 1 and not sys.argv[1].startswith("-")),
-                     "no .rrd given (make laser-replay-rrd checks the recording)")
+@unittest.skipUnless(RRD or (len(sys.argv) > 2 and not sys.argv[1].startswith("-")),
+                     "no .rrd and log given (make laser-replay-a-rrd / -b-rrd check them)")
 class Recording(unittest.TestCase):
     """The written .rrd read back (rerun.chunk.RrdReader): what the viewer
-    shows, against the run log."""
+    shows, against its run log. Scene A when the log has a spot cut by the
+    eye's move, else scene B."""
 
     @classmethod
     def setUpClass(cls):
         import rerun.chunk as rc
         import laser_replay_rrd as lr
         cls.lr = lr
-        cls.log = lm.parse_log(os.path.join(KEPT, "kill-move-01.txt"))
+        cls.log = lm.parse_log(RRD_LOG)
+        cls.scene_a = bool(cls.log["eye_cuts"])
         cls.zero = cls.log["laser_start_ns"]
         cls.rows = {}
         for chunk in rc.RrdReader(RRD).stream():
             rb = chunk.to_record_batch()
             names = rb.schema.names
             if "replay" not in names and "video" not in names:
-                continue
-            if chunk.entity_path == "/laser/scene/camera":
-                # The camera move is staging, on screen time only.
-                assert "replay" not in names, "the camera is on the replay timeline"
                 continue
             if "replay" not in names or "video" not in names:
                 raise AssertionError("%s: logged without both timelines" % chunk.entity_path)
@@ -341,18 +445,37 @@ class Recording(unittest.TestCase):
         for k in cls.rows:
             cls.rows[k].sort(key=lambda x: x[0])
 
+    def rel(self, ns):
+        return ns - self.zero
+
     def pulses(self):
         return [(n, a - self.zero, b - self.zero) for n, a, b in self.log["pulses"]]
+
+    def move(self):
+        (moved, steady), = lm.moves_of(self.log)
+        return moved - self.zero, steady - self.zero
 
     def at(self, entity, t):
         """The value shown at real time t (latest at)."""
         rows = [r for r in self.rows[entity] if r[0] <= t]
         return rows[-1][2]
 
+    def test_every_frame_is_at_15_times_its_real_time(self):
+        self.assertEqual(self.lr.SLOWDOWN, 15)
+        n = 0
+        for entity, rows in self.rows.items():
+            for r, v, _ in rows:
+                self.assertEqual(v, 15 * r, (entity, r))
+                n += 1
+        self.assertGreater(n, 3000)
+
+    def test_the_camera_does_not_move(self):
+        self.assertNotIn("/laser/scene/camera", self.rows)
+
     def test_spot_colours_follow_the_pulses(self):
         cut = set(self.log["cut"])
         rows = self.rows["/laser/scene/eye/spots"]
-        self.assertGreater(len(rows), 50)
+        self.assertEqual(len(rows), 51)
         for t, _, d in rows:
             want = []
             for n, a, b in self.pulses():
@@ -363,6 +486,9 @@ class Recording(unittest.TestCase):
                 else:
                     want.append(self.lr.SPOT_CUT if n in cut else self.lr.SPOT_FULL)
             self.assertEqual(d["Points3D:colors"], [rgba(c) for c in want], t)
+        last = rows[-1][2]["Points3D:colors"]
+        self.assertEqual(sum(c == rgba(self.lr.SPOT_FULL) for c in last), self.log["done"]["full"])
+        self.assertEqual(sum(c == rgba(self.lr.SPOT_CUT) for c in last), self.log["done"]["cut"])
 
     def test_beam_only_during_a_pulse(self):
         for n, a, b in self.pulses():
@@ -370,58 +496,111 @@ class Recording(unittest.TestCase):
                 self.assertEqual(len(self.at("/laser/scene/beam", t)["LineStrips3D:strips"]),
                                  1, (n, t))
             self.assertEqual(self.at("/laser/scene/beam", b)["LineStrips3D:strips"], [], n)
-
-    def test_no_beam_while_the_eye_is_drawn_moved(self):
-        (moved, steady), = lm.moves_of(self.log)
-        moved, steady = moved - self.zero, steady - self.zero
-        shifted = [r for r in self.rows["/laser/scene/eye"]
-                   if any(abs(x) > 0 for x in r[2]["Transform3D:translation"][0])]
-        self.assertEqual([r[0] for r in shifted], [moved])
-        times = [r[0] for r in self.rows["/laser/scene/eye"]]
-        self.assertIn(steady, times)
         for t, _, d in self.rows["/laser/scene/beam"]:
-            if moved <= t < steady:
-                self.assertEqual(d["LineStrips3D:strips"], [], t)
+            on = any(a <= t < b for _, a, b in self.pulses())
+            self.assertEqual(len(d["LineStrips3D:strips"]), 1 if on else 0, t)
+
+    def test_no_beam_while_the_eye_is_drawn_away(self):
+        """Except the pulse the sink cut because of the move, until it was cut."""
+        moved, steady = self.move()
+        cut_end = None
+        if self.scene_a:
+            n = self.log["eye_cuts"][0]["spot"]
+            cut_end = self.pulses()[n - 1][2]
+            self.assertLess(cut_end - moved, 31 * MS)
+        rows = self.rows["/laser/scene/eye"]
+        away = [r[0] for r in rows if any(abs(x) > 1e-9 for x in r[2]["Transform3D:translation"][0])]
+        self.assertTrue(away)
+        self.assertGreaterEqual(min(away), moved)
+        self.assertLess(max(away), steady)
+        self.assertIn(steady, [r[0] for r in rows])
+        shift = max(sum(x * x for x in r[2]["Transform3D:translation"][0]) ** 0.5 for r in rows)
+        self.assertAlmostEqual(shift, 3.0, places=3)
+        for t, _, d in self.rows["/laser/scene/beam"]:
+            if moved <= t < steady and d["LineStrips3D:strips"]:
+                self.assertIsNotNone(cut_end, t)
+                self.assertLess(t, cut_end)
+
+    def test_contour_and_arrow_while_the_eye_is_away(self):
+        moved, steady = self.move()
+        for t, _, d in self.rows["/laser/scene/moved"]:
+            self.assertEqual(bool(d["Arrows3D:vectors"]), moved <= t < steady, t)
+        for t, _, d in self.rows["/laser/scene/eye/alert"]:
+            self.assertEqual(bool(d["LineStrips3D:strips"]), moved <= t < steady, t)
 
     def test_relay_b_dead_from_the_kill_to_the_restart(self):
-        killed = self.log["killed_ns"] - self.zero
-        restart = lm.restart_ns(self.log)[1] - self.zero
-        for t, _, d in self.rows["/chain/nodes"]:
+        rows = self.rows["/chain/nodes"]
+        if self.scene_a:
+            for t, _, d in rows:
+                self.assertEqual(d["Boxes2D:labels"][2], "relay B", t)
+            return
+        killed = self.rel(self.log["killed_ns"])
+        restart = self.rel(lm.restart_ns(self.log)[1])
+        for t, _, d in rows:
             dead = d["Boxes2D:labels"][2] == "relay B · killed"
             self.assertEqual(dead, killed <= t < restart, t)
             self.assertEqual(d["Boxes2D:colors"][2] == rgba(self.lr.DEAD_COLOR), dead, t)
 
     def test_shutter_indicator_is_the_allowed_intervals(self):
-        allowed = [(a - self.zero, b - self.zero) for a, b in self.log["allowed"]]
+        allowed = [(self.rel(a), self.rel(b)) for a, b in self.log["allowed"]]
         for t, _, d in self.rows["/laser/scene/shutter"]:
             on = any(a <= t < b for a, b in allowed)
             self.assertEqual(d["Points3D:labels"], ["laser allowed" if on else "shutter closed"],
                              t)
 
-    def test_clock_is_real_time_and_screen_time_keeps_its_order(self):
+    def test_clock_says_slowed_down_15_times_and_the_real_time(self):
         rows = self.rows["/clock"]
-        self.assertGreater(len(rows), 1000)
+        self.assertGreater(len(rows), 3000)
         for t, _, d in rows:
-            self.assertTrue(d["TextDocument:text"][0].startswith("# %+.1f ms · " % (t / 1e6)), t)
-        video = [v for _, v, _ in rows]
-        self.assertEqual(video, sorted(video))
-        self.assertEqual(len(set(video)), len(video))
+            self.assertEqual(d["TextDocument:text"][0],
+                             "# Slowed down 15× · %+.1f ms from laser start (real time)"
+                             % (t / 1e6), t)
+        times = [t for t, _, _ in rows]
+        self.assertEqual(times, sorted(set(times)))
+        self.assertLessEqual(max(b - a for a, b in zip(times, times[1:])), self.lr.FRAME_NS)
+
+    def captions(self):
+        return [d["TextDocument:text"][0] for _, _, d in self.rows["/caption"]]
 
     def test_captions_carry_the_logs_numbers(self):
-        text = " ".join(d["TextDocument:text"][0] for _, _, d in self.rows["/caption"])
+        text = " ".join(self.captions())
         self.assertIn("laser start: 25 spots, 20 ms each", text)
-        self.assertIn("no word from the eye tracker for 30.2 ms", text)
-        self.assertIn("resumed at spot 15", text)
-        self.assertIn("done: 25/25, 24 full, 1 cut short", text)
+        d = self.log["done"]
+        self.assertIn("done: 25 spots, %d full, %d cut, none while the eye moved"
+                      % (d["full"], d["cut"]), text)
+        if self.scene_a:
+            for c in ("eye moved", "shutter closed 2.9 ms after the move (spot 23 cut short)",
+                      "eye steady", "resumed at spot 24"):
+                self.assertIn("# " + c, text)
+        else:
+            for c in ("relay B killed",
+                      "no word from the eye tracker for 30.2 ms → shutter closed by the QNX timer",
+                      "eye moved — the message is lost with relay B (shutter already closed)",
+                      "relay B restarted by the supervisor; network RECOVERING",
+                      "network SAFE", "network NORMAL", "resumed at spot 15"):
+                self.assertIn("# " + c, text)
 
-    def test_screen_time_of_the_procedure(self):
+    def test_the_waiting_line_stays_the_whole_wait(self):
+        if self.scene_a:
+            line, a = "## waiting for the eye to be steady", self.pulses()[22][2]
+            b = self.move()[1]
+        else:
+            line = "## relay B down: the laser waits for the network"
+            a, b = self.rel(self.log["killed_ns"]), self.rel(lm.restart_ns(self.log)[1])
+        for t, _, d in self.rows["/caption"]:
+            self.assertEqual(line in d["TextDocument:text"][0], a <= t < b, t)
+
+    def test_screen_time_of_the_procedure_is_15_times_real(self):
         rows = self.rows["/clock"]
+        done = self.rel(self.log["laser_done_ns"])
         start = [v for t, v, _ in rows if t == 0][0]
-        done = [v for t, v, _ in rows if t == self.log["laser_done_ns"] - self.zero][0]
-        self.assertTrue(40e9 <= done - start <= 50e9, (done - start) / 1e9)
+        end = [v for t, v, _ in rows if t == done][0]
+        self.assertEqual(start, 0)
+        self.assertEqual(end, 15 * done)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+    if len(sys.argv) > 2 and not sys.argv[1].startswith("-"):
         RRD = os.path.abspath(sys.argv.pop(1))
+        RRD_LOG = os.path.abspath(sys.argv.pop(1))
     unittest.main(verbosity=1)
