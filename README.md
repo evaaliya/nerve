@@ -97,6 +97,8 @@ In the live network the source closes issued numbers while it runs, so a run has
 | `make run-laser` | `LASER_N` runs (default 1) each in calm, flood, kill and kill-move (`LASER_MODES`) of the retinal laser procedure (see "Laser procedure" below): 25 spots from the treatment pose, the eye moving at a random moment; the time the laser stays allowed to fire after the move against the 31 ms URGENT deadline |
 | `make replay-rrd` | Writes `build/replay/ours-flood-11.rrd`: a Rerun replay of one real run, `ours-flood-11` from the planned-stop series of 2026-11-25, kept in `replay/kept-run/`. In that series "person in" comes when the tool is 32.75 mm from the eye, so that with no delay the arm rests at a planned point 7.75 mm from it (the 31 ms URGENT deadline times the approach speed of 250 mm/s); in this run our network under flood stops the arm 0.84 mm past that point, timed from "person in". Fails if the arm model and the run log differ by more than 0.01 mm in any frame. Rerun 0.44.0 is pinned in a venv under `build/replay/` |
 | `make replay-view` | Opens that replay in a Rerun window (listening on 127.0.0.1 only) and plays the take in a loop: the approach 10 times slower, from 20 ms before "person in" 50 times slower; Space pauses. Snapshots: [the first shot](evidence/replay-ours-start.png), [the arm at rest](evidence/replay-ours-stop.png) |
+| `make laser-replay-rrd` | Writes `build/replay/laser-kill-move.rrd`: a Rerun replay of one real laser procedure run with relay B killed and the eye moving while it is dead, kept in `replay/kept-laser/`; fails if the run log breaks one of its checks (see "Laser procedure", "Replay") |
+| `make laser-replay-view` | Opens that replay in a Rerun window (127.0.0.1 only), paused before laser start; Space plays |
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
 
@@ -133,6 +135,14 @@ sink: laser held before spot 15: no word from the eye tracker for 30.2 ms (limit
 sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; no eye movement reached the sink
 laser: eye moved at source event_ns 7377995676000; pulse time in the 300 ms after it 0.0 ms
 ```
+
+**Replay.** One kill-move run, recorded on the emulated guest on 2026-12-08 and kept in `replay/kept-laser/`, can be watched in Rerun:
+
+```
+make laser-replay-view
+```
+
+It opens paused before laser start; Space plays. The camera moves from the whole arm to the laser head at the treatment pose, 30.07 mm from the eye. Next to it are the 25 spots as seen from the head, and the signal path from source through relay A and relay B to sink. The spots turn red one by one while their pulse runs and dark orange when it is done, and a thin red line marks the beam. Relay B is killed and turns red. The sink's shutter timer closes the laser after 30.2 ms with no word from the eye tracker and cuts spot 14 short (yellow, crossed). The eye moves while relay B is dead, and the sink never hears it. The supervisor restarts relay B, the pattern resumes at spot 15, and it ends with 25 of 25, none fired while the eye moved. Every time and number shown comes from that run's log. The replay checks the log first and refuses to draw if a pulse falls inside the eye's move or outside the intervals in which the laser was allowed. The spots are drawn on the visible surface of the eye; really they are on the retina. The procedure, about 3.2 s of real time, takes about 46 s on screen: 15 times slower, 50 times slower from just before the kill until the eye is steady again, and 3 times slower while the supervisor holds the restart. The clock shows the real time. `make laser-replay-rrd` writes the recording `build/replay/laser-kill-move.rrd` and checks it. Snapshots: [laser start](evidence/laser-replay-start.png), [the shutter timer closes](evidence/laser-replay-timer-close.png), [done](evidence/laser-replay-done.png).
 
 ### The live network with the panel
 
@@ -209,6 +219,7 @@ scripts/         guest checks (qnx-*.sh), host panel, scenario report
 tests/           host tests and fixtures
 docker-mac/      build container
 evidence/        panel screenshot, replay snapshots
+replay/          the runs kept for the replays (arm stop, laser procedure)
 QNX_EVIDENCE.md  what ran on QNX, with output
 ```
 
