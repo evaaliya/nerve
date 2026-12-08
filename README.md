@@ -97,8 +97,10 @@ In the live network the source closes issued numbers while it runs, so a run has
 | `make run-laser` | `LASER_N` runs (default 1) each in calm, flood, kill and kill-move (`LASER_MODES`) of the retinal laser procedure (see "Laser procedure" below): 25 spots from the treatment pose, the eye moving at a random moment; the time the laser stays allowed to fire after the move against the 31 ms URGENT deadline |
 | `make replay-rrd` | Writes `build/replay/ours-flood-11.rrd`: a Rerun replay of one real run, `ours-flood-11` from the planned-stop series of 2026-11-25, kept in `replay/kept-run/`. In that series "person in" comes when the tool is 32.75 mm from the eye, so that with no delay the arm rests at a planned point 7.75 mm from it (the 31 ms URGENT deadline times the approach speed of 250 mm/s); in this run our network under flood stops the arm 0.84 mm past that point, timed from "person in". Fails if the arm model and the run log differ by more than 0.01 mm in any frame. Rerun 0.44.0 is pinned in a venv under `build/replay/` |
 | `make replay-view` | Opens that replay in a Rerun window (listening on 127.0.0.1 only) and plays the take in a loop: the approach 10 times slower, from 20 ms before "person in" 50 times slower; Space pauses. Snapshots: [the first shot](evidence/replay-ours-start.png), [the arm at rest](evidence/replay-ours-stop.png) |
-| `make laser-replay-rrd` | Writes `build/replay/laser-kill-move.rrd`: a Rerun replay of one real laser procedure run with relay B killed and the eye moving while it is dead, kept in `replay/kept-laser/`; fails if the run log breaks one of its checks (see "Laser procedure", "Replay") |
-| `make laser-replay-view` | Opens that replay in a Rerun window (127.0.0.1 only), paused before laser start; Space plays |
+| `make laser-replay-a-rrd` | Writes `build/replay/laser-eye-moved.rrd`: a Rerun replay of one real laser procedure run in which the eye moved while a spot was being fired, kept in `replay/kept-laser/`; fails if the run log breaks one of its checks or a frame is not at 15 times its real time (see "Laser procedure", "Replay") |
+| `make laser-replay-a-view` | Opens that replay in a Rerun window (127.0.0.1 only), paused just before laser start; Space plays |
+| `make laser-replay-b-rrd` | The same for `build/replay/laser-kill-move.rrd`: one real run with relay B killed and the eye moving while it is dead |
+| `make laser-replay-b-view` | Opens that replay the same way |
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
 
@@ -136,13 +138,25 @@ sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved
 laser: eye moved at source event_ns 7377995676000; pulse time in the 300 ms after it 0.0 ms
 ```
 
-**Replay.** One kill-move run, recorded on the emulated guest on 2026-12-08 and kept in `replay/kept-laser/`, can be watched in Rerun:
+**Replay.** Two runs of the procedure, recorded on the emulated guest on 2026-12-08 and kept in `replay/kept-laser/`, can be watched in Rerun. Both are slowed down 15×, a recorded run on the emulated guest; the spots are drawn on the visible surface of the eye. Every frame is on screen at exactly 15 times its real time, before, during and after each event, waits included; nothing is sped up or skipped. A line in the corner always says "Slowed down 15×" and the real time from laser start in ms. The camera does not move: one close-up of the arm's laser head at the treatment pose, 30.07 mm from the eye; next to it the 25 spots as seen from the head, and the signal path from source through relay A and relay B to sink. The spots turn red one by one while their pulse runs and dark orange when it is done, and a thin red line marks the beam. A spot cut short turns yellow and is crossed. When the eye moves it is drawn shifting 3 mm sideways in 20 ms of real time (0.3 s on screen), with a red flash, a red contour and an arrow labelled "eye moved" that stay while it is away; it goes back in 20 ms, ending at the moment the source says it is steady.
+
+Scene A, the eye moves during a pulse (calm run 2 of the series of 02:50, no fault injected):
 
 ```
-make laser-replay-view
+make laser-replay-a-view
 ```
 
-It opens paused before laser start; Space plays. The camera moves from the whole arm to the laser head at the treatment pose, 30.07 mm from the eye. Next to it are the 25 spots as seen from the head, and the signal path from source through relay A and relay B to sink. The spots turn red one by one while their pulse runs and dark orange when it is done, and a thin red line marks the beam. Relay B is killed and turns red. The sink's shutter timer closes the laser after 30.2 ms with no word from the eye tracker and cuts spot 14 short (yellow, crossed). The eye moves while relay B is dead, and the sink never hears it. The supervisor restarts relay B, the pattern resumes at spot 15, and it ends with 25 of 25, none fired while the eye moved. Every time and number shown comes from that run's log. The replay checks the log first and refuses to draw if a pulse falls inside the eye's move or outside the intervals in which the laser was allowed. The spots are drawn on the visible surface of the eye; really they are on the retina. The procedure, about 3.2 s of real time, takes about 46 s on screen: 15 times slower, 50 times slower from just before the kill until the eye is steady again, and 3 times slower while the supervisor holds the restart. The clock shows the real time. `make laser-replay-rrd` writes the recording `build/replay/laser-kill-move.rrd` and checks it. Snapshots: [laser start](evidence/laser-replay-start.png), [the shutter timer closes](evidence/laser-replay-timer-close.png), [done](evidence/laser-replay-done.png).
+The eye moves 1161.6 ms after laser start, while spot 23 is being fired. The sink closes the shutter 2.9 ms after the move, spot 23 is cut short, and the caption says so. While the eye is away the laser waits ("waiting for the eye to be steady"). When the eye is steady the pattern resumes at spot 24 and ends with 25 spots, 24 full, 1 cut, none fired while the eye moved. The take is 27.5 s on screen: 1.83 s of real time times 15. Snapshots: [eye moved, shutter closed](evidence/laser-replay-a-moved.png), [done](evidence/laser-replay-a-done.png).
+
+Scene B, relay B killed (kill-move run 1 of 17:31):
+
+```
+make laser-replay-b-view
+```
+
+The captions follow the log: relay B is killed and turns red; 30.2 ms with no word from the eye tracker, and the sink's QNX timer closes the shutter and cuts spot 14 short; the eye moves 124 ms later, and the message about it is lost with relay B (the shutter is already closed). While relay B is dead the line "relay B down: the laser waits for the network" stays on screen. The sink's network goes SAFE; the supervisor restarts relay B, the network goes RECOVERING and then NORMAL, the pattern resumes at spot 15, and it ends with 25 spots, 24 full, 1 cut, none fired while the eye moved. The take is 52.3 s on screen: 3.49 s of real time times 15. Snapshot: [relay B down, the laser waiting](evidence/laser-replay-b-waiting.png).
+
+Every time and number shown comes from the run's log. Each replay checks its log first and refuses to draw if a pulse or an allowed interval falls inside the eye's move. The one exception is scene A's spot 23, and only because the sink logged it: that pulse was already running when the eye moved, and it ran on 2.9 ms after the move, under the 31 ms URGENT deadline. `make laser-replay-a-rrd` and `make laser-replay-b-rrd` write the recordings and read them back to check them against their logs.
 
 ### The live network with the panel
 
