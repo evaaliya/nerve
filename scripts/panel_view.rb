@@ -143,7 +143,7 @@ module PanelView
       @stale_after = stale_after.to_f
       @mu = Mutex.new
       @link_down = true
-      @link_error = "localhost:8000 did not accept a connection"
+      @link_error = "#{ENV.fetch("QNX_SSH_HOST", "localhost")}:8000 did not accept a connection"
       @last = nil
       @last_at = nil
       @last_raw = nil

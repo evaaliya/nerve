@@ -9,6 +9,9 @@
 #   scripts/stall-host.sh SECONDS [LABEL] [PERIOD_MS]
 # Run make upload first. Output goes to build/series/stall-host-*/.
 set -u
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 secs=${1:-300}
 label=${2:-idle}
@@ -26,7 +29,7 @@ case "$label" in
         ;;
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
-ssh=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes root@localhost)
+ssh=(ssh -p "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes "$QNX_SSH_USER@$QNX_SSH_HOST")
 dir="$root/build/series/stall-host-$label-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$dir"
 

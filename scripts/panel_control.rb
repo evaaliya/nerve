@@ -32,15 +32,20 @@ module PanelControl
     COMMANDS[name.to_s]
   end
 
-  # The same ssh as the Makefile: port 2222, root, the user's key, batch mode.
+  # The same ssh as the Makefile, batch mode, to QNX_SSH_USER@QNX_SSH_HOST
+  # on QNX_SSH_PORT with QNX_SSH_KEY (defaults: root, localhost, 2222,
+  # ~/.ssh/id_ed25519).
   # After the write it reads back mode and error, so a flood that source
   # turned off again (flood budget used) shows its reason next to the button.
   def ssh_argv(command)
-    key = File.join(Dir.home, ".ssh", "id_ed25519")
+    host = ENV.fetch("QNX_SSH_HOST", "localhost")
+    port = ENV.fetch("QNX_SSH_PORT", "2222")
+    user = ENV.fetch("QNX_SSH_USER", "root")
+    key = File.expand_path(ENV.fetch("QNX_SSH_KEY", File.join(Dir.home, ".ssh", "id_ed25519")))
     [
-      "ssh", "-p", "2222", "-i", key,
+      "ssh", "-p", port, "-i", key,
       "-o", "BatchMode=yes", "-o", "ConnectTimeout=5",
-      "root@localhost",
+      "#{user}@#{host}",
       "echo '#{command}' > #{DEVICE} && sleep 0.2 && grep -E '^(mode|error) ' #{DEVICE}"
     ]
   end

@@ -3,10 +3,13 @@
 # Each button is the same POST the page sends. The mode is read back from
 # the panel's /text, which shows telemetry, not the button that was pressed.
 set -u
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PAGE="http://127.0.0.1:8765"
-SSH=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes root@localhost)
+SSH=(ssh -p "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes "$QNX_SSH_USER@$QNX_SSH_HOST")
 LOG="$ROOT/build/panel-check.log"
 failures=0
 
@@ -32,8 +35,8 @@ wait_mode() {
 
 mkdir -p "$ROOT/build"
 rm -f "$LOG"
-scp -P 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes \
-    "$ROOT/scripts/qnx-telemetry.sh" root@localhost:/tmp/qnx-telemetry.sh >/dev/null || exit 1
+scp -P "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes \
+    "$ROOT/scripts/qnx-telemetry.sh" "$QNX_SSH_USER@$QNX_SSH_HOST:/tmp/qnx-telemetry.sh" >/dev/null || exit 1
 "${SSH[@]}" 'chmod +x /tmp/qnx-telemetry.sh /tmp/source /tmp/sink /tmp/relay /tmp/supervisor /tmp/telemetry; /tmp/qnx-telemetry.sh' \
     > "$ROOT/build/panel-check-guest.log" 2>&1 &
 guest=$!

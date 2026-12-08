@@ -6,15 +6,23 @@ home and the eye. From the host: one plain client must see no arm line
 (the format the host panel reads), one client that sends "arm" must see the arm
 move. Run make upload first. Exit 0 on PASS.
 """
+import os
 import re
 import socket
 import subprocess
 import sys
 import time
 
-SSH = ["ssh", "-p", "2222", "-i", "~/.ssh/id_ed25519", "-o", "BatchMode=yes",
-       "root@localhost"]
-SSH[3] = subprocess.os.path.expanduser(SSH[3])
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519). Telemetry is read
+# from port 8000 on the same host.
+GUEST_HOST = os.environ.get("QNX_SSH_HOST", "localhost")
+GUEST_PORT = os.environ.get("QNX_SSH_PORT", "2222")
+GUEST_USER = os.environ.get("QNX_SSH_USER", "root")
+GUEST_KEY = os.path.expanduser(os.environ.get("QNX_SSH_KEY", "~/.ssh/id_ed25519"))
+TELEMETRY_PORT = 8000
+SSH = ["ssh", "-p", GUEST_PORT, "-i", GUEST_KEY, "-o", "BatchMode=yes",
+       GUEST_USER + "@" + GUEST_HOST]
 
 GUEST_START = r"""
 slay -Q -f supervisor telemetry source relay sink >/dev/null 2>&1
@@ -73,7 +81,7 @@ def main():
         return 1
     ok = True
     try:
-        plain = socket.create_connection(("127.0.0.1", 8000), timeout=5)
+        plain = socket.create_connection((GUEST_HOST, TELEMETRY_PORT), timeout=5)
         snaps = read_snapshots(plain, 3, 5)
         plain.close()
         if not snaps:
@@ -85,7 +93,7 @@ def main():
         else:
             print("arm-telemetry-check: plain client, %d snapshots, no arm line"
                   % len(snaps))
-        armc = socket.create_connection(("127.0.0.1", 8000), timeout=5)
+        armc = socket.create_connection((GUEST_HOST, TELEMETRY_PORT), timeout=5)
         armc.sendall(b"arm\n")
         snaps = read_snapshots(armc, 60, 8)
         armc.close()

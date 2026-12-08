@@ -4,10 +4,12 @@
 # Host panel. One command, and only the Ruby that ships with macOS, so
 # nothing has to be installed:
 #   /usr/bin/ruby scripts/host-panel.rb
-# It reads telemetry text from localhost:8000 and serves the page on
-# 127.0.0.1:8765. Pass --no-browser to leave the browser closed.
+# It reads telemetry text from QNX_SSH_HOST:8000 (default localhost) and
+# serves the page on 127.0.0.1:8765. Pass --no-browser to leave the
+# browser closed.
 # The buttons write flood on, flood off, mute, or restore to
-# /dev/signal-source on the guest over ssh (port 2222); see panel_control.rb.
+# /dev/signal-source on the guest over ssh (QNX_SSH_PORT, default 2222);
+# see panel_control.rb.
 
 require "json"
 require "socket"
@@ -16,6 +18,7 @@ require_relative "panel_control"
 require_relative "panel_view"
 
 HOST = "127.0.0.1"
+TELEMETRY_HOST = ENV.fetch("QNX_SSH_HOST", "localhost")
 TELEMETRY_PORT = 8000
 PAGE_PORT = 8765
 TICK_S = 0.05
@@ -66,7 +69,7 @@ reader = Thread.new do
   until stop
     socket = nil
     begin
-      socket = TCPSocket.new(HOST, TELEMETRY_PORT)
+      socket = TCPSocket.new(TELEMETRY_HOST, TELEMETRY_PORT)
       model.note_up
       buffer = String.new(encoding: Encoding::ASCII_8BIT)
       raw_mode = nil
@@ -236,7 +239,7 @@ trap("INT") { stop = true; server.shutdown }
 trap("TERM") { stop = true; server.shutdown }
 
 puts "panel: open http://#{HOST}:#{PAGE_PORT}/"
-puts "panel: reading #{HOST}:#{TELEMETRY_PORT}"
+puts "panel: reading #{TELEMETRY_HOST}:#{TELEMETRY_PORT}"
 $stdout.flush
 if browser
   started = Process.spawn("/usr/bin/open", "http://#{HOST}:#{PAGE_PORT}/")

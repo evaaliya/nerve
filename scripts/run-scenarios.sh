@@ -2,14 +2,17 @@
 # One command: S1, S2, S3, S4, then the table. A non-zero guest status
 # is recorded in the log and does not hide the later scenarios.
 set -eu
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-ssh=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes)
+ssh=(ssh -p "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes)
 # Each scenario on the guest is killed after this many seconds; a dead
 # guest stops the whole run with exit 3 (scripts/watchdog.sh).
 limit=${SCENARIO_LIMIT_S:-300}
 watch=(bash "$root/scripts/watchdog.sh" "$limit")
-scp=(scp -P 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes)
+scp=(scp -P "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes)
 # Each run keeps its own logs: build/scenarios/runs/<time>-<pid>/, and
 # build/scenarios/latest points at the newest one. Nothing is erased.
 stamp="$(date +%Y%m%d-%H%M%S)-$$"
@@ -23,7 +26,7 @@ echo "scenarios: logs in build/scenarios/runs/$stamp"
     "$root/scripts/qnx-s2.sh" \
     "$root/scripts/qnx-s3.sh" \
     "$root/scripts/qnx-s4.sh" \
-    root@localhost:/tmp/
+    "$QNX_SSH_USER@$QNX_SSH_HOST:/tmp/"
 
 guest_setup='chmod +x /tmp/qnx-scenario.sh /tmp/qnx-s2.sh /tmp/qnx-s3.sh /tmp/qnx-s4.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay /tmp/telemetry'
 
@@ -32,7 +35,7 @@ run_guest() {
     shift
     echo "=== $label ==="
     set +e
-    "${watch[@]}" "$label" "$out" "${ssh[@]}" root@localhost "$guest_setup; $*" > "$out/$label.log"
+    "${watch[@]}" "$label" "$out" "${ssh[@]}" "$QNX_SSH_USER@$QNX_SSH_HOST" "$guest_setup; $*" > "$out/$label.log"
     status=$?
     set -e
     echo "scenario-host: guest exit $status" >> "$out/$label.log"
@@ -58,7 +61,7 @@ echo "=== s4 ==="
     --log="$out/panel-s4.log" >/dev/null 2>&1 &
 panel_pid=$!
 set +e
-"${watch[@]}" s4 "$out" "${ssh[@]}" root@localhost "$guest_setup; /tmp/qnx-s4.sh 5" > "$out/s4.log" &
+"${watch[@]}" s4 "$out" "${ssh[@]}" "$QNX_SSH_USER@$QNX_SSH_HOST" "$guest_setup; /tmp/qnx-s4.sh 5" > "$out/s4.log" &
 ssh_pid=$!
 set -e
 i=0
@@ -80,7 +83,7 @@ else
     echo "s4: panel was not running" > "$out/s4-marks.txt"
 fi
 wait "$panel_pid" 2>/dev/null || true
-"${ssh[@]}" root@localhost 'slay -Q -f -s SIGKILL telemetry >/dev/null 2>&1 || true'
+"${ssh[@]}" "$QNX_SSH_USER@$QNX_SSH_HOST" 'slay -Q -f -s SIGKILL telemetry >/dev/null 2>&1 || true'
 echo "s4: telemetry killed" >> "$out/s4-marks.txt"
 set +e
 wait "$ssh_pid"

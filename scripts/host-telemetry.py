@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read telemetry snapshots from localhost:8000 while the guest network runs.
+"""Read telemetry snapshots from QNX_SSH_HOST:8000 while the guest network runs.
 
 The guest keeps issuing signals. This script checks that a snapshot matches
 the sink summary, that killing or stopping telemetry does not stop the
@@ -14,15 +14,23 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519). Telemetry is read
+# from port 8000 on the same host.
+GUEST_HOST = os.environ.get("QNX_SSH_HOST", "localhost")
+GUEST_PORT = os.environ.get("QNX_SSH_PORT", "2222")
+GUEST_USER = os.environ.get("QNX_SSH_USER", "root")
+GUEST_KEY = os.path.expanduser(os.environ.get("QNX_SSH_KEY", "~/.ssh/id_ed25519"))
+TELEMETRY_PORT = 8000
 SSH = [
     "ssh",
     "-p",
-    "2222",
+    GUEST_PORT,
     "-i",
-    os.path.expanduser("~/.ssh/id_ed25519"),
+    GUEST_KEY,
     "-o",
     "BatchMode=yes",
-    "root@localhost",
+    GUEST_USER + "@" + GUEST_HOST,
 ]
 CLASSES = ("URGENT", "COMMAND", "BACKGROUND")
 NODES = ("source", "relay-a", "relay-b", "sink")
@@ -99,7 +107,7 @@ def parse_snapshot(text):
 
 class Stream:
     def __init__(self):
-        self.sock = socket.create_connection(("127.0.0.1", 8000), 5)
+        self.sock = socket.create_connection((GUEST_HOST, TELEMETRY_PORT), 5)
         self.sock.settimeout(0.4)
         self.buf = ""
         self.last = None
@@ -142,7 +150,7 @@ class Stream:
             self.last = None
             self.buf = ""
             try:
-                self.sock = socket.create_connection(("127.0.0.1", 8000), 2)
+                self.sock = socket.create_connection((GUEST_HOST, TELEMETRY_PORT), 2)
                 self.sock.settimeout(0.4)
             except OSError:
                 pass
@@ -161,7 +169,7 @@ def connect(timeout):
         except OSError as error:
             last_error = str(error)
             time.sleep(0.2)
-    fail("localhost:8000 did not accept a client (" + last_error + ")")
+    fail(GUEST_HOST + ":" + str(TELEMETRY_PORT) + " did not accept a client (" + last_error + ")")
 
 
 def telemetry_pids():

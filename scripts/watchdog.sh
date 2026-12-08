@@ -12,7 +12,11 @@
 # WATCHDOG_GUEST_CHECK, WATCHDOG_GUEST_CLEAN and WATCHDOG_SERIAL replace
 # the ssh check, the ssh clean-up and the serial log path
 # (tests/test_series_watchdog.sh).
+# A real board has no QEMU serial log, so the copy step is skipped there.
 set -u
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 if [ "$#" -lt 4 ]; then
     echo "usage: scripts/watchdog.sh LIMIT_S LABEL LOG_DIR COMMAND [ARGS...]" >&2
@@ -29,7 +33,7 @@ case "$limit" in
         ;;
 esac
 
-ssh_guest="ssh -p 2222 -i $HOME/.ssh/id_ed25519 -o BatchMode=yes -o ConnectTimeout=10 root@localhost"
+ssh_guest="ssh -p $QNX_SSH_PORT -i $QNX_SSH_KEY -o BatchMode=yes -o ConnectTimeout=10 $QNX_SSH_USER@$QNX_SSH_HOST"
 guest_check=${WATCHDOG_GUEST_CHECK:-"$ssh_guest uname -r"}
 guest_clean=${WATCHDOG_GUEST_CLEAN:-"$ssh_guest 'for p in supervisor telemetry source relay sink stall-probe hold-next; do slay -Q -f \$p >/dev/null 2>&1; done; true'"}
 serial=${WATCHDOG_SERIAL:-$HOME/qnxprojects/targets/qemu-qnx800-aarch64le/output/serial.log}

@@ -197,11 +197,24 @@ end
   failures = check("panel command #{name.inspect} is refused",
                    PanelControl.command_for(name).nil?, failures)
 end
+guest_vars = %w[QNX_SSH_HOST QNX_SSH_PORT QNX_SSH_USER QNX_SSH_KEY]
+saved_env = guest_vars.map { |k| [k, ENV[k]] }.to_h
+guest_vars.each { |k| ENV.delete(k) }
 argv = PanelControl.ssh_argv("flood on")
-failures = check("panel ssh uses port 2222 in batch mode",
+failures = check("panel ssh uses port 2222 and root@localhost by default, in batch mode",
                  argv[0] == "ssh" && argv[1, 2] == ["-p", "2222"] &&
                  argv.include?("BatchMode=yes") && argv.include?("root@localhost"),
                  failures)
+ENV["QNX_SSH_HOST"] = "192.0.2.10"
+ENV["QNX_SSH_PORT"] = "22"
+ENV["QNX_SSH_USER"] = "qnxuser"
+ENV["QNX_SSH_KEY"] = "/tmp/test-key"
+set_argv = PanelControl.ssh_argv("flood on")
+failures = check("panel ssh takes the guest address from QNX_SSH_*",
+                 set_argv[1, 4] == ["-p", "22", "-i", "/tmp/test-key"] &&
+                 set_argv.include?("qnxuser@192.0.2.10"),
+                 failures)
+saved_env.each { |k, v| v.nil? ? ENV.delete(k) : ENV[k] = v }
 failures = check("panel ssh writes the device",
                  argv.last.start_with?("echo 'flood on' > /dev/signal-source && "), failures)
 failures = check("panel ssh reads mode and error back",

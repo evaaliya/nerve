@@ -5,12 +5,15 @@
 # kept and not reset, and at the end issued equal to the sink totals.
 #   live-restart-check.sh RUN_S PLAN
 set -u
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RUN_S=${1:-300}
 PLAN=${2:-all}
 PAGE="http://127.0.0.1:8765"
-SSH=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes root@localhost)
+SSH=(ssh -p "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes "$QNX_SSH_USER@$QNX_SSH_HOST")
 OUT="$ROOT/build/live-restart"
 mkdir -p "$OUT"
 rm -f "$OUT/panel-samples.txt" "$OUT/guest.log" "$OUT/panel.out"

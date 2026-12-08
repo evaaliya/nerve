@@ -7,6 +7,9 @@
 #   scripts/s2-series.sh N
 # Run make upload first; this script copies only the S2 guest scripts.
 set -u
+# Guest address: QNX_SSH_HOST (default localhost), QNX_SSH_PORT (2222),
+# QNX_SSH_USER (root), QNX_SSH_KEY (~/.ssh/id_ed25519).
+: "${QNX_SSH_HOST:=localhost}" "${QNX_SSH_PORT:=2222}" "${QNX_SSH_USER:=root}" "${QNX_SSH_KEY:=$HOME/.ssh/id_ed25519}"
 
 n=${1:-10}
 case "$n" in
@@ -16,14 +19,14 @@ case "$n" in
         ;;
 esac
 root=$(cd "$(dirname "$0")/.." && pwd)
-ssh=(ssh -p 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes root@localhost)
-scp=(scp -P 2222 -i "$HOME/.ssh/id_ed25519" -o BatchMode=yes)
+ssh=(ssh -p "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes "$QNX_SSH_USER@$QNX_SSH_HOST")
+scp=(scp -P "$QNX_SSH_PORT" -i "$QNX_SSH_KEY" -o BatchMode=yes)
 dir="$root/build/series/s2-$(date +%Y%m%d-%H%M%S)-$$"
 mkdir -p "$dir"
 echo "s2-series: logs in ${dir#"$root"/}" | tee "$dir/summary.txt"
 
 "${scp[@]}" "$root/scripts/qnx-s2.sh" "$root/scripts/qnx-late-check.sh" \
-    root@localhost:/tmp/ || exit 1
+    "$QNX_SSH_USER@$QNX_SSH_HOST:/tmp/" || exit 1
 "${ssh[@]}" 'chmod +x /tmp/qnx-s2.sh /tmp/qnx-late-check.sh /tmp/stall-probe /tmp/source /tmp/sink /tmp/relay' || exit 1
 
 low=0
