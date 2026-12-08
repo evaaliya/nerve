@@ -18,6 +18,14 @@
  *   P index t_ns eye_um q1 q2 q3 x1 y1 x2 y2 x3 y3   (metres, radians)
  * where (x1,y1) is the elbow, (x2,y2) the wrist and (x3,y3) the tool tip;
  * then one line: E eye_x eye_y stopped stopped_ns
+ *
+ * Usage: arm-replay-pose treat
+ *   the treatment pose of the laser procedure (arm_treat_pose), as the
+ *   sink receives it: the source sends the target joints in whole
+ *   milliradians (to_mrad in src/common/source_ctl.c, half away from
+ *   zero) and the sink divides them by 1000 (arm_drive.c), so the arm
+ *   rests there and not on the exact pose. One P line (index 0, t_ns 0),
+ *   the same format as above, then E eye_x eye_y 1 0.
  */
 
 #include "arm_model.h"
@@ -27,6 +35,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int parse_i64(const char *s, int64_t *out)
 {
@@ -80,6 +89,33 @@ static void print_point(unsigned i, int64_t t, const struct arm_state *arm)
            xy[0][0], xy[0][1], xy[1][0], xy[1][1], xy[2][0], xy[2][1]);
 }
 
+/* The source's rounding of a target joint to whole milliradians. */
+static double as_sent(double rad)
+{
+    double m = rad * 1000.0;
+
+    return (double)(int32_t)(m < 0.0 ? m - 0.5 : m + 0.5) / 1000.0;
+}
+
+static int print_treat(void)
+{
+    struct arm_state arm;
+    double q[ARM_JOINTS];
+    double ex;
+    double ey;
+    int i;
+
+    arm_treat_pose(q);
+    for (i = 0; i < ARM_JOINTS; i++) {
+        q[i] = as_sent(q[i]);
+    }
+    arm_init(&arm, q, 0);
+    print_point(0, 0, &arm);
+    arm_eye_point(&ex, &ey);
+    printf("E %.17g %.17g 1 0\n", ex, ey);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     struct arm_state arm;
@@ -93,11 +129,14 @@ int main(int argc, char **argv)
     int braked = 0;
     int64_t i;
 
+    if (argc == 2 && strcmp(argv[1], "treat") == 0) {
+        return print_treat();
+    }
     if (argc != 4 || parse_i64(argv[1], &step) != 0 ||
         parse_i64(argv[2], &samples) != 0 || parse_i64(argv[3], &brake) != 0 ||
         step <= 0 || samples <= 0 || samples > 100000 || brake < -1) {
         fprintf(stderr, "usage: arm-replay-pose STEP_NS SAMPLES BRAKE_NS "
-                        "(BRAKE_NS -1 = no brake)\n");
+                        "(BRAKE_NS -1 = no brake) | treat\n");
         return 2;
     }
 
