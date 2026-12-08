@@ -10,7 +10,7 @@ PROJECT_DIR := $(patsubst $(HOME)/%,/home/$(USER)/%,$(ROOT))
 SSH := ssh -p 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
 SCP := scp -P 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
 
-.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view
+.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-rrd laser-replay-view
 
 build/latency-report: src/latency-report/latency_report.c \
 		src/common/latency_stats.c src/common/latency_stats.h
@@ -411,3 +411,20 @@ replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 # paused at -100 ms; Space plays the loop at 0.02.
 replay-view: replay-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(REPLAY_RRD)
+
+# Replay of one real laser procedure run (relay B killed, the eye moves
+# while it is dead) from replay/kept-laser/; fails if the run log breaks
+# one of the replay's checks.
+LASER_REPLAY_RRD := build/replay/laser-kill-move.rrd
+
+laser-replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
+	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py \
+		--log replay/kept-laser/kill-move-01.txt \
+		--faults replay/kept-laser/late-faults.txt \
+		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_RRD)
+
+# Opens it in a Rerun window (127.0.0.1 only), paused at the start of the
+# take, before laser start, on the close-up tab; Space plays.
+laser-replay-view: laser-replay-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_RRD) \
+		--at-video-s 0 --paused

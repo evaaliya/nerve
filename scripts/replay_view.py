@@ -7,7 +7,11 @@
         opens the window at the last frame (our arm at rest), saves a
         screenshot, closes the window;
     ... --shot FILE --at-video-s 0
-        the same at a screen time of the take (0: the first shot).
+        the same at a screen time of the take (0: the first shot);
+    ... --rrd build/replay/laser-kill-move.rrd --at-video-s 0 --paused
+        opens the window paused at that screen time; Space plays.
+        Any recording with a "video" timeline and a .rbl next to it
+        (the laser replay too) opens this way.
 
 The window opens on the "close-up" tab; the UI zoom is set to
 100 % + UI_ZOOM_STEPS x 10 % so the text is readable on a 1080p video.
@@ -61,11 +65,13 @@ def main(argv=None):
                     help="cursor, ms after person in (real time; shown at its screen time)")
     ap.add_argument("--at-video-s", type=float, default=None,
                     help="cursor, seconds of screen time from the start of the take")
+    ap.add_argument("--paused", action="store_true",
+                    help="open paused at the cursor (Space plays)")
     a = ap.parse_args(argv)
 
     rbl = os.path.splitext(a.rrd)[0] + ".rbl"
     if not os.path.exists(rbl):
-        sys.exit("replay_view: no %s; run make replay-rrd" % rbl)
+        sys.exit("replay_view: no %s; run make replay-rrd or make laser-replay-rrd" % rbl)
     args = [a.rerun, "--bind", "127.0.0.1", "--port", str(PORT), a.rrd, rbl]
     if a.shot:
         args += ["--window-size", "1920x1080"]
@@ -89,11 +95,10 @@ def main(argv=None):
         video_ns = replay_rrd.video_ns(replay_rrd.LAST_FRAME_NS)
     else:
         video_ns = 0
-    state = "paused" if a.shot else "playing"
+    state = "paused" if a.shot or a.paused else "playing"
     client.set_time(replay_rrd.VIDEO_TIMELINE, duration=np.timedelta64(video_ns, "ns"),
                     play_state=state)
-    print("replay_view: viewer pid %d, take at %.3f s of %.3f s, %s"
-          % (proc.pid, video_ns / 1e9, replay_rrd.video_end_ns() / 1e9, state))
+    print("replay_view: viewer pid %d, take at %.3f s, %s" % (proc.pid, video_ns / 1e9, state))
     if a.shot:
         time.sleep(2.0)
         os.makedirs(os.path.dirname(os.path.abspath(a.shot)), exist_ok=True)
@@ -101,6 +106,9 @@ def main(argv=None):
         print("replay_view: screenshot %s" % a.shot)
         proc.terminate()
         proc.wait(timeout=10)
+    elif a.paused:
+        print("replay_view: paused at %.3f s of screen time; Space plays and pauses"
+              % (video_ns / 1e9))
     else:
         print("replay_view: playing the take in a loop (%.1f s); Space pauses and resumes. "
               "Approach x%d slower, from %+.0f ms slow motion x%d (playback %.2fx)"

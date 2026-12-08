@@ -247,6 +247,46 @@ def tool_transform(joint, tip):
         axis=[-d[1], d[0], 0.0], degrees=angle))
 
 
+def log_base(root):
+    """The base: a pedestal under the first joint (drawing only)."""
+    rr.log(root + "/base", rr.Boxes3D(
+        centers=[[0.0, -HOUSING_RADII_MM[0] - 40.0, 0.0]],
+        half_sizes=[[70.0, 40.0, 70.0]],
+        colors=[HOUSING_COLOR], fill_mode="solid"), static=True)
+
+
+def arm_points(joints):
+    """The base joint and the model's elbow, wrist and tip, in mm."""
+    return [[0.0, 0.0, 0.0]] + [mm(j) for j in joints]
+
+
+def log_arm(root, pts, tip_color, static=False):
+    """The joint points from the model, drawn as a manipulator: thick
+    links between the joints, a housing on each joint axis (across the
+    arm plane), a holder on the start of the last link and the tool
+    (its mesh logged once at root/arm/tool by the caller, see tool_mesh)."""
+    rr.log(root + "/arm/links", rr.Capsules3D(
+        translations=pts[0:2],
+        lengths=[float(np.linalg.norm(np.subtract(pts[k + 1], pts[k])))
+                 for k in range(2)],
+        radii=list(LINK_RADII_MM),
+        rotation_axis_angles=[z_to(np.subtract(pts[k + 1], pts[k])) for k in range(2)],
+        colors=[LINK_COLOR] * 2, fill_mode="solid"), static=static)
+    rr.log(root + "/arm/joints", rr.Cylinders3D(
+        centers=pts[0:3], radii=list(HOUSING_RADII_MM),
+        lengths=list(HOUSING_LENGTHS_MM),
+        colors=[HOUSING_COLOR] * 3, fill_mode="solid"), static=static)
+    d3 = unit(np.subtract(pts[3], pts[2]))
+    rr.log(root + "/arm/holder", rr.Cylinders3D(
+        centers=[(np.array(pts[2]) + d3 * HOLDER_LENGTH_MM / 2.0).tolist()],
+        radii=[HOLDER_RADIUS_MM], lengths=[HOLDER_LENGTH_MM],
+        rotation_axis_angles=[z_to(d3)],
+        colors=[LINK_COLOR], fill_mode="solid"), static=static)
+    rr.log(root + "/arm/tool", tool_transform(pts[2], pts[3]), static=static)
+    rr.log(root + "/arm/tip", rr.Points3D(
+        [pts[3]], radii=[0.15], colors=[tip_color]), static=static)
+
+
 def log_scene(net, run, pose, marks, s):
     root = "%s/scene" % net
     rr.log(root, rr.ViewCoordinates.RIGHT_HAND_Y_UP, static=True)
@@ -263,11 +303,7 @@ def log_scene(net, run, pose, marks, s):
     # point; explained in the caption, no label over the place of contact.
     rr.log(root + "/plan", rr.LineStrips3D(
         [ring], radii=[0.12], colors=[PLAN_COLOR]), static=True)
-    # The base: a pedestal under the first joint (drawing only).
-    rr.log(root + "/base", rr.Boxes3D(
-        centers=[[0.0, -HOUSING_RADII_MM[0] - 40.0, 0.0]],
-        half_sizes=[[70.0, 40.0, 70.0]],
-        colors=[HOUSING_COLOR], fill_mode="solid"), static=True)
+    log_base(root)
 
     j2, tip_home = mm(pose["frames"][0]["joints"][1]), mm(pose["frames"][0]["joints"][2])
     rr.log(root + "/arm/tool", tool_mesh(float(np.linalg.norm(
@@ -276,31 +312,9 @@ def log_scene(net, run, pose, marks, s):
     trail = []
     for f, gap in zip(pose["frames"], gaps):
         at(f["t_ns"])
-        pts = [[0.0, 0.0, 0.0]] + [mm(j) for j in f["joints"]]
+        pts = arm_points(f["joints"])
         trail.append(pts[-1])
-        # The joint points from the model, drawn as a manipulator:
-        # thick links between the joints, a housing on each joint axis
-        # (across the arm plane), a holder on the start of the last link.
-        rr.log(root + "/arm/links", rr.Capsules3D(
-            translations=pts[0:2],
-            lengths=[float(np.linalg.norm(np.subtract(pts[k + 1], pts[k])))
-                     for k in range(2)],
-            radii=list(LINK_RADII_MM),
-            rotation_axis_angles=[z_to(np.subtract(pts[k + 1], pts[k])) for k in range(2)],
-            colors=[LINK_COLOR] * 2, fill_mode="solid"))
-        rr.log(root + "/arm/joints", rr.Cylinders3D(
-            centers=pts[0:3], radii=list(HOUSING_RADII_MM),
-            lengths=list(HOUSING_LENGTHS_MM),
-            colors=[HOUSING_COLOR] * 3, fill_mode="solid"))
-        d3 = unit(np.subtract(pts[3], pts[2]))
-        rr.log(root + "/arm/holder", rr.Cylinders3D(
-            centers=[(np.array(pts[2]) + d3 * HOLDER_LENGTH_MM / 2.0).tolist()],
-            radii=[HOLDER_RADIUS_MM], lengths=[HOLDER_LENGTH_MM],
-            rotation_axis_angles=[z_to(d3)],
-            colors=[LINK_COLOR], fill_mode="solid"))
-        rr.log(root + "/arm/tool", tool_transform(pts[2], pts[3]))
-        rr.log(root + "/arm/tip", rr.Points3D(
-            [pts[3]], radii=[0.15], colors=[NET_COLOR[net]]))
+        log_arm(root, pts, NET_COLOR[net])
         rr.log(root + "/arm/trail", rr.LineStrips3D(
             [trail], radii=[0.08], colors=[NET_COLOR[net]]))
         # The gap: a thin line from the tip to the eye point (what the
@@ -366,19 +380,21 @@ def camera(eye_mm, home_tip_mm):
         look_target=target.tolist(), eye_up=[0.0, 1.0, 0.0])
 
 
-def closeup_distance_mm():
-    """Distance from the camera to the target that puts CLOSEUP_WIDTH_MM
+def closeup_distance_mm(width_mm=CLOSEUP_WIDTH_MM):
+    """Distance from the camera to the target that puts width_mm
     across the view at the target (fixed 55 degree vertical field)."""
-    half_h = CLOSEUP_WIDTH_MM / CLOSEUP_ASPECT / 2.0
+    half_h = width_mm / CLOSEUP_ASPECT / 2.0
     return half_h / math.tan(math.radians(FOV_Y_DEG) / 2.0)
 
 
-def closeup_frame(eye_mm, toward, tool_dir):
+def closeup_frame(eye_mm, toward, tool_dir, width_mm=CLOSEUP_WIDTH_MM, look_at=None):
     """The close-up camera: from the side of the eye, so
     the gap between the tip and the eye is seen against the background,
     tilted CLOSEUP_TILT_DEG towards the arm so the iris shows; the tool
     enters from the upper right at CLOSEUP_TOOL_SCREEN_DEG. Returns the
-    screen axes (right, up, back), the target and the position."""
+    screen axes (right, up, back), the target and the position.
+    width_mm sets how much is seen across at the target; look_at, when
+    given, is the target itself (else CLOSEUP_TARGET_MM from the eye)."""
     u = unit(toward)
     z = np.array([0.0, 0.0, 1.0])
     t = math.radians(CLOSEUP_TILT_DEG)
@@ -392,8 +408,11 @@ def closeup_frame(eye_mm, toward, tool_dir):
     up = math.sin(a) * d + math.cos(a) * -right_of_d
     right = np.cross(up, back)
     e = np.array(eye_mm)
-    target = e + CLOSEUP_TARGET_MM[0] * right + CLOSEUP_TARGET_MM[1] * up
-    d = closeup_distance_mm()
+    if look_at is None:
+        target = e + CLOSEUP_TARGET_MM[0] * right + CLOSEUP_TARGET_MM[1] * up
+    else:
+        target = np.array(look_at, dtype=float)
+    d = closeup_distance_mm(width_mm)
     return {"right": right, "up": up, "back": back, "target": target,
             "distance": d, "position": target + back * d}
 
@@ -417,17 +436,34 @@ def overview_frame(close, points_mm):
     return {"target": target, "distance": d}
 
 
-def camera_at(s_video, over, close):
+def whole_arm_points(eye_mm, joint_sets):
+    """Points the first shot must hold: the eye, the corners of the
+    housing around every joint of every pose in joint_sets (model joints
+    in metres), and the base."""
+    pts = [eye_mm]
+    for joints in joint_sets:
+        for k, j in enumerate([(0.0, 0.0)] + list(joints)):
+            c = mm(j)
+            r = HOUSING_RADII_MM[min(k, 2)]
+            pts += [[c[0] + dx, c[1] + dy, c[2] + dz]
+                    for dx in (-r, r) for dy in (-r, r) for dz in (-r, r)]
+    base_y = -HOUSING_RADII_MM[0] - 80.0
+    pts += [[x, base_y, z] for x in (-70.0, 70.0) for z in (-70.0, 70.0)]
+    return pts
+
+
+def camera_at(s_video, over, close, dolly_s=(CAM_DOLLY_FROM_S, CAM_DOLLY_TO_S)):
     """Camera target and distance at screen time s_video (s): the whole
     arm, then a dolly (smooth start and stop) to the close-up. Distance
     falls geometrically, so the zoom speed looks even; the target moves
-    in step with how much of the distance is covered."""
-    if s_video <= CAM_DOLLY_FROM_S:
+    in step with how much of the distance is covered. dolly_s: screen
+    seconds where the dolly starts and ends."""
+    if s_video <= dolly_s[0]:
         k = 0.0
-    elif s_video >= CAM_DOLLY_TO_S:
+    elif s_video >= dolly_s[1]:
         k = 1.0
     else:
-        x = (s_video - CAM_DOLLY_FROM_S) / (CAM_DOLLY_TO_S - CAM_DOLLY_FROM_S)
+        x = (s_video - dolly_s[0]) / (dolly_s[1] - dolly_s[0])
         k = x * x * (3.0 - 2.0 * x)
     d0, d1 = over["distance"], close["distance"]
     d = d0 * (d1 / d0) ** k
@@ -436,16 +472,17 @@ def camera_at(s_video, over, close):
     return target, d
 
 
-def log_camera(over, close):
+def log_camera(over, close, paths=None, dolly_s=(CAM_DOLLY_FROM_S, CAM_DOLLY_TO_S)):
     """A Pinhole camera on the "video" timeline only (it is staging, not
     journal data); the close-up view tracks it. The
-    field of view is Rerun's 55 degrees, so the end is the close-up frame."""
+    field of view is Rerun's 55 degrees, so the end is the close-up frame.
+    paths: the camera entities (default: one per side of this replay)."""
     rot = np.column_stack([close["right"], close["up"], close["back"]])
-    end_s = video_end_ns() / 1e9
-    steps = int(math.ceil(CAM_DOLLY_TO_S / CAM_STEP_S))
+    steps = int(math.ceil(dolly_s[1] / CAM_STEP_S))
     times = [i * CAM_STEP_S for i in range(steps + 1)]
-    for net, _ in SIDES:
-        path = "%s/scene/camera" % net
+    if paths is None:
+        paths = ["%s/scene/camera" % net for net, _ in SIDES]
+    for path in paths:
         rr.log(path, rr.Pinhole(
             fov_y=math.radians(FOV_Y_DEG), aspect_ratio=CLOSEUP_ASPECT,
             camera_xyz=rr.ViewCoordinates.RUB, image_plane_distance=0.001,
@@ -453,11 +490,10 @@ def log_camera(over, close):
         for s in times:
             rr.reset_time()
             rr.set_time(VIDEO_TIMELINE, duration=np.timedelta64(int(round(s * 1e9)), "ns"))
-            target, d = camera_at(s, over, close)
+            target, d = camera_at(s, over, close, dolly_s)
             rr.log(path, rr.Transform3D(
                 translation=(target + close["back"] * d).tolist(), mat3x3=rot))
     rr.reset_time()
-    return end_s
 
 
 def blueprint(eye_mm, home_tip_mm, toward, tool_dir):
@@ -560,17 +596,8 @@ def main(argv=None):
     # The first shot holds the whole arm in every frame, the base
     # and the housings around the joints included.
     close = closeup_frame(eye, toward, tool_dir)
-    pts = [eye]
-    for _, _, pose, _, _ in data:
-        for f in pose["frames"]:
-            for k, j in enumerate([(0.0, 0.0)] + list(f["joints"])):
-                c = mm(j)
-                r = HOUSING_RADII_MM[min(k, 2)]
-                pts += [[c[0] + dx, c[1] + dy, c[2] + dz]
-                        for dx in (-r, r) for dy in (-r, r) for dz in (-r, r)]
-    base_y = -HOUSING_RADII_MM[0] - 80.0
-    pts += [[x, base_y, z] for x in (-70.0, 70.0) for z in (-70.0, 70.0)]
-    over = overview_frame(close, pts)
+    over = overview_frame(close, whole_arm_points(
+        eye, [f["joints"] for _, _, pose, _, _ in data for f in pose["frames"]]))
     log_camera(over, close)
     print("camera: whole arm at %.0f mm, close-up at %.2f mm; take %.3f s on screen "
           "(approach x%d slower, from %+.0f ms x%d slower)"

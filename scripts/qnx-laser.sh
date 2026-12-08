@@ -160,6 +160,11 @@ if [ "$kills" -eq 1 ]; then
         "$LATE" fault-begin kill-relay-b
         kill -KILL "$victim"
         echo "laser: killed relay-b pid $victim 600 ms after laser start"
+        # The kill on the guest's CLOCK_MONOTONIC (the clock of the sink's
+        # and the source's ns), read right after kill returns, in whole ms
+        # (the probe's "now"): relay B was dead by the end of that ms.
+        killed_ms=$("$bindir/stall-probe" now 2>/dev/null) || killed_ms=none
+        echo "laser: killed relay-b at_ms $killed_ms"
     ) &
     killer=$!
 fi
