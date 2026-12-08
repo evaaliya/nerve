@@ -1,0 +1,207 @@
+guest: QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
+laser: mode calm run 2 bindir /tmp
+laser: arm treat
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+laser: eye moved planned 1139 ms after laser start
+laser: laser start
+laser: eye moved
+laser: eye steady
+--- supervisor ---
+supervisor: watching with COIDDEATH, K=3
+supervisor: node telemetry pid=291360791
+supervisor: node sink pid=291360792
+supervisor: node relay-b pid=291360793
+supervisor: node relay-a pid=291360794
+supervisor: node source pid=291360795
+supervisor: death pulse sink coid=1073741825
+supervisor: sink pulse pid=291360792 exit=0 signal=0
+supervisor: source wait pid=291360795 exit=0 signal=0
+supervisor: relay-b stop pid=291360793 exit=0 signal=9
+supervisor: relay-a stop pid=291360794 exit=0 signal=9
+supervisor: telemetry pid=291360791 exit=0 signal=9
+--- source ---
+source: SCHED_FIFO ceiling 253, live signals to signal-relay-a, build ours
+source: path /dev/signal-source
+source: timer pulse every 10000000 ns, URGENT 20000000 ns, COMMAND 800000000 ns, BACKGROUND 500000000 ns
+source: flood every 50000000 ns, first 72, burst 72, cap 72
+source: closed 17 signals 1..17, waiting 54
+source: closed 13 signals 18..30, waiting 55
+source: closed 14 signals 31..44, waiting 54
+source: closed 16 signals 45..60, waiting 53
+source: closed 13 signals 61..73, waiting 54
+source: closed 13 signals 74..86, waiting 55
+source: closed 14 signals 87..100, waiting 56
+source: closed 14 signals 101..114, waiting 56
+source: sent manifest of 68 signals
+source: sent 182 signals
+source: issued URGENT 167 COMMAND 8 BACKGROUND 7
+source: person-in event_ns 6846280918000 URGENT 120
+source: person-out event_ns 6846626934992 URGENT 138
+source: person-in URGENT 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137
+source: stop at_ns 6847435484000
+source: urgent-issued 0 1 4 5 6 7 8 9 10 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 56 58 60 61 62 63 64 65 66 67 68 69 70 71 72
+source: urgent-issued 64 73 74 75 76 77 78 79 80 81 82 83 84 86 87 88 89 90 91 92 93 94 95 96 97 98 99 101 102 103 104 105 106 107 108 109 110 111 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136 137 138 139
+source: urgent-issued 128 141 142 143 144 146 147 148 149 150 151 152 153 154 156 157 158 159 160 161 162 163 164 165 166 167 169 170 171 172 173 174 175 176 177 178 179 180 181 182
+source: urgent-issued count 167 not listed 0
+source: URGENT issue gaps: longest 23.3 ms, over 25 ms 0
+--- relay A ---
+relay signal-relay-a: SCHED_FIFO ceiling 253, own 10, BACKGROUND 12, COMMAND 20, URGENT 30
+relay signal-relay-a: build ours, queue 64
+relay signal-relay-a: passed close of 17 signals 1..17, marked dropped 0
+relay signal-relay-a: passed close of 13 signals 18..30, marked dropped 0
+relay signal-relay-a: passed close of 14 signals 31..44, marked dropped 0
+relay signal-relay-a: passed close of 16 signals 45..60, marked dropped 0
+relay signal-relay-a: passed close of 13 signals 61..73, marked dropped 0
+relay signal-relay-a: passed close of 13 signals 74..86, marked dropped 0
+relay signal-relay-a: passed close of 14 signals 87..100, marked dropped 0
+relay signal-relay-a: passed close of 14 signals 101..114, marked dropped 0
+relay signal-relay-a: forwarded manifest of 68 signals
+--- relay B ---
+relay signal-relay-b: SCHED_FIFO ceiling 253, own 10, BACKGROUND 12, COMMAND 20, URGENT 30
+relay signal-relay-b: build ours, queue 64
+relay signal-relay-b: passed close of 17 signals 1..17, marked dropped 0
+relay signal-relay-b: passed close of 13 signals 18..30, marked dropped 0
+relay signal-relay-b: passed close of 14 signals 31..44, marked dropped 0
+relay signal-relay-b: passed close of 16 signals 45..60, marked dropped 0
+relay signal-relay-b: passed close of 13 signals 61..73, marked dropped 0
+relay signal-relay-b: passed close of 13 signals 74..86, marked dropped 0
+relay signal-relay-b: passed close of 14 signals 87..100, marked dropped 0
+relay signal-relay-b: passed close of 14 signals 101..114, marked dropped 0
+relay signal-relay-b: forwarded manifest of 68 signals
+relay signal-relay-b: link down signal-sink coid 1073741826
+--- sink ---
+sink: shutter timer at priority 30, fires 2.000 ms (two clock ticks) before the URGENT deadline of 31 ms, high resolution (tolerance 0.100 ms)
+sink: arm model every 2000000 ns at priority 15, speed 250 mm/s, brake 1.25 m/s^2, home 199.5 mm from the eye, build ours
+sink: state INIT at 6843190 ms
+sink: state NORMAL at 6844140 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser started: 25 spots, 5 x 5, 400 um apart, pulse 20 ms, pause 30 ms
+sink: laser spot 01 fired (x -800 um, y 800 um)
+sink: laser spot 02 fired (x -400 um, y 800 um)
+sink: laser spot 03 fired (x 0 um, y 800 um)
+sink: laser spot 04 fired (x 400 um, y 800 um)
+sink: laser spot 05 fired (x 800 um, y 800 um)
+sink: closed 17 signals 1..17, lost 0, dropped 0, open 0, took 1969008 ns
+sink: laser spot 06 fired (x -800 um, y 400 um)
+sink: laser spot 07 fired (x -400 um, y 400 um)
+sink: laser spot 08 fired (x 0 um, y 400 um)
+sink: laser spot 09 fired (x 400 um, y 400 um)
+sink: laser spot 10 fired (x 800 um, y 400 um)
+sink: closed 13 signals 18..30, lost 0, dropped 0, open 0, took 110000 ns
+sink: laser spot 11 fired (x -800 um, y 0 um)
+sink: laser spot 12 fired (x -400 um, y 0 um)
+sink: laser spot 13 fired (x 0 um, y 0 um)
+sink: laser spot 14 fired (x 400 um, y 0 um)
+sink: laser spot 15 fired (x 800 um, y 0 um)
+sink: closed 14 signals 31..44, lost 0, dropped 0, open 0, took 151008 ns
+sink: laser spot 16 fired (x -800 um, y -400 um)
+sink: laser spot 17 fired (x -400 um, y -400 um)
+sink: laser spot 18 fired (x 0 um, y -400 um)
+sink: laser spot 19 fired (x 400 um, y -400 um)
+sink: laser spot 20 fired (x 800 um, y -400 um)
+sink: closed 16 signals 45..60, lost 0, dropped 0, open 0, took 166000 ns
+sink: laser spot 21 fired (x -800 um, y -800 um)
+sink: laser spot 22 fired (x -400 um, y -800 um)
+sink: arm-stop event_ms 6846280 delay_ns 2872000 issue_to_brake_ns 2033008 speed_mm_s 0.0 reaction_mm 0.000 braking_mm 0.000 eye_event_mm 30.07 eye_brake_mm 30.07 eye_rest_mm 30.07 before_eye yes margin yes released no
+sink: laser shutter closed during spot 23: eye moved, exposure after the move 2.9 ms (limit 31 ms)
+sink: laser eye moved: URGENT issued→arrived 2.0 ms, shutter forbidden 2.9 ms after the move (limit 31 ms)
+sink: closed 13 signals 61..73, lost 0, dropped 0, open 0, took 76000 ns
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser resumed at spot 24
+sink: laser spot 24 fired (x 400 um, y -800 um)
+sink: closed 13 signals 74..86, lost 0, dropped 0, open 0, took 56000 ns
+sink: laser spot 25 fired (x 800 um, y -800 um)
+sink: laser done: 25 spots, 24 full, 1 cut, none twice, none while the eye moved; max exposure after a move 2.9 ms (limit 31 ms)
+sink: laser pulses limit_ns 31000000 01:6845119360000-6845139360000 02:6845170578992-6845190578992 03:6845221400000-6845241400000 04:6845271764000-6845291764000 05:6845322010992-6845342010992 06:6845372720992-6845392720992 07:6845425528992-6845445528992 08:6845479282000-6845499282000 09:6845533442992-6845553442992 10:6845585446992-6845605446992 11:6845638428992-6845658428992 12:6845689104000-6845709104000 13:6845739282000-6845759282000 14:6845790522000-6845810522000 15:6845843702000-6845863702000 16:6845900198000-6845920198000 17:6845952434992-6845972434992 18:6846003292992-6846023292992 19:6846054294992-6846074294992 20:6846105750992-6846125750992 21:6846164172992-6846184172992 22:6846224432992-6846244432992 23:6846278908000-6846283790000 24:6846630092992-6846650092992 25:6846681136000-6846701136000
+sink: laser allowed limit_ns 31000000 1:6845119360000-6846283790000 2:6846630092992-6846702216992
+sink: closed 14 signals 87..100, lost 0, dropped 0, open 0, took 68000 ns
+sink: closed 14 signals 101..114, lost 0, dropped 0, open 0, took 152000 ns
+sink: summary URGENT received 167, on time 167, late 0, lost 0, dropped 0
+sink: summary COMMAND received 8, on time 8, late 0, lost 0, dropped 0
+sink: summary BACKGROUND received 7, on time 7, late 0, lost 0, dropped 0
+sink: unaccounted 0
+sink: arm model steps 1656, period 2000000 ns, priority 15, step median 52 us, max 41637008 ns, over 1 ms 11, URGENT inside a step 1, person stops 1, state stops 0, stop reports 1
+sink: shutter timer: lead 2.000 ms, closed the shutter 1 times (0 before the laser pattern, silent_during 0, silent_after 1), at most 1.413 ms after its time, the newest URGENT at most 30.4 ms old (limit 31 ms), stale 0, re-arm failures 0
+sink: shutter timer closes laser_start_ns 6845119360000 laser_done_ns 6846702216992 last_urgent_issued_ns 6847415444992 1:6847445858000/6847415444992
+sink: arm-track start_ns 6844290340992 step_ns 2000000 samples 998 end stop brake_ns 6846283790000 brake_by person stop_number 120 touch_ns 0
+sink: arm-track-um 0 199525 199026 198528 198029 197531 197032 196534 196035 195537 195038 194540 194041 193543 193044 192546 192047 191548 191050 190551 190053 189554 189056 188557 188058 187560 187061 186563 186064 185565 185067 184568 184069 183571 183072 182573 182075 181576 181077 180579 180080 179581 179083 178584 178085 177587 177088 176589 176091 175592 175093 174594 174096 173597 173098 172599 172101 171602 171103 170604 170106 169607 169108 168609 168111
+sink: arm-track-um 64 167612 167113 166614 166115 165617 165118 164619 164120 163621 163123 162624 162125 161626 161127 160628 160129 159631 159132 158633 158134 157635 157136 156637 156139 155640 155141 154642 154143 153644 153145 152646 152147 151648 151149 150650 150152 149653 149154 148655 148156 147657 147158 146659 146160 145661 145162 144663 144164 143665 143166 142667 142168 141669 141170 140671 140172 139673 139174 138675 138176 137677 137177 136678 136179
+sink: arm-track-um 128 135680 135181 134682 134183 133684 133185 132686 132187 131688 131188 130689 130190 129691 129192 128693 128194 127695 127195 126696 126197 125698 125199 124700 124200 123701 123202 122703 122204 121705 121205 120706 120207 119708 119209 118709 118210 117711 117212 116712 116213 115714 115215 114715 114216 113717 113218 112718 112219 111720 111221 110721 110222 109723 109223 108724 108225 107726 107226 106727 106228 105728 105229 104730 104230
+sink: arm-track-um 192 103731 103232 102732 102233 101733 101234 100735 100235 99736 99237 98737 98238 97738 97239 96740 96240 95741 95241 94742 94243 93743 93244 92744 92245 91745 91246 90747 90247 89748 89248 88749 88249 87750 87250 86751 86251 85752 85252 84753 84253 83754 83254 82755 82255 81756 81256 80757 80257 79758 79258 78758 78259 77759 77260 76760 76261 75761 75262 74762 74262 73763 73263 72764 72264
+sink: arm-track-um 256 71764 71265 70765 70266 69766 69266 68767 68267 67767 67268 66768 66269 65769 65269 64770 64270 63770 63271 62771 62271 61772 61272 60772 60273 59773 59273 58773 58274 57774 57274 56775 56275 55775 55275 54776 54276 53776 53277 52777 52277 51777 51278 50778 50278 49778 49279 48779 48279 47779 47279 46780 46280 45780 45280 44781 44281 43781 43281 42781 42282 41782 41282 40782 40282
+sink: arm-track-um 320 39783 39283 38783 38283 37783 37283 36784 36284 35784 35284 34784 34284 33784 33285 32785 32285 31785 31285 30785 30285 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 384 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 448 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 512 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 576 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 640 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 704 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 768 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 832 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 896 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 960 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+late-check: stall probe from 6842991 ms, stalls over 5 ms 3, worst 33266000 ns
+late-check: late URGENT 0: inside guest stalls 0, inside faults 0, outside 0
+late-check: late COMMAND 0: inside guest stalls 0, inside faults 0, outside 0
+late-check: late inside guest stalls whose stall time seen covers the lateness 0 of 0 (the rest are covered only with the probe period)
+late-check: late URGENT or COMMAND inside guest stalls 0, inside faults 0, outside 0
+--- laser ---
+sink: shutter timer at priority 30, fires 2.000 ms (two clock ticks) before the URGENT deadline of 31 ms, high resolution (tolerance 0.100 ms)
+sink: state INIT at 6843190 ms
+sink: state NORMAL at 6844140 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser started: 25 spots, 5 x 5, 400 um apart, pulse 20 ms, pause 30 ms
+sink: laser spot 01 fired (x -800 um, y 800 um)
+sink: laser spot 02 fired (x -400 um, y 800 um)
+sink: laser spot 03 fired (x 0 um, y 800 um)
+sink: laser spot 04 fired (x 400 um, y 800 um)
+sink: laser spot 05 fired (x 800 um, y 800 um)
+sink: laser spot 06 fired (x -800 um, y 400 um)
+sink: laser spot 07 fired (x -400 um, y 400 um)
+sink: laser spot 08 fired (x 0 um, y 400 um)
+sink: laser spot 09 fired (x 400 um, y 400 um)
+sink: laser spot 10 fired (x 800 um, y 400 um)
+sink: laser spot 11 fired (x -800 um, y 0 um)
+sink: laser spot 12 fired (x -400 um, y 0 um)
+sink: laser spot 13 fired (x 0 um, y 0 um)
+sink: laser spot 14 fired (x 400 um, y 0 um)
+sink: laser spot 15 fired (x 800 um, y 0 um)
+sink: laser spot 16 fired (x -800 um, y -400 um)
+sink: laser spot 17 fired (x -400 um, y -400 um)
+sink: laser spot 18 fired (x 0 um, y -400 um)
+sink: laser spot 19 fired (x 400 um, y -400 um)
+sink: laser spot 20 fired (x 800 um, y -400 um)
+sink: laser spot 21 fired (x -800 um, y -800 um)
+sink: laser spot 22 fired (x -400 um, y -800 um)
+sink: laser shutter closed during spot 23: eye moved, exposure after the move 2.9 ms (limit 31 ms)
+sink: laser eye moved: URGENT issued→arrived 2.0 ms, shutter forbidden 2.9 ms after the move (limit 31 ms)
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser resumed at spot 24
+sink: laser spot 24 fired (x 400 um, y -800 um)
+sink: laser spot 25 fired (x 800 um, y -800 um)
+sink: laser done: 25 spots, 24 full, 1 cut, none twice, none while the eye moved; max exposure after a move 2.9 ms (limit 31 ms)
+sink: laser pulses limit_ns 31000000 01:6845119360000-6845139360000 02:6845170578992-6845190578992 03:6845221400000-6845241400000 04:6845271764000-6845291764000 05:6845322010992-6845342010992 06:6845372720992-6845392720992 07:6845425528992-6845445528992 08:6845479282000-6845499282000 09:6845533442992-6845553442992 10:6845585446992-6845605446992 11:6845638428992-6845658428992 12:6845689104000-6845709104000 13:6845739282000-6845759282000 14:6845790522000-6845810522000 15:6845843702000-6845863702000 16:6845900198000-6845920198000 17:6845952434992-6845972434992 18:6846003292992-6846023292992 19:6846054294992-6846074294992 20:6846105750992-6846125750992 21:6846164172992-6846184172992 22:6846224432992-6846244432992 23:6846278908000-6846283790000 24:6846630092992-6846650092992 25:6846681136000-6846701136000
+sink: laser allowed limit_ns 31000000 1:6845119360000-6846283790000 2:6846630092992-6846702216992
+sink: unaccounted 0
+sink: shutter timer: lead 2.000 ms, closed the shutter 1 times (0 before the laser pattern, silent_during 0, silent_after 1), at most 1.413 ms after its time, the newest URGENT at most 30.4 ms old (limit 31 ms), stale 0, re-arm failures 0
+sink: shutter timer closes laser_start_ns 6845119360000 laser_done_ns 6846702216992 last_urgent_issued_ns 6847415444992 1:6847445858000/6847415444992
+laser: ok   supervisor exit 0
+laser: ok   laser done within 20 s
+laser: ok   no exposure after the move above the URGENT deadline (0 lines)
+laser: eye moved at source event_ns 6846280918000; pulse time in the 300 ms after it 2.9 ms
+laser: ok   pulse time after the move within the URGENT deadline, from the source's clock (2.9 ms)
+laser: ok   no spot fired twice
+laser: ok   no spot fired while the eye moved
+laser: ok   sink: unaccounted 0
+laser: ok   the shutter timer started
+laser: ok   every silence closed by the shutter timer, none by the model step (0)
+laser: ok   every silence closed the shutter within the URGENT deadline (0 lines over)
+laser: ok   the source told when the eye moved and when it was steady (6846280918000, 6846626934992)
+laser: laser allowed to fire after the move 2.9 ms (window from the move to eye steady)
+laser: ok   every allowed interval kept (no overflow)
+laser: ok   laser allowed after the move within the URGENT deadline (2.9 ms)
+laser: shutter closure 1 after the laser pattern, spot 26, newest URGENT 30.4 ms old, 743.6 ms after laser done, 10.4 ms after stop, for the last URGENT yes
+laser-closes: silence closes during the laser pattern 0: inside guest stalls 0, inside faults 0, outside 0
+laser: ok   every silence close during the laser pattern inside a guest stall or a fault of this run (0 during, 0 outside)
+laser: ok   no node restarted (0 restarts)
+laser-run: mode calm run 2 full 24 cut 1 exposure_ms 2.9 allowed_after_ms 2.9 urgent_delay_ms 2.0 silent_during 0 silent_unexcused 0 silent_after 1 unaccounted 0 eye_ms 1139 result PASS

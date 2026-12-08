@@ -1,24 +1,36 @@
-"""Replay of one real laser procedure run as a Rerun recording.
+"""Replay of one real laser procedure run as a Rerun recording; two scenes.
 
-    build/replay/venv/bin/python scripts/laser_replay_rrd.py \\
+    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene eye-moved \\
+        --log replay/kept-laser/calm-02.txt \\
+        --pose build/replay/arm-replay-pose --out build/replay/laser-eye-moved.rrd
+    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene kill-move \\
         --log replay/kept-laser/kill-move-01.txt \\
         --faults replay/kept-laser/late-faults.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-kill-move.rrd
 
-The run: kill-move 1 of 2026-12-08 17:31 on the emulated QNX guest
-(replay/kept-laser/README.md). The arm holds the laser head at the
-treatment pose; 25 spots are fired one by one; relay B is killed on the
-signal path; the eye moves while relay B is dead, so the sink never hears
-it; the sink's shutter timer closes the laser when no word from the eye
-tracker came for the URGENT deadline; the supervisor restarts relay B and
-the pattern goes on. Everything drawn comes from the run log
-(scripts/laser_replay_model.py), which is checked first; the arm pose is
-the sink's own model (scripts/arm-replay-pose.c, mode "treat"), checked
-against the logged rest distance (0.01 mm).
+Scene "eye-moved" (calm run 2 of 2026-12-08 02:50): the arm holds the
+laser head at the treatment pose; 25 spots are fired one by one; the eye
+moves while a spot is being fired; the sink hears it and closes the
+shutter a few ms after the move, cutting that spot short; the laser waits
+until the eye is steady again and goes on with the next spot.
+
+Scene "kill-move" (kill-move run 1 of 2026-12-08 17:31): relay B is
+killed on the signal path; the sink's shutter timer closes the laser when
+no word from the eye tracker came for the URGENT deadline; the eye moves
+while relay B is dead, so the sink never hears it (the shutter is already
+closed); the supervisor restarts relay B and the pattern goes on.
+
+Both runs are on the emulated QNX guest (replay/kept-laser/README.md).
+Everything drawn comes from the run log (scripts/laser_replay_model.py),
+which is checked first; the arm pose is the sink's own model
+(scripts/arm-replay-pose.c, mode "treat"), checked against the logged
+rest distance (0.01 mm).
 
 Drawing only, not journal data: the spots are drawn on the visible
 surface of the eye (they are really on the retina); the eye's move is
-drawn as a 1 mm shift sideways; sizes of spots, beam and indicator.
+drawn as a 3 mm shift sideways that starts at the source's "person-in"
+time and takes 20 ms, and a return that takes 20 ms and ends at its
+"person-out" time; sizes of spots, beam, indicator, contour and arrow.
 
 Two timelines. "replay": real time, integer ns of the guest clock, zero
 at laser start. "video": screen time, exactly SLOWDOWN times the real
@@ -50,17 +62,26 @@ VIDEO_TIMELINE = rp.VIDEO_TIMELINE
 SLOWDOWN = 15
 # Before laser start the arm is already at rest (checked against the
 # track); the take starts this much real time before laser start.
-LEAD_NS = 200_000_000
+LEAD_NS = 100_000_000
 # And ends this much real time after laser done.
 TAIL_NS = 150_000_000
 # The clock is logged every FRAME_NS of real time and at every event.
 FRAME_NS = 500_000
 
 # Drawing.
-CLOSEUP_WIDTH_MM = 46.0
+CLOSEUP_WIDTH_MM = 64.0
 SPOTS_VIEW_DISTANCE_MM = 5.0
 SPOTS_VIEW_TILT_DEG = 12.0
-EYE_SHIFT_MM = 1.0
+# The eye's move as drawn: this far sideways (across the beam,
+# horizontal), in MOVE_NS of real time.
+EYE_SHIFT_MM = 3.0
+MOVE_NS = 20_000_000
+# The red flash around the eye when it moves, then a thin red contour
+# while it is away.
+FLASH_NS = 30_000_000
+FLASH_WIDTH_MM = 0.9
+CONTOUR_WIDTH_MM = 0.25
+CONTOUR_GAP_MM = 0.6
 SPOT_RADIUS_MM = 0.12
 # Spots sit this far outside the eye's surface so the surface does not hide them.
 SPOT_LIFT_MM = 0.03
@@ -77,6 +98,7 @@ ALLOWED_COLOR = [70, 190, 120]
 CLOSED_COLOR = [110, 112, 120]
 NODE_COLOR = [110, 170, 240]
 DEAD_COLOR = [220, 50, 40]
+ALERT_COLOR = [255, 45, 35]
 STATE_COLOR = {"NORMAL": [70, 190, 120], "SAFE": [230, 120, 40],
                "RECOVERING": [230, 200, 60]}
 ROOT = "laser/scene"
@@ -95,11 +117,24 @@ def treat_pose(pose_bin):
             "eye_point": (float(e[1]), float(e[2]))}
 
 
-class Take:
-    """The run log, checked, with everything the drawing needs in replay
-    ns (zero at laser start)."""
+def video_ns(t):
+    """Screen time of real time t (both ns, zero at laser start)."""
+    return SLOWDOWN * int(t)
 
-    def __init__(self, log, pose, faults):
+
+def smooth(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3.0 - 2.0 * x)
+
+
+class Take:
+    """The run log, checked, with everything both scenes draw in replay ns
+    (zero at laser start)."""
+
+    scene = None
+    title = None
+
+    def __init__(self, log, pose):
         lm.check(log)
         self.log = log
         self.zero = log["laser_start_ns"]
@@ -116,11 +151,136 @@ class Take:
                                       % (-rel(lm.rest_ns(log, rest_um)) / 1e6, LEAD_NS / 1e6))
         self.pulses = [(n, rel(a), rel(b)) for n, a, b in log["pulses"]]
         self.allowed = [(rel(a), rel(b)) for a, b in log["allowed"]]
-        (moved, steady), = lm.moves_of(log)
+        moves = lm.moves_of(log)
+        if len(moves) != 1:
+            raise lm.LaserReplayError("the eye moved %d times, the replay draws 1" % len(moves))
+        (moved, steady), = moves
         self.moved, self.steady = rel(moved), rel(steady)
+        if self.steady - self.moved < 2 * MOVE_NS:
+            raise lm.LaserReplayError("the eye was away %.1f ms, the drawing needs %.1f"
+                                      % ((self.steady - self.moved) / 1e6, 2 * MOVE_NS / 1e6))
+        self.states = [(s, rel(t)) for s, t in log["states"] if rel(t) >= -LEAD_NS]
+        self.state_before = [s for s, t in log["states"] if rel(t) < -LEAD_NS][-1]
+        resumed = log["resumed"]
+        if len(resumed) != 1:
+            raise lm.LaserReplayError("laser resumed %d times, need 1" % len(resumed))
+        self.resumed_spot = resumed[0]
+        self.resumed = dict((n, a) for n, a, _ in self.pulses)[self.resumed_spot]
+        self.done = rel(log["laser_done_ns"])
+        self.start, self.end = -LEAD_NS, self.done + TAIL_NS
+        if "none while the eye moved" not in log["done"]["text"]:
+            raise lm.LaserReplayError("laser done: %s" % log["done"]["text"])
+        self.killed = self.restart = None
+
+    def rel(self, ns):
+        return int(ns) - self.zero
+
+    @staticmethod
+    def check_order(order):
+        if [t for _, t in order] != sorted(t for _, t in order):
+            raise lm.LaserReplayError("events out of the expected order: %s" % order)
+
+    def shift_mm(self, t):
+        """The eye's drawn shift at real time t: out from "moved", back by "steady"."""
+        if t < self.moved or t >= self.steady:
+            return 0.0
+        out = smooth((t - self.moved) / MOVE_NS)
+        back = smooth((self.steady - t) / MOVE_NS)
+        return EYE_SHIFT_MM * min(out, back)
+
+    def move_frames(self):
+        """Real times at which the eye's drawing changes."""
+        out = set(range(self.moved, self.moved + MOVE_NS + 1, FRAME_NS))
+        out |= set(range(self.steady - MOVE_NS, self.steady + 1, FRAME_NS))
+        out |= set(range(self.moved, self.moved + FLASH_NS + 1, 2 * FRAME_NS))
+        return sorted(out | {self.start, self.moved + FLASH_NS})
+
+    def done_caption(self):
+        d = self.log["done"]
+        return ("done: %d spots, %d full, %d cut, none while the eye moved"
+                % (d["spots"], d["full"], d["cut"]))
+
+    def standing(self):
+        """(from, to, text): a line shown the whole time between from and to."""
+        return []
+
+    def events(self):
+        """(t, text, level) for the event log, with the network states."""
+        ev = [(t, c, "INFO") for t, c in self.captions()]
+        ev += [(t, "sink network state %s" % s, "WARN" if s == "SAFE" else "INFO")
+               for s, t in self.states]
+        return sorted(ev, key=lambda e: e[0])
+
+    def lead_caption(self):
+        return (-LEAD_NS, "the arm holds the laser head %s mm from the eye, at rest"
+                % self.log["treat_mm"])
+
+    def start_caption(self):
+        st = self.log["started"]
+        return (0, "laser start: %d spots, %d ms each" % (st["spots"], st["pulse_ms"]))
+
+
+class EyeMoved(Take):
+    """The eye moves while a spot is being fired; the sink closes the
+    shutter, waits for the eye to be steady, goes on with the next spot."""
+
+    scene = "eye-moved"
+    title = "the eye moved during a pulse (calm run 2, 2026-12-08), no fault injected"
+
+    def __init__(self, log, pose):
+        super().__init__(log, pose)
+        if len(log["eye_cuts"]) != 1 or log["cut"] != [log["eye_cuts"][0]["spot"]]:
+            raise lm.LaserReplayError("need one spot cut by the eye's move, the log has %s "
+                                      "(cut %s)" % (log["eye_cuts"], log["cut"]))
+        if log["silences"]:
+            raise lm.LaserReplayError("a silence closed the shutter: %s" % log["silences"])
+        c = log["eye_cuts"][0]
+        self.cut_spot, self.exposure_ms = c["spot"], c["exposure_ms"]
+        _, a, b = self.pulses[self.cut_spot - 1]
+        if not a < self.moved < b:
+            raise lm.LaserReplayError("spot %02d (%d-%d) was not being fired when the eye "
+                                      "moved (%d)" % (self.cut_spot, a, b, self.moved))
+        self.close = b
+        if self.resumed_spot != self.cut_spot + 1:
+            raise lm.LaserReplayError("resumed at spot %02d after spot %02d was cut"
+                                      % (self.resumed_spot, self.cut_spot))
+        if self.states:
+            raise lm.LaserReplayError("the network state changed during the take: %s"
+                                      % self.states)
+        self.check_order([("moved", self.moved), ("close", self.close),
+                          ("steady", self.steady), ("resumed", self.resumed),
+                          ("done", self.done)])
+
+    def captions(self):
+        return [
+            self.lead_caption(), self.start_caption(),
+            (self.moved, "eye moved"),
+            (self.close, "shutter closed %s ms after the move (spot %02d cut short)"
+             % (self.exposure_ms, self.cut_spot)),
+            (self.steady, "eye steady"),
+            (self.resumed, "resumed at spot %02d" % self.resumed_spot),
+            (self.done, self.done_caption()),
+        ]
+
+    def standing(self):
+        return [(self.close, self.steady, "waiting for the eye to be steady")]
+
+
+class KillMove(Take):
+    """relay B killed; the shutter timer closes; the eye moves unheard;
+    relay B restarted; the pattern goes on."""
+
+    scene = "kill-move"
+    title = "relay B killed during the procedure (kill-move run 1, 2026-12-08)"
+
+    def __init__(self, log, pose, faults):
+        super().__init__(log, pose)
+        rel = self.rel
         # relay B is drawn dead from the time read right after the kill
         # (dead by then); the fault mark read just before the kill is the
         # earliest it can have died.
+        if log["killed_ns"] is None:
+            raise lm.LaserReplayError("no 'laser: killed relay-b at_ms' line")
         self.killed = rel(log["killed_ns"])
         if "kill-relay-b" not in faults:
             raise lm.LaserReplayError("no kill-relay-b fault mark")
@@ -130,22 +290,13 @@ class Take:
                                       % (self.kill_after, self.killed))
         state, t = lm.restart_ns(log)
         self.restart_state, self.restart = state, rel(t)
-        self.states = [(s, rel(t)) for s, t in log["states"] if rel(t) >= -LEAD_NS]
-        self.state_before = [s for s, t in log["states"] if rel(t) < -LEAD_NS][-1]
         self.silence = lm.silence_close(log)
         self.close = rel(self.silence["close_ns"])
-        resumed = log["resumed"]
-        if len(resumed) != 1:
-            raise lm.LaserReplayError("laser resumed %d times, need 1" % len(resumed))
-        self.resumed_spot = resumed[0]
-        self.resumed = dict((n, a) for n, a, _ in self.pulses)[self.resumed_spot]
-        self.done = rel(log["laser_done_ns"])
-        # The story the captions tell, checked here in the order it happens.
-        order = [("kill", self.killed), ("close", self.close), ("moved", self.moved),
-                 ("steady", self.steady), ("restart", self.restart),
-                 ("resumed", self.resumed)]
-        if [t for _, t in order] != sorted(t for _, t in order):
-            raise lm.LaserReplayError("events out of the expected order: %s" % order)
+        if log["eye_cuts"]:
+            raise lm.LaserReplayError("the eye's move cut a spot: %s" % log["eye_cuts"])
+        self.check_order([("kill", self.killed), ("close", self.close), ("moved", self.moved),
+                          ("steady", self.steady), ("restart", self.restart),
+                          ("resumed", self.resumed), ("done", self.done)])
         if not self.killed <= self.close <= self.killed + log["limit_ns"]:
             raise lm.LaserReplayError("the timer closed %.1f ms after the kill"
                                       % ((self.close - self.killed) / 1e6))
@@ -154,53 +305,38 @@ class Take:
                                       % log["done"]["text"])
         if self.allowed[1][0] < self.restart:
             raise lm.LaserReplayError("the laser was allowed again before relay B was back")
-        self.start, self.end = -LEAD_NS, self.done + TAIL_NS
-
-    def rel(self, ns):
-        return int(ns) - self.zero
-
-    def video_ns(self, t):
-        return video_ns(t)
 
     def captions(self):
-        """(t, caption) in time order; every number from the log."""
-        st = self.log["started"]
-        d = self.log["done"]
         s = self.silence
         close = ("no word from the eye tracker for %s ms → shutter closed by the QNX timer"
                  % s["age_ms"])
         if s["cut"]:
             close += " (spot %02d cut short)" % s["spot"]
-        cut = (", %d full, %d cut short" % (d["full"], d["cut"])) if d["cut"] else ""
-        return [
-            (-LEAD_NS, "the arm holds the laser head %s mm from the eye, at rest"
-             % self.log["treat_mm"]),
-            (0, "laser start: %d spots, %d ms each" % (st["spots"], st["pulse_ms"])),
+        out = [
+            self.lead_caption(), self.start_caption(),
             (self.killed, "relay B killed"),
             (self.close, close),
-            (self.moved, "eye moved — the message is lost with relay B"),
+            (self.moved, "eye moved — the message is lost with relay B "
+             "(shutter already closed)"),
             (self.steady, "eye steady again; the shutter stays closed"),
-            (self.restart, "relay B restarted by the supervisor"),
+            (self.restart, "relay B restarted by the supervisor; network %s"
+             % self.restart_state),
             (self.resumed, "resumed at spot %02d" % self.resumed_spot),
-            (self.done, "done: %d/%d%s, none while the eye moved, every signal accounted for"
-             % (d["full"] + d["cut"], d["spots"], cut)),
+            (self.done, self.done_caption()),
         ]
+        out += [(t, "network %s" % st) for st, t in self.states
+                if self.killed < t and t != self.restart]
+        return sorted(out, key=lambda c: c[0])
+
+    def standing(self):
+        return [(self.killed, self.restart, "relay B down: the laser waits for the network")]
 
     def events(self):
-        """(t, text, level) for the event log, with the network states."""
-        ev = [(t, c, "WARN" if k in (2, 3, 4) else "INFO")
-              for k, (t, c) in enumerate(self.captions())]
-        ev[2] = (self.killed, "relay B killed: dead by %+.1f ms, killed after %+.1f ms "
-                 "(guest clock read before and after the kill, whole ms)"
+        return [(t, "relay B killed: dead by %+.1f ms, killed after %+.1f ms (guest clock "
+                 "read before and after the kill, whole ms)"
                  % (self.killed / 1e6, self.kill_after / 1e6), "WARN")
-        ev += [(t, "sink network state %s" % s, "WARN" if s == "SAFE" else "INFO")
-               for s, t in self.states]
-        return sorted(ev, key=lambda e: e[0])
-
-
-def video_ns(t):
-    """Screen time of real time t (both ns, zero at laser start)."""
-    return SLOWDOWN * int(t)
+                if (t, text) == (self.killed, "relay B killed") else (t, text, level)
+                for t, text, level in super().events()]
 
 
 # Every (replay, video) pair logged, for check_one_speed().
@@ -228,6 +364,17 @@ def check_one_speed(frames):
     return len(frames)
 
 
+def check_drawn_move(take):
+    """No pulse while the eye is drawn away, except the one the sink cut
+    because of the move, and only until it was cut."""
+    for n, a, b in take.pulses:
+        for t in range(a, b, FRAME_NS):
+            if take.shift_mm(t) > 0.0 and not (take.scene == "eye-moved" and
+                                               n == take.cut_spot and t < take.close):
+                raise lm.LaserReplayError("pulse %02d at %d ns while the eye is drawn %.2f mm "
+                                          "away" % (n, t, take.shift_mm(t)))
+
+
 def eye_axes(toward):
     """u from the head into the eye; a to the right and b up, as seen from the head."""
     u = rp.unit(toward)
@@ -248,55 +395,103 @@ def spot_points(take, eye, toward):
     return out
 
 
-def log_spots(take, spots, tip):
-    """Colours of the 25 spots, the beam, the cut crosses; at every change."""
-    changes = sorted({-LEAD_NS} | {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses})
+def firing_at(take, t):
+    for n, p0, p1 in take.pulses:
+        if p0 <= t < p1:
+            return n
+    return None
+
+
+def shift_side(toward):
+    """The direction the eye is drawn moving: across the beam, horizontal.
+    The close-up sees it almost whole (up on screen), the view from the
+    laser head sees it as a move to the side."""
+    return eye_axes(toward)[1]
+
+
+def log_spots(take, spots, tip, side):
+    """Colours of the 25 spots, the beam, the cut crosses; at every change.
+    The spots ride on the eye's transform; the beam's end follows the eye."""
+    changes = {take.start} | {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
+    beam_moves = {t for t in take.move_frames() if firing_at(take, t)}
     cut = set(take.log["cut"])
     pos = [spots[n] for n in range(1, lm.SPOTS + 1)]
     _, a, b = eye_axes(np.subtract(spots[13], tip))
-    for t in changes:
+    for t in sorted(changes | beam_moves):
         at(take, t)
-        colors, firing, crosses = [], None, []
-        for n, p0, p1 in take.pulses:
-            if t < p0:
-                colors.append(SPOT_WAITING)
-            elif t < p1:
-                colors.append(SPOT_FIRING)
-                firing = n
-            elif n in cut:
-                colors.append(SPOT_CUT)
-                c = np.array(spots[n])
-                r = SPOT_RADIUS_MM * 1.6
-                crosses += [[(c - r * a - r * b).tolist(), (c + r * a + r * b).tolist()],
-                            [(c - r * a + r * b).tolist(), (c + r * a - r * b).tolist()]]
-            else:
-                colors.append(SPOT_FULL)
-        rr.log(ROOT + "/eye/spots", rr.Points3D(pos, radii=[SPOT_RADIUS_MM] * len(pos),
-                                                colors=colors))
-        rr.log(ROOT + "/eye/cut", rr.LineStrips3D(crosses, radii=[0.03],
-                                                  colors=[[30, 30, 30]] * len(crosses)))
-        strips = [[tip, spots[firing]]] if firing else []
-        rr.log(ROOT + "/beam", rr.LineStrips3D(strips, radii=[BEAM_RADIUS_MM],
-                                               colors=[BEAM_COLOR]))
+        if t in changes:
+            colors, crosses = [], []
+            for n, p0, p1 in take.pulses:
+                if t < p0:
+                    colors.append(SPOT_WAITING)
+                elif t < p1:
+                    colors.append(SPOT_FIRING)
+                elif n in cut:
+                    colors.append(SPOT_CUT)
+                    c = np.array(spots[n])
+                    r = SPOT_RADIUS_MM * 1.6
+                    crosses += [[(c - r * a - r * b).tolist(), (c + r * a + r * b).tolist()],
+                                [(c - r * a + r * b).tolist(), (c + r * a - r * b).tolist()]]
+                else:
+                    colors.append(SPOT_FULL)
+            rr.log(ROOT + "/eye/spots", rr.Points3D(pos, radii=[SPOT_RADIUS_MM] * len(pos),
+                                                    colors=colors))
+            rr.log(ROOT + "/eye/cut", rr.LineStrips3D(crosses, radii=[0.03],
+                                                      colors=[[30, 30, 30]] * len(crosses)))
+        firing = firing_at(take, t)
+        end = (np.array(spots[firing]) + side * take.shift_mm(t)).tolist() if firing else None
+        rr.log(ROOT + "/beam", rr.LineStrips3D([[tip, end]] if firing else [],
+                                               radii=[BEAM_RADIUS_MM], colors=[BEAM_COLOR]))
 
 
-def log_eye_move(take, toward, eye):
-    _, a, b = eye_axes(toward)
-    for t, shift, label in ((-LEAD_NS, 0.0, []), (take.moved, EYE_SHIFT_MM, ["eye moved"]),
-                            (take.steady, 0.0, [])):
+def circle(centre, right, up, r, n=96):
+    return [(centre + r * (math.cos(2 * math.pi * k / n) * right +
+                           math.sin(2 * math.pi * k / n) * up)).tolist() for k in range(n + 1)]
+
+
+def log_eye_move(take, toward, eye, close, side):
+    """The eye's shift, the red flash and contour around it, the arrow.
+    The contour is the eyeball's outline as the close-up camera sees it:
+    a circle across the line of sight through the centre of the ball."""
+    a = side
+    centre = np.array(eye) + rp.unit(toward) * rp.EYE_RADIUS_MM
+    sight = centre - np.array(close["position"])
+    dist = float(np.linalg.norm(sight))
+    v = sight / dist
+    e1 = rp.unit(np.cross(v, close["up"]))
+    e2 = np.cross(e1, v)
+    outline = rp.EYE_RADIUS_MM * dist / math.sqrt(dist ** 2 - rp.EYE_RADIUS_MM ** 2)
+    ring = circle(centre, e1, e2, outline + CONTOUR_GAP_MM)
+    # The arrow stands beside the eye and points the way it moved.
+    top = centre + close["right"] * (outline + 7.0) - a * EYE_SHIFT_MM * 1.5
+    for t in take.move_frames():
         at(take, t)
-        rr.log(ROOT + "/eye", rr.Transform3D(translation=(a * shift).tolist()))
-        top = (np.array(eye) + b * (rp.EYE_RADIUS_MM + 1.5)).tolist()
-        rr.log(ROOT + "/eye/mark", rr.Points3D([top] if label else [], radii=[0.01],
-                                               labels=label, show_labels=True))
+        away = take.moved <= t < take.steady
+        rr.log(ROOT + "/eye", rr.Transform3D(translation=(a * take.shift_mm(t)).tolist()))
+        if away and t < take.moved + FLASH_NS:
+            # The flash: wide and bright at the move, narrowing to the contour.
+            k = 1.0 - (t - take.moved) / FLASH_NS
+            width = CONTOUR_WIDTH_MM + (FLASH_WIDTH_MM - CONTOUR_WIDTH_MM) * k
+            color = [255, int(45 + 70 * k), int(35 + 50 * k)]
+        else:
+            width, color = CONTOUR_WIDTH_MM, ALERT_COLOR
+        rr.log(ROOT + "/eye/alert", rr.LineStrips3D([ring] if away else [], radii=[width],
+                                                    colors=[color]))
+        rr.log(ROOT + "/moved", rr.Arrows3D(
+            origins=[top.tolist()] if away else [],
+            vectors=[(a * EYE_SHIFT_MM * 3.0).tolist()] if away else [],
+            radii=[0.7], colors=[ALERT_COLOR], labels=["eye moved"] if away else [],
+            show_labels=True))
 
 
 def log_shutter(take, pts, close):
     p = (np.array(pts[3]) - close["up"] * SHUTTER_BELOW_MM).tolist()
-    marks = [(-LEAD_NS, False)]
+    marks = [(take.start, False)]
     for a, b in take.allowed:
         marks += [(a, True), (b, False)]
     for t, on in marks:
+        if not take.start <= t <= take.end:
+            continue
         at(take, t)
         rr.log(ROOT + "/shutter", rr.Points3D(
             [p], radii=[SHUTTER_RADIUS_MM], colors=[ALLOWED_COLOR if on else CLOSED_COLOR],
@@ -309,10 +504,12 @@ CHAIN = ("source", "relay A", "relay B", "sink")
 def log_chain(take):
     """The signal path as four boxes; relay B red while dead; the sink's state."""
     xs = [0.0, 3.2, 6.4, 9.6]
-    marks = {-LEAD_NS, take.killed, take.restart} | {t for _, t in take.states}
+    marks = {take.start} | {t for _, t in take.states}
+    if take.killed is not None:
+        marks |= {take.killed, take.restart}
     for t in sorted(marks):
         at(take, t)
-        dead = take.killed <= t < take.restart
+        dead = take.killed is not None and take.killed <= t < take.restart
         state = take.state_before
         for s, ts in take.states:
             if ts <= t:
@@ -331,12 +528,13 @@ def log_chain(take):
 
 def caption_doc(take, upto):
     caps = [c for t, c in take.captions() if t <= upto]
-    # The two captions before this one, newest first.
-    old = "  \n".join("· " + c for c in reversed(caps[:-1][-2:]))
-    head = ("**Replay of a real run** on the emulated QNX guest: laser procedure, relay B "
-            "killed during it (kill-move 1, 2026-12-08). Spots are drawn on the visible "
-            "surface of the eye; really they are on the retina.")
-    return "# %s\n\n%s\n\n%s" % (caps[-1], old, head)
+    stand = [text for a, b, text in take.standing() if a <= upto < b]
+    # The caption before this one.
+    old = "  \n".join("· " + c for c in reversed(caps[:-1][-1:]))
+    head = ("**Replay of a recorded run on the emulated QNX guest**: %s. Slowed down %d×. "
+            "The spots are drawn on the visible surface of the eye." % (take.title, SLOWDOWN))
+    stand_md = "".join("## %s\n\n" % s for s in stand)
+    return "# %s\n\n%s%s\n\n%s" % (caps[-1], stand_md, old, head)
 
 
 def clock_text(t):
@@ -351,7 +549,10 @@ def log_text(take):
     for t in sorted(x for x in times if take.start <= x <= take.end):
         at(take, t)
         rr.log("clock", rr.TextDocument(clock_text(t), media_type=rr.MediaType.MARKDOWN))
-    for t, _ in caps:
+    marks = {t for t, _ in caps}
+    for a, b, _ in take.standing():
+        marks |= {a, b}
+    for t in sorted(marks):
         at(take, t)
         rr.log("caption", rr.TextDocument(caption_doc(take, t),
                                           media_type=rr.MediaType.MARKDOWN))
@@ -386,8 +587,8 @@ def blueprint(take, eye, toward):
         background=[14, 15, 19], line_grid=False)
     spots = rrb.Spatial3DView(
         name="the 25 spots, seen from the laser head", origin="/" + ROOT,
-        contents=["$origin/eye/**", "$origin/beam"], eye_controls=spots_cam,
-        background=[14, 15, 19], line_grid=False)
+        contents=["$origin/eye/**", "- $origin/eye/alert", "$origin/beam"],
+        eye_controls=spots_cam, background=[14, 15, 19], line_grid=False)
     chain = rrb.Spatial2DView(
         name="signal path", origin="/chain",
         visual_bounds=rrb.VisualBounds2D(x_range=[-1.6, 11.2], y_range=[-0.9, 1.9]),
@@ -415,18 +616,27 @@ def blueprint(take, eye, toward):
     )
 
 
+def make_take(scene, log, pose, faults_path):
+    if scene == "eye-moved":
+        return EyeMoved(log, pose)
+    if not faults_path:
+        raise lm.LaserReplayError("scene kill-move needs --faults")
+    return KillMove(log, pose, lm.parse_faults(faults_path))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--scene", required=True, choices=("eye-moved", "kill-move"))
     ap.add_argument("--log", required=True)
-    ap.add_argument("--faults", required=True,
-                    help="the run's fault marks (late-faults.txt from the guest)")
+    ap.add_argument("--faults", help="the run's fault marks (kill-move: late-faults.txt)")
     ap.add_argument("--pose", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
 
     log = lm.parse_log(a.log)
     pose = treat_pose(a.pose)
-    take = Take(log, pose, lm.parse_faults(a.faults))
+    take = make_take(a.scene, log, pose, a.faults)
+    check_drawn_move(take)
 
     pts = rp.arm_points(pose["joints"])
     eye = rp.mm(pose["eye_point"])
@@ -434,6 +644,7 @@ def main(argv=None):
     toward = [eye[0] - tip[0], eye[1] - tip[1], 0.0]
     tool_dir = np.subtract(pts[2], pts[3]).tolist()
 
+    del FRAMES[:]
     rr.init(APP_ID, spawn=False)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     bp = blueprint(take, eye, toward)
@@ -451,25 +662,31 @@ def main(argv=None):
     close = rp.closeup_frame(eye, toward, tool_dir, width_mm=CLOSEUP_WIDTH_MM, look_at=mid)
     log_fixed_camera(close)
 
+    side = shift_side(toward)
     spots = spot_points(take, eye, toward)
-    log_spots(take, spots, tip)
-    log_eye_move(take, toward, eye)
+    log_spots(take, spots, tip, side)
+    log_eye_move(take, toward, eye, close, side)
     log_shutter(take, pts, close)
     log_chain(take)
     log_text(take)
     rr.disconnect()
     frames = check_one_speed(FRAMES)
 
-    print("laser replay: treatment pose %.3f mm from the eye (log %s mm); "
-          "%d spots, %d full, %d cut"
-          % (pose["eye_um"] / 1000.0, log["treat_mm"], lm.SPOTS, log["done"]["full"],
-             log["done"]["cut"]))
+    print("laser replay, scene %s: treatment pose %.3f mm from the eye (log %s mm); "
+          "%d spots, %d full, %d cut, unaccounted %d"
+          % (take.scene, pose["eye_um"] / 1000.0, log["treat_mm"], lm.SPOTS,
+             log["done"]["full"], log["done"]["cut"], log["unaccounted"]))
     for t, c in take.captions():
-        print("  %+10.3f ms  video %7.3f s  %s" % (t / 1e6, take.video_ns(t) / 1e9, c))
+        print("  %+10.3f ms  video %7.3f s  %s" % (t / 1e6, video_ns(t) / 1e9, c))
+    for t0, t1, text in take.standing():
+        print("  %+10.3f .. %+.3f ms  video %7.3f .. %.3f s  %s"
+              % (t0 / 1e6, t1 / 1e6, video_ns(t0) / 1e9, video_ns(t1) / 1e9, text))
     print("one speed: %d frames, every one on screen at real time x %d"
           % (frames, SLOWDOWN))
-    print("take %.3f s real, %.3f s on screen (procedure %.3f s real, %.3f s on screen)"
+    print("take %.3f s real, %.3f s on screen, from %.3f s to %.3f s of screen time "
+          "(procedure %.3f s real, %.3f s on screen)"
           % ((take.end - take.start) / 1e9, (video_ns(take.end) - video_ns(take.start)) / 1e9,
+             video_ns(take.start) / 1e9, video_ns(take.end) / 1e9,
              take.done / 1e9, video_ns(take.done) / 1e9))
     print("wrote %s" % a.out)
     return 0

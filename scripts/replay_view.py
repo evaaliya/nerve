@@ -8,7 +8,7 @@
         screenshot, closes the window;
     ... --shot FILE --at-video-s 0
         the same at a screen time of the take (0: the first shot);
-    ... --rrd build/replay/laser-kill-move.rrd --at-video-s 0 --paused
+    ... --rrd build/replay/laser-kill-move.rrd --at-video-s=-1.5 --paused
         opens the window paused at that screen time; Space plays.
         Any recording with a "video" timeline and a .rbl next to it
         (the laser replay too) opens this way.
@@ -22,6 +22,8 @@ viewer's gRPC port. The viewer listens on 127.0.0.1 only.
 """
 
 import argparse
+import signal
+import socket
 import subprocess
 import sys
 import time
@@ -39,6 +41,23 @@ PORT = 9876
 UI_ZOOM_STEPS = 3
 
 
+def port_taken():
+    """A viewer already on the port would take the recording and the new
+    one would exit: the window and the screenshot would be the old one's."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", PORT)) == 0
+
+
+def stop(proc):
+    """The viewer app runs as a child of the launcher: stop the whole group."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    proc.wait(timeout=10)
+
+
 def connect(proc, limit_s=30.0):
     url = "rerun+http://127.0.0.1:%d/proxy" % PORT
     t0 = time.monotonic()
@@ -51,7 +70,7 @@ def connect(proc, limit_s=30.0):
             return client
         except Exception as e:  # the viewer is still starting
             if time.monotonic() - t0 > limit_s:
-                proc.terminate()
+                stop(proc)
                 sys.exit("replay_view: no viewer at %s after %.0f s: %s" % (url, limit_s, e))
             time.sleep(0.5)
 
@@ -71,7 +90,10 @@ def main(argv=None):
 
     rbl = os.path.splitext(a.rrd)[0] + ".rbl"
     if not os.path.exists(rbl):
-        sys.exit("replay_view: no %s; run make replay-rrd or make laser-replay-rrd" % rbl)
+        sys.exit("replay_view: no %s; run make replay-rrd, make laser-replay-a-rrd or make laser-replay-b-rrd" % rbl)
+    if port_taken():
+        sys.exit("replay_view: a viewer already listens on 127.0.0.1:%d; close that window "
+                 "first (it would show its own recordings, not this one)" % PORT)
     args = [a.rerun, "--bind", "127.0.0.1", "--port", str(PORT), a.rrd, rbl]
     if a.shot:
         args += ["--window-size", "1920x1080"]
@@ -104,8 +126,7 @@ def main(argv=None):
         os.makedirs(os.path.dirname(os.path.abspath(a.shot)), exist_ok=True)
         client.save_screenshot(a.shot)
         print("replay_view: screenshot %s" % a.shot)
-        proc.terminate()
-        proc.wait(timeout=10)
+        stop(proc)
     elif a.paused:
         print("replay_view: paused at %.3f s of screen time; Space plays and pauses"
               % (video_ns / 1e9))

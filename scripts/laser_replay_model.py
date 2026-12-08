@@ -7,6 +7,10 @@ shutter); 25 pulse intervals; every pulse inside an interval in which the
 laser was allowed to fire; no pulse and no allowed interval between the
 moment the eye moved and the moment it was steady again (the source's
 own event times, one guest clock with the sink's); "unaccounted 0".
+One exception, and only when the sink says so: the pulse that was
+running when the eye moved and that the sink cut with "eye moved" may
+reach past the move, by the exposure the sink logged and less than the
+URGENT deadline; the allowed interval it was in ends where it ends.
 scripts/laser_replay_rrd.py turns the result into a .rrd.
 
 Time: integer ns of the guest's CLOCK_MONOTONIC as the journal prints
@@ -71,6 +75,7 @@ def parse_lines(lines):
 
     log["fired"] = {}
     log["cut"] = []
+    log["eye_cuts"] = []
     log["silences"] = []
     log["resumed"] = []
     for line in sink:
@@ -84,6 +89,12 @@ def parse_lines(lines):
         m = re.match(r"^sink: laser shutter closed during spot (\d+): (.*)$", line)
         if m:
             log["cut"].append(int(m.group(1)))
+        m = re.match(r"^sink: laser shutter closed during spot (\d+): eye moved, exposure "
+                     r"after the move ([0-9.]+) ms \(limit (\d+) ms\)$", line)
+        if m:
+            log["eye_cuts"].append({"spot": int(m.group(1)), "exposure_ms": m.group(2),
+                                    "limit_ms": int(m.group(3))})
+            continue
         m = re.match(r"^sink: laser (?:held before|shutter closed during) spot (\d+): "
                      r"no word from the eye tracker for ([0-9.]+) ms \(limit (\d+) ms\), "
                      r"closed by the (shutter timer|model step)$", line)
@@ -232,17 +243,32 @@ def check(log):
     if not moves:
         raise LaserReplayError("the source told no eye movement")
     for t0, t1 in moves:
+        cut_end = None
         for n, a, b in pulses:
             if a < t1 and t0 < b:
-                raise LaserReplayError("pulse %02d (%d-%d) while the eye moved (%d-%d)"
-                                       % (n, a, b, t0, t1))
+                if not cut_by_the_move(log, n, a, b, t0):
+                    raise LaserReplayError("pulse %02d (%d-%d) while the eye moved (%d-%d)"
+                                           % (n, a, b, t0, t1))
+                cut_end = b
         for a, b in log["allowed"]:
-            if a < t1 and t0 < b:
+            if a < t1 and t0 < b and not (a < t0 and b == cut_end):
                 raise LaserReplayError("laser allowed (%d-%d) while the eye moved (%d-%d)"
                                        % (a, b, t0, t1))
     if log["unaccounted"] != 0:
         raise LaserReplayError("unaccounted %d, need 0" % log["unaccounted"])
     return True
+
+
+def cut_by_the_move(log, n, a, b, t0):
+    """Pulse n (a-b) was running when the eye moved at t0, the sink cut it
+    with "eye moved", and it ran on after t0 by the exposure the sink
+    logged (to its 0.1 ms) and less than the URGENT deadline."""
+    for c in log["eye_cuts"]:
+        if c["spot"] == n and a < t0 < b:
+            after = b - t0
+            return ("%.1f" % (after / 1e6) == c["exposure_ms"] and
+                    after < c["limit_ms"] * 1_000_000 and after < log["limit_ns"])
+    return False
 
 
 def moves_of(log):
