@@ -294,39 +294,3 @@ def silence_close(log):
         raise LaserReplayError("the silence was closed by the %s" % s["by"])
     s["close_ns"], s["newest_urgent_ns"] = inside[0]
     return s
-
-
-class VideoClock:
-    """Screen time ("video") of real time, by segments of constant slowdown.
-
-    segments: [(from_ns, slowdown)] in replay ns (0 = laser start), the
-    first one at the start of the take; integer slowdowns, so every video
-    time is an exact number of ns."""
-
-    def __init__(self, segments, end_ns):
-        if [s[0] for s in segments] != sorted(s[0] for s in segments):
-            raise LaserReplayError("video segments out of order: %s" % segments)
-        self.segments = segments
-        self.end_ns = end_ns
-        self.starts = []
-        v = 0
-        for k, (t, slow) in enumerate(segments):
-            self.starts.append(v)
-            nxt = segments[k + 1][0] if k + 1 < len(segments) else end_ns
-            v += (nxt - t) * slow
-
-    def segment(self, t_ns):
-        if t_ns < self.segments[0][0] or t_ns > self.end_ns:
-            raise LaserReplayError("%d ns is outside the take" % t_ns)
-        k = 0
-        while k + 1 < len(self.segments) and self.segments[k + 1][0] <= t_ns:
-            k += 1
-        return k
-
-    def video_ns(self, t_ns):
-        k = self.segment(int(t_ns))
-        t, slow = self.segments[k]
-        return self.starts[k] + (int(t_ns) - t) * slow
-
-    def slowdown(self, t_ns):
-        return self.segments[self.segment(int(t_ns))][1]

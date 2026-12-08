@@ -21,9 +21,10 @@ surface of the eye (they are really on the retina); the eye's move is
 drawn as a 1 mm shift sideways; sizes of spots, beam and indicator.
 
 Two timelines. "replay": real time, integer ns of the guest clock, zero
-at laser start. "video": screen time, real time slowed by the constants
-below, segment by segment; every frame is logged on both, so a "video"
-instant always shows a journal instant with its own real time.
+at laser start. "video": screen time, exactly SLOWDOWN times the real
+time, for every frame of the take (no other factor, no skip); every frame
+is logged on both, and check_one_speed() fails the build otherwise. The
+camera does not move.
 """
 
 import argparse
@@ -44,28 +45,16 @@ APP_ID = "nerve_laser_replay"
 TIMELINE = rp.TIMELINE
 VIDEO_TIMELINE = rp.VIDEO_TIMELINE
 
-# Screen time. The procedure is about 3.2 s of real time; the slowdowns
-# make it about 46 s on screen.
+# Screen time: one slowdown for the whole take, every frame. A 20 ms
+# pulse takes 0.3 s on screen; the waits run at the same speed.
+SLOWDOWN = 15
 # Before laser start the arm is already at rest (checked against the
-# track); this part carries the camera move from the whole arm to the
-# close-up.
+# track); the take starts this much real time before laser start.
 LEAD_NS = 200_000_000
-LEAD_SLOWDOWN = 20
-# Pulses and pauses: a 20 ms pulse takes 0.3 s on screen.
-NORMAL_SLOWDOWN = 15
-# From one URGENT period before relay B is killed until the eye is
-# steady again: the kill, the shutter timer, the eye's move.
-SLOW_LEAD_NS = 20_000_000
-EVENT_SLOWDOWN = 50
-# From the eye steady again until the laser resumes: the supervisor holds
-# relay B's restart (about 1.6 s here); nothing else changes.
-WAIT_SLOWDOWN = 3
-# After laser done the picture stays this long (screen time).
-VIDEO_TAIL_NS = 2_000_000_000
+# And ends this much real time after laser done.
+TAIL_NS = 150_000_000
 # The clock is logged every FRAME_NS of real time and at every event.
 FRAME_NS = 500_000
-# The camera move, screen seconds.
-DOLLY_S = (0.5, 3.5)
 
 # Drawing.
 CLOSEUP_WIDTH_MM = 46.0
@@ -165,22 +154,13 @@ class Take:
                                       % log["done"]["text"])
         if self.allowed[1][0] < self.restart:
             raise lm.LaserReplayError("the laser was allowed again before relay B was back")
-        slow_from = self.killed - SLOW_LEAD_NS
-        if slow_from <= 0:
-            raise lm.LaserReplayError("relay B killed %d ns after laser start" % self.killed)
-        self.clock = lm.VideoClock([(-LEAD_NS, LEAD_SLOWDOWN), (0, NORMAL_SLOWDOWN),
-                                    (slow_from, EVENT_SLOWDOWN),
-                                    (self.steady, WAIT_SLOWDOWN),
-                                    (self.resumed, NORMAL_SLOWDOWN)], self.done)
+        self.start, self.end = -LEAD_NS, self.done + TAIL_NS
 
     def rel(self, ns):
         return int(ns) - self.zero
 
     def video_ns(self, t):
-        return self.clock.video_ns(t)
-
-    def video_end_ns(self):
-        return self.video_ns(self.done) + VIDEO_TAIL_NS
+        return video_ns(t)
 
     def captions(self):
         """(t, caption) in time order; every number from the log."""
@@ -218,9 +198,34 @@ class Take:
         return sorted(ev, key=lambda e: e[0])
 
 
+def video_ns(t):
+    """Screen time of real time t (both ns, zero at laser start)."""
+    return SLOWDOWN * int(t)
+
+
+# Every (replay, video) pair logged, for check_one_speed().
+FRAMES = []
+
+
 def at(take, t):
-    rr.set_time(TIMELINE, duration=np.timedelta64(int(t), "ns"))
-    rr.set_time(VIDEO_TIMELINE, duration=np.timedelta64(take.video_ns(t), "ns"))
+    t = int(t)
+    if not take.start <= t <= take.end:
+        raise lm.LaserReplayError("%d ns is outside the take" % t)
+    v = video_ns(t)
+    FRAMES.append((t, v))
+    rr.set_time(TIMELINE, duration=np.timedelta64(t, "ns"))
+    rr.set_time(VIDEO_TIMELINE, duration=np.timedelta64(v, "ns"))
+
+
+def check_one_speed(frames):
+    """Every frame on screen time = real time x SLOWDOWN, exactly."""
+    if not frames:
+        raise lm.LaserReplayError("no frames logged")
+    for t, v in frames:
+        if v != SLOWDOWN * t:
+            raise lm.LaserReplayError("frame at %d ns real is at %d ns on screen, "
+                                      "not %d x" % (t, v, SLOWDOWN))
+    return len(frames)
 
 
 def eye_axes(toward):
@@ -334,20 +339,18 @@ def caption_doc(take, upto):
     return "# %s\n\n%s\n\n%s" % (caps[-1], old, head)
 
 
-def clock_text(take, t):
-    slow = take.clock.slowdown(t)
-    return ("# %+.1f ms · since laser start · real time from the journal · on screen ×%d slower"
-            % (t / 1e6, slow))
+def clock_text(t):
+    return "# Slowed down %d× · %+.1f ms from laser start (real time)" % (SLOWDOWN, t / 1e6)
 
 
 def log_text(take):
     caps = take.captions()
-    times = set(range(-LEAD_NS, take.done + 1, FRAME_NS)) | {t for t, _ in caps} | {take.done}
-    times |= {t for _, t in take.states} | {a for _, a, _ in take.pulses} | \
-        {b for _, _, b in take.pulses}
-    for t in sorted(x for x in times if -LEAD_NS <= x <= take.done):
+    times = set(range(take.start, take.end + 1, FRAME_NS)) | {t for t, _ in caps}
+    times |= {take.done, take.end} | {t for _, t in take.states} | \
+        {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
+    for t in sorted(x for x in times if take.start <= x <= take.end):
         at(take, t)
-        rr.log("clock", rr.TextDocument(clock_text(take, t), media_type=rr.MediaType.MARKDOWN))
+        rr.log("clock", rr.TextDocument(clock_text(t), media_type=rr.MediaType.MARKDOWN))
     for t, _ in caps:
         at(take, t)
         rr.log("caption", rr.TextDocument(caption_doc(take, t),
@@ -355,6 +358,18 @@ def log_text(take):
     for t, text, level in take.events():
         at(take, t)
         rr.log("events", rr.TextLog(text, level=level))
+
+
+def log_fixed_camera(close):
+    """The close-up camera, one place for the whole take (no camera move)."""
+    path = ROOT + "/camera"
+    rr.log(path, rr.Pinhole(
+        fov_y=math.radians(rp.FOV_Y_DEG), aspect_ratio=rp.CLOSEUP_ASPECT,
+        camera_xyz=rr.ViewCoordinates.RUB, image_plane_distance=0.001,
+        line_width=0.0), static=True)
+    rot = np.column_stack([close["right"], close["up"], close["back"]])
+    rr.log(path, rr.Transform3D(translation=close["position"].tolist(), mat3x3=rot),
+           static=True)
 
 
 def blueprint(take, eye, toward):
@@ -393,7 +408,7 @@ def blueprint(take, eye, toward):
         rrb.TimePanel(state="collapsed", timeline=VIDEO_TIMELINE, playback_speed=1.0,
                       play_state="paused", loop_mode="selection",
                       time_selection=rrb.components.AbsoluteTimeRange(
-                          min=0, max=take.video_end_ns())),
+                          min=video_ns(take.start), max=video_ns(take.end))),
         rrb.BlueprintPanel(state="collapsed"),
         rrb.SelectionPanel(state="collapsed"),
         collapse_panels=False,
@@ -434,8 +449,7 @@ def main(argv=None):
 
     mid = (np.array(eye) + np.array(tip)) / 2.0
     close = rp.closeup_frame(eye, toward, tool_dir, width_mm=CLOSEUP_WIDTH_MM, look_at=mid)
-    over = rp.overview_frame(close, rp.whole_arm_points(eye, [pose["joints"]]))
-    rp.log_camera(over, close, paths=[ROOT + "/camera"], dolly_s=DOLLY_S)
+    log_fixed_camera(close)
 
     spots = spot_points(take, eye, toward)
     log_spots(take, spots, tip)
@@ -444,6 +458,7 @@ def main(argv=None):
     log_chain(take)
     log_text(take)
     rr.disconnect()
+    frames = check_one_speed(FRAMES)
 
     print("laser replay: treatment pose %.3f mm from the eye (log %s mm); "
           "%d spots, %d full, %d cut"
@@ -451,9 +466,11 @@ def main(argv=None):
              log["done"]["cut"]))
     for t, c in take.captions():
         print("  %+10.3f ms  video %7.3f s  %s" % (t / 1e6, take.video_ns(t) / 1e9, c))
-    print("take %.3f s on screen (procedure %.3f s real, %.3f s on screen)"
-          % (take.video_end_ns() / 1e9, take.done / 1e9,
-             (take.video_ns(take.done) - take.video_ns(0)) / 1e9))
+    print("one speed: %d frames, every one on screen at real time x %d"
+          % (frames, SLOWDOWN))
+    print("take %.3f s real, %.3f s on screen (procedure %.3f s real, %.3f s on screen)"
+          % ((take.end - take.start) / 1e9, (video_ns(take.end) - video_ns(take.start)) / 1e9,
+             take.done / 1e9, video_ns(take.done) / 1e9))
     print("wrote %s" % a.out)
     return 0
 
