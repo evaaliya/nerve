@@ -1,6 +1,10 @@
 #!/bin/bash
-source /usr/local/qnx/env/bin/activate
-source "$HOME/qnx800/qnxsdp-env.sh"
+# The qnx-build container has a Python environment at this path; a Linux
+# host or WSL2 may not, so it is activated only when present.
+[ -f /usr/local/qnx/env/bin/activate ] && source /usr/local/qnx/env/bin/activate
+# QNX_SDP is the SDP 8.0 install directory (default ~/qnx800).
+QNX_SDP="${QNX_SDP:-$HOME/qnx800}"
+source "$QNX_SDP/qnxsdp-env.sh"
 set -eu
 
 cd "$(dirname "$0")"

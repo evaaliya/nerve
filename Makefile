@@ -1,14 +1,35 @@
 #
-# Host make orchestrates the QNX tools inside the qnx-build container
-# and the tests that run on the host.
+# Host make orchestrates the QNX tools (inside the qnx-build container,
+# or directly with QNX_BUILD=native) and the tests that run on the host.
 #
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 # The container mounts the Mac home directory at /home/$(USER).
 PROJECT_DIR := $(patsubst $(HOME)/%,/home/$(USER)/%,$(ROOT))
 
-SSH := ssh -p 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
-SCP := scp -P 2222 -i ~/.ssh/id_ed25519 -o BatchMode=yes
+# Guest address. The defaults reach the QEMU guest on this Mac through
+# the forwarded port; for another guest or a board set them on the command
+# line, e.g. make upload QNX_SSH_HOST=<address> QNX_SSH_PORT=22. The port,
+# user and key use the same names and defaults as the QEMU guide scripts.
+QNX_SSH_HOST ?= localhost
+QNX_SSH_PORT ?= 2222
+QNX_SSH_USER ?= root
+QNX_SSH_KEY  ?= $(HOME)/.ssh/id_ed25519
+# docker: build inside the qnx-build container (macOS); native: run
+# build.sh directly on a Linux host or WSL2 with the SDP installed.
+QNX_BUILD    ?= docker
+export QNX_SSH_HOST QNX_SSH_PORT QNX_SSH_USER QNX_SSH_KEY
+SSH := ssh -p $(QNX_SSH_PORT) -i $(QNX_SSH_KEY) -o BatchMode=yes
+SCP := scp -P $(QNX_SSH_PORT) -i $(QNX_SSH_KEY) -o BatchMode=yes
+GUEST := $(QNX_SSH_USER)@$(QNX_SSH_HOST)
+
+ifeq ($(QNX_BUILD),docker)
+BUILD_CMD = docker exec qnx-build "$(PROJECT_DIR)/build.sh"
+else ifeq ($(QNX_BUILD),native)
+BUILD_CMD = ./build.sh
+else
+BUILD_CMD = $(error QNX_BUILD must be docker or native (got '$(QNX_BUILD)'))
+endif
 
 .PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view
 
@@ -56,7 +77,7 @@ LASER_DIR := build/laser/runs/$(RUN_STAMP)
 
 default:
 	mkdir -p build
-	docker exec qnx-build "$(PROJECT_DIR)/build.sh"
+	$(BUILD_CMD)
 
 all: default
 
@@ -124,6 +145,7 @@ test: build/latency-report
 	./build/test-sched
 	sh tests/test_late_check.sh
 	bash tests/test_series_watchdog.sh
+	bash tests/test_guest_address.sh
 	/usr/bin/ruby tests/test_panel.rb
 	/usr/bin/ruby tests/test_arm_report.rb
 	/usr/bin/python3 tests/test_replay.py
@@ -146,59 +168,59 @@ clean:
 	rm -f my-project
 
 upload: default
-	$(SSH) root@localhost "slay -Q -f supervisor >/dev/null 2>&1 || true; slay -Q -f telemetry >/dev/null 2>&1 || true; slay -Q -f sink >/dev/null 2>&1 || true; slay -Q -f relay >/dev/null 2>&1 || true; slay -Q -f source >/dev/null 2>&1 || true"
-	$(SSH) root@localhost "slay -Q -f stall-probe >/dev/null 2>&1 || true"
-	$(SCP) ./build/source ./build/sink ./build/relay ./build/supervisor ./build/telemetry ./build/stall-probe root@localhost:/tmp/
-	$(SCP) ./scripts/qnx-scenario.sh ./scripts/qnx-late-check.sh root@localhost:/tmp/
-	$(SSH) root@localhost "chmod +x /tmp/stall-probe /tmp/qnx-late-check.sh /tmp/qnx-scenario.sh"
+	$(SSH) $(GUEST) "slay -Q -f supervisor >/dev/null 2>&1 || true; slay -Q -f telemetry >/dev/null 2>&1 || true; slay -Q -f sink >/dev/null 2>&1 || true; slay -Q -f relay >/dev/null 2>&1 || true; slay -Q -f source >/dev/null 2>&1 || true"
+	$(SSH) $(GUEST) "slay -Q -f stall-probe >/dev/null 2>&1 || true"
+	$(SCP) ./build/source ./build/sink ./build/relay ./build/supervisor ./build/telemetry ./build/stall-probe $(GUEST):/tmp/
+	$(SCP) ./scripts/qnx-scenario.sh ./scripts/qnx-late-check.sh $(GUEST):/tmp/
+	$(SSH) $(GUEST) "chmod +x /tmp/stall-probe /tmp/qnx-late-check.sh /tmp/qnx-scenario.sh"
 
 run: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND)'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND)'
 
 run-flood: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh flood $(FLOOD_URGENT) $(FLOOD_COMMAND) $(FLOOD_BACKGROUND) $(FLOOD_QUEUE)'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh flood $(FLOOD_URGENT) $(FLOOD_COMMAND) $(FLOOD_BACKGROUND) $(FLOOD_QUEUE)'
 
 run-kill: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh kill'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh kill'
 
 run-lock: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh lock'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh lock'
 
 run-stop: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh stop'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh stop'
 
 run-source: upload
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh source'
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/supervisor /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh source'
 
 run-dev: upload
-	$(SCP) ./scripts/qnx-dev.sh root@localhost:/tmp/qnx-dev.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-dev.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-dev.sh'
+	$(SCP) ./scripts/qnx-dev.sh $(GUEST):/tmp/qnx-dev.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-dev.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-dev.sh'
 
 run-long-flood: upload
-	$(SCP) ./scripts/qnx-long-flood.sh root@localhost:/tmp/qnx-long-flood.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-long-flood.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-long-flood.sh 60'
+	$(SCP) ./scripts/qnx-long-flood.sh $(GUEST):/tmp/qnx-long-flood.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-long-flood.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-long-flood.sh 60'
 
 run-long-live: upload
-	$(SCP) ./scripts/qnx-long-live.sh root@localhost:/tmp/qnx-long-live.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-long-live.sh /tmp/stall-probe /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-long-live.sh 600'
+	$(SCP) ./scripts/qnx-long-live.sh $(GUEST):/tmp/qnx-long-live.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-long-live.sh /tmp/stall-probe /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-long-live.sh 600'
 
 # The live network under supervisor with node kills; restarted nodes go
 # on from the books of the killed ones.
 RESTART_S ?= 300
 RESTART_PLAN ?= all
 run-live-restart: upload
-	$(SCP) ./scripts/qnx-live-restart.sh root@localhost:/tmp/qnx-live-restart.sh
+	$(SCP) ./scripts/qnx-live-restart.sh $(GUEST):/tmp/qnx-live-restart.sh
 	bash scripts/live-restart-check.sh $(RESTART_S) $(RESTART_PLAN)
 
 run-flood-hang: upload
-	$(SCP) ./scripts/qnx-flood-hang.sh root@localhost:/tmp/qnx-flood-hang.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-flood-hang.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-flood-hang.sh urgent && /tmp/qnx-flood-hang.sh mute'
+	$(SCP) ./scripts/qnx-flood-hang.sh $(GUEST):/tmp/qnx-flood-hang.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-flood-hang.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-flood-hang.sh urgent && /tmp/qnx-flood-hang.sh mute'
 
 # source must end its run when the next node takes an URGENT and never
 # answers, which the send time limit cannot free.
 run-hold-urgent: upload
-	$(SCP) ./build/hold-next ./scripts/qnx-hold-urgent.sh root@localhost:/tmp/
-	$(SSH) root@localhost 'chmod +x /tmp/hold-next /tmp/qnx-hold-urgent.sh /tmp/source; /tmp/qnx-hold-urgent.sh'
+	$(SCP) ./build/hold-next ./scripts/qnx-hold-urgent.sh $(GUEST):/tmp/
+	$(SSH) $(GUEST) 'chmod +x /tmp/hold-next /tmp/qnx-hold-urgent.sh /tmp/source; /tmp/qnx-hold-urgent.sh'
 
 panel-check: upload
 	bash scripts/panel-check.sh
@@ -207,7 +229,7 @@ scenarios: upload build/latency-report
 	bash scripts/run-scenarios.sh
 
 run-telemetry: upload
-	$(SCP) ./scripts/qnx-telemetry.sh root@localhost:/tmp/qnx-telemetry.sh
+	$(SCP) ./scripts/qnx-telemetry.sh $(GUEST):/tmp/qnx-telemetry.sh
 	./scripts/host-telemetry.py
 
 measure: upload build/latency-report
@@ -222,7 +244,7 @@ measure: upload build/latency-report
 	while [ "$$i" -le "$$n" ]; do \
 	  log=$$(printf '$(MEASURE_DIR)/calm-%02d.log' "$$i"); \
 	  set +e; \
-	  bash scripts/watchdog.sh $(MEASURE_LIMIT_S) calm-$$i $(MEASURE_DIR) $(SSH) root@localhost "$(MEASURE_ENV) chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND) $$i" > "$$log"; \
+	  bash scripts/watchdog.sh $(MEASURE_LIMIT_S) calm-$$i $(MEASURE_DIR) $(SSH) $(GUEST) "$(MEASURE_ENV) chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND) $$i" > "$$log"; \
 	  status=$$?; \
 	  set -e; \
 	  if [ "$$status" -ne 0 ]; then \
@@ -239,7 +261,7 @@ measure: upload build/latency-report
 	while [ "$$i" -le "$$n" ]; do \
 	  log=$$(printf '$(MEASURE_DIR)/flood-%02d.log' "$$i"); \
 	  set +e; \
-	  bash scripts/watchdog.sh $(MEASURE_LIMIT_S) flood-$$i $(MEASURE_DIR) $(SSH) root@localhost "$(MEASURE_ENV) chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh flood $(FLOOD_URGENT) $(FLOOD_COMMAND) $(FLOOD_BACKGROUND) $(FLOOD_QUEUE) $$i" > "$$log"; \
+	  bash scripts/watchdog.sh $(MEASURE_LIMIT_S) flood-$$i $(MEASURE_DIR) $(SSH) $(GUEST) "$(MEASURE_ENV) chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh flood $(FLOOD_URGENT) $(FLOOD_COMMAND) $(FLOOD_BACKGROUND) $(FLOOD_QUEUE) $$i" > "$$log"; \
 	  status=$$?; \
 	  set -e; \
 	  if [ "$$status" -ne 0 ]; then \
@@ -273,7 +295,7 @@ stall-check: upload build/latency-report
 	while [ "$$i" -le "$$k" ]; do \
 	  log=$$(printf '$(STALL_DIR)/free-%02d.log' "$$i"); \
 	  set +e; \
-	  $(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND)' > "$$log"; \
+	  $(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND)' > "$$log"; \
 	  status=$$?; \
 	  set -e; \
 	  if [ "$$status" -ne 0 ]; then \
@@ -290,7 +312,7 @@ stall-check: upload build/latency-report
 	while [ "$$i" -le "$$k" ]; do \
 	  log=$$(printf '$(STALL_DIR)/pinned-%02d.log' "$$i"); \
 	  set +e; \
-	  $(SSH) root@localhost 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND) pin' > "$$log"; \
+	  $(SSH) $(GUEST) 'chmod +x /tmp/qnx-scenario.sh /tmp/source /tmp/sink /tmp/relay; /tmp/qnx-scenario.sh calm $(CHAIN_URGENT) $(CHAIN_COMMAND) $(CHAIN_BACKGROUND) pin' > "$$log"; \
 	  status=$$?; \
 	  set -e; \
 	  if [ "$$status" -ne 0 ]; then \
@@ -319,15 +341,15 @@ run-arm-stop: upload
 	case '$(ARM_N)' in \
 	  ''|*[!0-9]*|0) echo "run-arm-stop: ARM_N must be a positive integer" >&2; exit 2 ;; \
 	esac
-	$(SCP) ./scripts/qnx-arm-stop.sh root@localhost:/tmp/qnx-arm-stop.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-arm-stop.sh'
+	$(SCP) ./scripts/qnx-arm-stop.sh $(GUEST):/tmp/qnx-arm-stop.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-arm-stop.sh'
 	n='$(ARM_N)'; \
 	for mode in calm flood; do \
 	  i=1; \
 	  while [ "$$i" -le "$$n" ]; do \
 	    log=$$(printf '$(ARM_DIR)/%s-%02d.log' "$$mode" "$$i"); \
 	    set +e; \
-	    bash scripts/watchdog.sh $(ARM_LIMIT_S) $$mode-$$i $(ARM_DIR) $(SSH) root@localhost "/tmp/qnx-arm-stop.sh $$mode $$i" > "$$log" 2>&1; \
+	    bash scripts/watchdog.sh $(ARM_LIMIT_S) $$mode-$$i $(ARM_DIR) $(SSH) $(GUEST) "/tmp/qnx-arm-stop.sh $$mode $$i" > "$$log" 2>&1; \
 	    status=$$?; \
 	    set -e; \
 	    if [ "$$status" -ne 0 ]; then \
@@ -351,15 +373,15 @@ run-laser: upload
 	case '$(LASER_N)' in \
 	  ''|*[!0-9]*|0) echo "run-laser: LASER_N must be a positive integer" >&2; exit 2 ;; \
 	esac
-	$(SCP) ./scripts/qnx-laser.sh root@localhost:/tmp/qnx-laser.sh
-	$(SSH) root@localhost 'chmod +x /tmp/qnx-laser.sh'
+	$(SCP) ./scripts/qnx-laser.sh $(GUEST):/tmp/qnx-laser.sh
+	$(SSH) $(GUEST) 'chmod +x /tmp/qnx-laser.sh'
 	n='$(LASER_N)'; \
 	for mode in $(LASER_MODES); do \
 	  i=1; \
 	  while [ "$$i" -le "$$n" ]; do \
 	    log=$$(printf '$(LASER_DIR)/%s-%02d.log' "$$mode" "$$i"); \
 	    set +e; \
-	    bash scripts/watchdog.sh $(LASER_LIMIT_S) $$mode-$$i $(LASER_DIR) $(SSH) root@localhost "/tmp/qnx-laser.sh $$mode $$i" > "$$log" 2>&1; \
+	    bash scripts/watchdog.sh $(LASER_LIMIT_S) $$mode-$$i $(LASER_DIR) $(SSH) $(GUEST) "/tmp/qnx-laser.sh $$mode $$i" > "$$log" 2>&1; \
 	    status=$$?; \
 	    set -e; \
 	    grep -h '^laser-run: ' "$$log" || true; \
