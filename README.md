@@ -81,6 +81,8 @@ In the live network the source closes issued numbers while it runs, so a run has
    ssh -p 2222 -i ~/.ssh/id_ed25519 root@localhost uname -a
    ```
 
+Linux, Windows (WSL2) or a real board: see [PLATFORMS.md](PLATFORMS.md).
+
 ### Commands
 
 | Command | What it does |
@@ -217,6 +219,7 @@ From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06)
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
 - Both ends of the network are simulated.
+- Tested only on macOS with QEMU. Linux, Windows (WSL2) and real boards are described in [PLATFORMS.md](PLATFORMS.md) and not tested; no times were measured on hardware.
 
 ## Repository layout
 
@@ -235,6 +238,7 @@ docker-mac/      build container
 evidence/        panel screenshot, replay snapshots
 replay/          the runs kept for the replays (arm stop, laser procedure)
 QNX_EVIDENCE.md  what ran on QNX, with output
+PLATFORMS.md     Linux, Windows (WSL2) and real boards; the guest address variables
 ```
 
 ## License
