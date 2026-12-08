@@ -127,6 +127,7 @@ test: build/latency-report
 	/usr/bin/ruby tests/test_panel.rb
 	/usr/bin/ruby tests/test_arm_report.rb
 	/usr/bin/python3 tests/test_replay.py
+	/usr/bin/python3 tests/test_laser_replay.py
 	LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 /usr/bin/ruby tests/test_scenario_report.rb
 	./build/latency-report tests/fixtures/sink-latency-a.txt \
 		tests/fixtures/sink-latency-b.txt > build/sink-latency.out
@@ -414,7 +415,7 @@ replay-view: replay-rrd
 
 # Replay of one real laser procedure run (relay B killed, the eye moves
 # while it is dead) from replay/kept-laser/; fails if the run log breaks
-# one of the replay's checks.
+# one of the replay's checks, then reads the recording back and checks it.
 LASER_REPLAY_RRD := build/replay/laser-kill-move.rrd
 
 laser-replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
@@ -422,6 +423,7 @@ laser-replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 		--log replay/kept-laser/kill-move-01.txt \
 		--faults replay/kept-laser/late-faults.txt \
 		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_RRD)
+	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_RRD)
 
 # Opens it in a Rerun window (127.0.0.1 only), paused at the start of the
 # take, before laser start, on the close-up tab; Space plays.
