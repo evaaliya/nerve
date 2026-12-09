@@ -7,6 +7,44 @@ void arm_link_init(struct arm_link *link)
     memset(link, 0, sizeof *link);
 }
 
+static void eye_read(const struct arm_link *link, struct arm_link_view *view);
+
+/* Field by field, so a reader between the two seq stores sees no torn word. */
+static void eye_store(struct arm_link *link, const struct eye_track *tr,
+                      int64_t arrived_ns)
+{
+    uint32_t seq = __atomic_load_n(&link->eye_seq, __ATOMIC_RELAXED);
+    int i;
+
+    __atomic_store_n(&link->eye_seq, seq + 1, __ATOMIC_RELAXED);
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    __atomic_store_n(&link->eye.n, tr->n, __ATOMIC_RELAXED);
+    for (i = 0; i < 2; i++) {
+        __atomic_store_n(&link->eye.issued_ns[i], tr->issued_ns[i], __ATOMIC_RELAXED);
+        __atomic_store_n(&link->eye.x_um[i], tr->x_um[i], __ATOMIC_RELAXED);
+        __atomic_store_n(&link->eye.y_um[i], tr->y_um[i], __ATOMIC_RELAXED);
+    }
+    __atomic_store_n(&link->eye_arrived_ns, arrived_ns, __ATOMIC_RELAXED);
+    __atomic_store_n(&link->eye_seq, seq + 2, __ATOMIC_RELEASE);
+}
+
+/* The receive thread is the only writer, so it reads its own copy plainly. */
+static void eye_on_urgent(struct arm_link *link, const struct signal *sig,
+                          int64_t now_ns)
+{
+    struct eye_track tr = link->eye;
+
+    if ((sig->arm.flags & SIGNAL_ARM_EYE) != 0) {
+        if (eye_track_add(&tr, sig->arm.eye_um[0], sig->arm.eye_um[1],
+                          sig->issued_ns)) {
+            eye_store(link, &tr, now_ns);
+        }
+    } else if (tr.n > 0 && sig->issued_ns > tr.issued_ns[0]) {
+        eye_track_init(&tr);
+        eye_store(link, &tr, now_ns);
+    }
+}
+
 int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
                        int64_t now_ns)
 {
@@ -16,6 +54,7 @@ int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
     if (link == NULL || sig == NULL || sig->class_id != SIGNAL_CLASS_URGENT) {
         return 0;
     }
+    eye_on_urgent(link, sig, now_ns);
     if (sig->issued_ns > __atomic_load_n(&link->urgent_issued_ns, __ATOMIC_RELAXED)) {
         __atomic_store_n(&link->urgent_issued_ns, sig->issued_ns, __ATOMIC_RELEASE);
     }
@@ -131,6 +170,7 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
                                             __ATOMIC_RELAXED);
     view->shutter_lead_ns = __atomic_load_n(&link->shutter_lead_ns,
                                             __ATOMIC_RELAXED);
+    eye_read(link, view);
     for (tries = 0; tries < 8; tries++) {
         uint32_t s0 = __atomic_load_n(&link->target_seq, __ATOMIC_ACQUIRE);
         int32_t m[ARM_JOINTS];
@@ -159,6 +199,39 @@ void arm_link_read(const struct arm_link *link, struct arm_link_view *view)
     }
     /* A writer kept the target busy; this step keeps the old target. */
     view->target_seq = 0;
+}
+
+static void eye_read(const struct arm_link *link, struct arm_link_view *view)
+{
+    int tries;
+    int i;
+
+    for (tries = 0; tries < 8; tries++) {
+        uint32_t s0 = __atomic_load_n(&link->eye_seq, __ATOMIC_ACQUIRE);
+        struct eye_track tr;
+        int64_t arrived;
+
+        if ((s0 & 1u) != 0) {
+            continue;
+        }
+        tr.n = __atomic_load_n(&link->eye.n, __ATOMIC_RELAXED);
+        for (i = 0; i < 2; i++) {
+            tr.issued_ns[i] = __atomic_load_n(&link->eye.issued_ns[i], __ATOMIC_RELAXED);
+            tr.x_um[i] = __atomic_load_n(&link->eye.x_um[i], __ATOMIC_RELAXED);
+            tr.y_um[i] = __atomic_load_n(&link->eye.y_um[i], __ATOMIC_RELAXED);
+        }
+        arrived = __atomic_load_n(&link->eye_arrived_ns, __ATOMIC_RELAXED);
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        if (__atomic_load_n(&link->eye_seq, __ATOMIC_RELAXED) != s0) {
+            continue;
+        }
+        view->eye = tr;
+        view->eye_arrived_ns = arrived;
+        view->eye_ok = 1;
+        return;
+    }
+    /* The receive thread kept the track busy; this step keeps the old one. */
+    view->eye_ok = 0;
 }
 
 void arm_drive_init(struct arm_drive *drive, int64_t now_ns)

@@ -122,10 +122,10 @@ test: build/latency-report
 		tests/test_drop_notes.c src/common/drop_notes.c
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-arm \
 		tests/test_arm.c src/common/arm_model.c src/common/arm_drive.c \
-		src/common/arm_plan.c -lm
+		src/common/arm_plan.c src/common/eye_track.c -lm
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-laser \
 		tests/test_laser.c src/common/laser_proc.c src/common/arm_model.c \
-		src/common/arm_drive.c -lm
+		src/common/arm_drive.c src/common/eye_track.c -lm
 	mkdir -p build/replay
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/replay/arm-replay-pose \
 		scripts/arm-replay-pose.c src/common/arm_model.c -lm

@@ -4,10 +4,14 @@
 /*
  * A retinal laser procedure on a fixed pattern. The arm holds the laser
  * head still at the treatment pose; a scanner inside the head places
- * the spots, so the arm does not move between them. The shutter opens
- * only while the gate is open, and closes when the eye moves, when no
- * URGENT has told the eye was steady within the URGENT deadline, or
- * when the network leaves the states that let the arm move. On silence
+ * the spots, so the arm does not move between them. The scanner follows
+ * the eye: each pulse is aimed at its spot plus where the eye is
+ * predicted to be when the pulse begins (eye_track), and the aim holds
+ * for the pulse. The shutter opens only while the gate is open, and
+ * closes when the eye moves, when the eye moves faster than the
+ * tracking may follow, when no URGENT has told the eye was steady
+ * within the URGENT deadline, or when the network leaves the states
+ * that let the arm move. On silence
  * a timer outside this module closes it (arm_link_on_shutter_timer);
  * the model step closes it only if that timer has not.
  * No QNX headers and no clock: the caller passes the time, as in
@@ -15,6 +19,7 @@
  */
 
 #include "arm_drive.h"
+#include "eye_track.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -29,6 +34,10 @@
 #define LASER_GAP_NS 30000000LL
 /* The head counts as in place within this of the treatment distance. */
 #define LASER_POSE_TOL_M 0.0001
+/* About 7 degrees/s at 0.29 mm per degree, below the 10 degrees/s a saccade starts at. */
+#define LASER_TRACK_MAX_UM_S 2000
+/* A quarter of a 200 um spot and an eighth of the 400 um spacing. */
+#define LASER_AIM_TOL_UM 50
 
 enum laser_phase {
     LASER_IDLE = 0,
@@ -60,7 +69,9 @@ enum laser_event_kind {
     /* The arm was sent elsewhere before the pattern was finished. */
     LASER_EV_ABORT = 8,
     /* No URGENT told the eye was steady within the URGENT deadline. */
-    LASER_EV_SILENT = 9
+    LASER_EV_SILENT = 9,
+    /* The eye moved faster than LASER_TRACK_MAX_UM_S. */
+    LASER_EV_FAST = 10
 };
 
 struct laser_event {
@@ -84,6 +95,8 @@ struct laser_event {
     int64_t age_ns;
     /* LASER_EV_SILENT: 1 when the shutter timer closed it, 0 the model step. */
     int by_timer;
+    /* LASER_EV_FAST: the eye's speed from the two newest positions, um/s. */
+    int64_t speed_um_s;
 };
 
 #define LASER_EVENTS_MAX 8
@@ -107,6 +120,17 @@ struct laser_proc {
     /* When each spot's pulse began and ended (0 when it had none). */
     int64_t spot_start_ns[LASER_SPOTS];
     int64_t spot_end_ns[LASER_SPOTS];
+    /*
+     * Where the eye was predicted to be when each spot's pulse began, um:
+     * the scanner aimed at the spot plus this for the whole pulse.
+     */
+    int32_t aim_x_um[LASER_SPOTS];
+    int32_t aim_y_um[LASER_SPOTS];
+    /* The eye positions as last read whole, and when the newest arrived. */
+    struct eye_track eye;
+    int64_t eye_arrived_ns;
+    /* 1 while the eye moves faster than LASER_TRACK_MAX_UM_S. */
+    int last_fast;
     /* The pulse now open. */
     int pulse_on;
     int64_t pulse_start_ns;
@@ -126,6 +150,9 @@ struct laser_proc {
     int twice;
     int while_eye_moved;
     int while_state_bad;
+    int while_fast;
+    /* Times the speed closed the gate (LASER_EV_FAST). */
+    int fast_closes;
     int eye_events;
     int64_t max_exposure_ns;
     int64_t max_allowed_ns;
@@ -173,9 +200,13 @@ void laser_spot_xy(int n, int *x_um, int *y_um);
  */
 int laser_head_in_place(const struct arm_state *arm);
 
+/* 1 when the eye moves faster than LASER_TRACK_MAX_UM_S by the two newest positions. */
+int laser_eye_fast(const struct laser_proc *lp);
+
 /*
  * 1 when a pulse may go on: the head is in place, the eye has not moved
- * (zone clear), the tracker was heard, and the state is ok. A pulse
+ * (zone clear), it does not move too fast, the tracker was heard, and
+ * the state is ok. A pulse
  * begins only if, in addition, the tracker stays heard until the next
  * step, so the shutter timer does not cut a pulse just begun.
  */
@@ -197,6 +228,14 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
  * -1 if it does not fit.
  */
 int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap);
+
+/*
+ * Where each pulse was aimed, on the model clock, for a check outside
+ * the sink: "sink: laser aim NN:START-END:X,Y ...", X,Y the predicted
+ * eye offset in um (without the spot's own place), ending in a newline.
+ * -1 if it does not fit.
+ */
+int laser_aim_line(const struct laser_proc *lp, char *buf, size_t cap);
 
 /*
  * How long the laser was allowed to fire between from_ns and to_ns,

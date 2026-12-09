@@ -11,6 +11,7 @@
  */
 
 #include "arm_model.h"
+#include "eye_track.h"
 #include "signal_msg.h"
 
 #include <stdint.h>
@@ -49,6 +50,13 @@ struct arm_link {
     /* From the same COMMAND as the target: the laser is asked for, since when. */
     int laser_on;
     int64_t laser_start_ns;
+    /*
+     * Eye positions from URGENT with SIGNAL_ARM_EYE, and when the newest
+     * arrived. Odd eye_seq while they are being written.
+     */
+    uint32_t eye_seq;
+    struct eye_track eye;
+    int64_t eye_arrived_ns;
 };
 
 struct arm_link_view {
@@ -67,6 +75,10 @@ struct arm_link_view {
     double target[ARM_JOINTS];
     int laser_on;
     int64_t laser_start_ns;
+    /* 1 when eye and eye_arrived_ns were read whole; 0 keeps the last ones. */
+    int eye_ok;
+    struct eye_track eye;
+    int64_t eye_arrived_ns;
 };
 
 /* Nobody in the zone, state not yet ok (the arm is held), no target. */
@@ -76,7 +88,9 @@ void arm_link_init(struct arm_link *link);
  * An URGENT arrived at now_ns. A zone flag from an URGENT issued before
  * the one that last set the zone is ignored (two source threads may
  * race). 1 when this URGENT turned the zone on (the brake time is
- * now_ns), 0 otherwise.
+ * now_ns), 0 otherwise. An URGENT with SIGNAL_ARM_EYE adds its eye
+ * position to the track; a newer one without it empties the track (the
+ * positions are offsets from one laser start).
  */
 int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
                        int64_t now_ns);

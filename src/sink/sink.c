@@ -669,6 +669,13 @@ static void write_laser(const struct laser_event *ev, int n)
                 (void)write(STDOUT_FILENO,
                             "sink: laser allowed line did not fit\n", 37);
             }
+            w = laser_aim_line(&g_laser, pulses, sizeof pulses);
+            if (w > 0) {
+                (void)write(STDOUT_FILENO, pulses, (size_t)w);
+            } else {
+                (void)write(STDOUT_FILENO,
+                            "sink: laser aim line did not fit\n", 33);
+            }
         }
     }
 }

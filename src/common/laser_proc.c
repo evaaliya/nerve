@@ -64,12 +64,27 @@ int64_t laser_silent_close(const struct arm_link_view *view, int64_t now_ns,
     return now_ns;
 }
 
+int laser_eye_fast(const struct laser_proc *lp)
+{
+    return lp != NULL && eye_track_speed(&lp->eye) > (double)LASER_TRACK_MAX_UM_S;
+}
+
 int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
                const struct arm_state *arm, int64_t now_ns)
 {
-    (void)lp;
     return laser_head_in_place(arm) && !view->person_in && view->state_ok &&
-           laser_tracker_heard(view, now_ns);
+           !laser_eye_fast(lp) && laser_tracker_heard(view, now_ns);
+}
+
+static int32_t round_um(double um)
+{
+    if (um >= 2147483647.0) {
+        return INT32_MAX;
+    }
+    if (um <= -2147483648.0) {
+        return INT32_MIN;
+    }
+    return (int32_t)(um < 0.0 ? um - 0.5 : um + 0.5);
 }
 
 /*
@@ -195,6 +210,9 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     int by_timer = 0;
     int64_t silent_ns = -1;
     int gate_now;
+    int fast;
+    int fast_now;
+    int64_t fast_ns = -1;
 
     /* A failed read of the target (seq 0) says nothing about the laser. */
     if (view->target_seq != 0) {
@@ -219,6 +237,11 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     }
     if (lp->phase != LASER_RUNNING) {
         return n;
+    }
+    /* A track the receive thread kept busy this step stays as it was. */
+    if (view->eye_ok) {
+        lp->eye = view->eye;
+        lp->eye_arrived_ns = view->eye_arrived_ns;
     }
 
     /*
@@ -245,6 +268,19 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         }
         if (silent_ns < close_ns) {
             close_ns = silent_ns;
+        }
+    }
+    /* Too fast closes when the position that showed it arrived. */
+    fast = laser_eye_fast(lp);
+    fast_now = fast && !lp->last_fast;
+    lp->last_fast = fast;
+    if (fast_now) {
+        fast_ns = lp->eye_arrived_ns;
+        if (fast_ns <= 0 || fast_ns > now_ns) {
+            fast_ns = now_ns;
+        }
+        if (fast_ns < close_ns) {
+            close_ns = fast_ns;
         }
     }
     /*
@@ -328,6 +364,20 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
+    if (fast_now) {
+        memset(&ev, 0, sizeof ev);
+        ev.kind = LASER_EV_FAST;
+        ev.spot = lp->next + 1;
+        ev.close_ns = fast_ns;
+        ev.speed_um_s = (int64_t)(eye_track_speed(&lp->eye) + 0.5);
+        if (lp->pulse_on) {
+            ev.cut = 1;
+            end_pulse(lp, fast_ns, 0);
+        }
+        lp->fast_closes++;
+        lp->held = 1;
+        emit(out, cap, &n, &ev);
+    }
     if (lp->pulse_on && !laser_gate(lp, view, arm, now_ns)) {
         /* Neither the eye nor the state: the head left its place. */
         memset(&ev, 0, sizeof ev);
@@ -342,9 +392,15 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         room_for_a_step(lp, view, now_ns) &&
         (!lp->have_last || now_ns - lp->last_end_ns >= LASER_GAP_NS)) {
         int i = lp->next;
+        double ax;
+        double ay;
 
         lp->pulse_on = 1;
         lp->pulse_start_ns = now_ns;
+        /* The scanner aims at the spot plus the eye as predicted now. */
+        eye_track_predict(&lp->eye, now_ns, &ax, &ay);
+        lp->aim_x_um[i] = round_um(ax);
+        lp->aim_y_um[i] = round_um(ay);
         lp->pulses[i]++;
         if (lp->pulses[i] > 1) {
             lp->twice++;
@@ -355,6 +411,9 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         }
         if (!view->state_ok) {
             lp->while_state_bad++;
+        }
+        if (laser_eye_fast(lp)) {
+            lp->while_fast++;
         }
         if (lp->held) {
             lp->held = 0;
@@ -404,6 +463,40 @@ int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap)
         }
         w = snprintf(buf + used, cap - used, " %02d:%lld-%lld", i + 1,
                      (long long)lp->spot_start_ns[i], (long long)lp->spot_end_ns[i]);
+        if (w < 0 || (size_t)w >= cap - used) {
+            return -1;
+        }
+        used += (size_t)w;
+    }
+    if (used + 2 > cap) {
+        return -1;
+    }
+    buf[used++] = '\n';
+    buf[used] = '\0';
+    return (int)used;
+}
+
+int laser_aim_line(const struct laser_proc *lp, char *buf, size_t cap)
+{
+    size_t used;
+    int w;
+    int i;
+
+    if (lp == NULL || buf == NULL || cap == 0) {
+        return -1;
+    }
+    w = snprintf(buf, cap, "sink: laser aim");
+    if (w < 0 || (size_t)w >= cap) {
+        return -1;
+    }
+    used = (size_t)w;
+    for (i = 0; i < LASER_SPOTS; i++) {
+        if (lp->pulses[i] == 0) {
+            continue;
+        }
+        w = snprintf(buf + used, cap - used, " %02d:%lld-%lld:%ld,%ld", i + 1,
+                     (long long)lp->spot_start_ns[i], (long long)lp->spot_end_ns[i],
+                     (long)lp->aim_x_um[i], (long)lp->aim_y_um[i]);
         if (w < 0 || (size_t)w >= cap - used) {
             return -1;
         }
@@ -541,6 +634,20 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                          "the %s\n",
                          ev->spot, ms(ev->age_ns), limit,
                          ev->by_timer ? "shutter timer" : "model step");
+        }
+        break;
+    case LASER_EV_FAST:
+        if (ev->cut) {
+            w = snprintf(buf, cap,
+                         "sink: laser shutter closed during spot %02d: eye moving "
+                         "fast, %lld um/s (limit %d um/s)\n"
+                         "sink: laser held: eye moving fast\n",
+                         ev->spot, (long long)ev->speed_um_s, LASER_TRACK_MAX_UM_S);
+        } else {
+            w = snprintf(buf, cap,
+                         "sink: laser held before spot %02d: eye moving fast, "
+                         "%lld um/s (limit %d um/s)\n",
+                         ev->spot, (long long)ev->speed_um_s, LASER_TRACK_MAX_UM_S);
         }
         break;
     case LASER_EV_RESUMED:
