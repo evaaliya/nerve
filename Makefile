@@ -76,7 +76,7 @@ ARM_DIR := build/arm/runs/$(RUN_STAMP)
 # Laser series: LASER_N runs in each of LASER_MODES.
 LASER_N ?= 1
 LASER_LIMIT_S ?= 120
-LASER_MODES ?= calm flood kill kill-move drift drift-flood
+LASER_MODES ?= calm flood kill kill-move shake shake-flood
 LASER_DIR := build/laser/runs/$(RUN_STAMP)
 
 default:
@@ -372,8 +372,8 @@ run-arm-stop: upload
 # The retinal laser procedure: the arm holds the head at the treatment
 # pose, the sink fires 25 spots, and "eye moved" closes the shutter.
 # LASER_N runs in each of LASER_MODES: calm, flood, kill (relay B killed),
-# kill-move (the eye moves while relay B is dead), drift and drift-flood
-# (the eye drifts and jumps; each pulse is aimed at the predicted eye).
+# kill-move (the eye moves while relay B is dead), shake and shake-flood
+# (the eye shakes all the time; the aim follows it through every pulse).
 # Logs in
 # build/laser/runs/<time>/; build/laser/latest points there.
 run-laser: upload
@@ -403,6 +403,14 @@ run-laser: upload
 	  done; \
 	done
 	grep -h '^laser-run: ' $(LASER_DIR)/*.log | tee $(LASER_DIR)/table.txt
+	@# A run has only about 5 microsaccades over its pattern, so the
+	@# moving shots are asked of the series: at least 5 over all shake runs.
+	@awk '$$3 == "shake" || $$3 == "shake-flood" { n++; for (i = 1; i < NF; i++) if ($$i == "moving_shots") sum += $$(i + 1) } \
+	  END { if (!n) exit 0; \
+	        printf "run-laser: moving shots over %d shake runs %d (need at least 5)\n", n, sum; \
+	        if (sum < 5) { print "run-laser: FAIL the series fired fewer than 5 full pulses while the eye moved"; exit 1 } }' \
+	  $(LASER_DIR)/table.txt > $(LASER_DIR)/series.txt; \
+	  status=$$?; cat $(LASER_DIR)/series.txt; cat $(LASER_DIR)/series.txt >> $(LASER_DIR)/table.txt; exit $$status
 
 # Telemetry gives the arm to a client that sends "arm".
 arm-telemetry-check: upload
