@@ -330,6 +330,9 @@ void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
         if (ctl->person_in) {
             out->flags = SIGNAL_ARM_PERSON_IN;
         }
+        if (ctl->laser_on) {
+            out->flags |= SIGNAL_ARM_EYE;
+        }
         out->event_ns = ctl->person_event_ns;
         return;
     }
@@ -365,6 +368,31 @@ void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
         out->joint_mrad[1] = to_mrad(ARM_HOME_Q2);
         out->joint_mrad[2] = to_mrad(ARM_HOME_Q3);
     }
+}
+
+static int32_t round_um(double um)
+{
+    if (um >= (double)INT32_MAX) {
+        return INT32_MAX;
+    }
+    if (um <= (double)INT32_MIN) {
+        return INT32_MIN;
+    }
+    return (int32_t)(um < 0.0 ? um - 0.5 : um + 0.5);
+}
+
+void source_ctl_stamp_eye(const struct eye_model *eye, int64_t issued_ns,
+                          struct signal_arm *arm)
+{
+    double x;
+    double y;
+
+    if (eye == NULL || arm == NULL || (arm->flags & SIGNAL_ARM_EYE) == 0) {
+        return;
+    }
+    eye_model_at(eye, issued_ns, &x, &y);
+    arm->eye_um[0] = round_um(x);
+    arm->eye_um[1] = round_um(y);
 }
 
 _Static_assert(SOURCE_URGENT_PERIOD_NS % SOURCE_TICK_NS == 0,

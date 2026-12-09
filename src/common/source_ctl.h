@@ -116,13 +116,22 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);
 
 /*
- * The arm part of the next signal of class_id. URGENT: the zone sensor.
+ * The arm part of the next signal of class_id. URGENT: the zone sensor,
+ * and SIGNAL_ARM_EYE while the laser is asked for (source_ctl_stamp_eye
+ * fills eye_um once the issue time is known).
  * COMMAND: the joint target of the plan; the cycle plan turns to the
  * other leg each time. Other classes carry nothing. A NULL ctl or out
  * leaves out zeroed when out is given.
  */
 void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
                             struct signal_arm *out);
+
+/*
+ * An URGENT payload with SIGNAL_ARM_EYE gets the eye at issued_ns from
+ * eye (a copy taken with the payload). Other payloads are unchanged.
+ */
+void source_ctl_stamp_eye(const struct eye_model *eye, int64_t issued_ns,
+                          struct signal_arm *arm);
 
 void source_ctl_note_issued(struct source_control *ctl, uint32_t class_id);
 

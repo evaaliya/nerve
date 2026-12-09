@@ -289,7 +289,7 @@ static int load_issued(struct issued_item *items, unsigned *count,
 }
 
 static int send_one(int coid, uint64_t number, uint32_t class_id,
-                    const struct signal_arm *arm);
+                    const struct signal_arm *arm, const struct eye_model *eye);
 
 static int send_recorded(int coid, struct signal_manifest *manifest,
                          unsigned long *recorded, uint64_t *number,
@@ -299,7 +299,7 @@ static int send_recorded(int coid, struct signal_manifest *manifest,
         pause_gap(gap_ms);
     }
     if (*recorded >= SIGNAL_MANIFEST_CAP ||
-        send_one(coid, *number, class_id, NULL) != 0) {
+        send_one(coid, *number, class_id, NULL, NULL) != 0) {
         return -1;
     }
     ctl_lock();
@@ -314,7 +314,7 @@ static int send_recorded(int coid, struct signal_manifest *manifest,
 }
 
 static int send_one(int coid, uint64_t number, uint32_t class_id,
-                    const struct signal_arm *arm)
+                    const struct signal_arm *arm, const struct eye_model *eye)
 {
     struct signal_message message;
     struct signal_reply reply;
@@ -338,6 +338,8 @@ static int send_one(int coid, uint64_t number, uint32_t class_id,
     message.body.deadline_ns = signal_class_deadline_ns(class_id);
     if (arm != NULL) {
         message.body.arm = *arm;
+        /* The eye where it was at this issue time, not when the payload was made. */
+        source_ctl_stamp_eye(eye, message.body.issued_ns, &message.body.arm);
     }
     if (message.body.deadline_ns < 0) {
         fprintf(stderr, "source: class %u has no deadline\n", class_id);
@@ -1037,6 +1039,7 @@ static void print_person_plan(void)
 static int issue_live(uint32_t class_id, uint32_t extra_flags)
 {
     struct signal_arm arm;
+    struct eye_model eye;
     uint64_t number;
     int coid;
     int rc;
@@ -1055,6 +1058,7 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
     ctl_lock();
     source_ctl_note_issued(&g_ctl, class_id);
     source_ctl_arm_payload(&g_ctl, class_id, &arm);
+    eye = g_ctl.eye;
     ctl_unlock();
     arm.flags |= extra_flags;
     if (class_id == SIGNAL_CLASS_URGENT) {
@@ -1088,7 +1092,7 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
      */
     pthread_mutex_unlock(&g_issue_lock);
     __atomic_store_n(&g_timer_send_since_ns, monotonic_ns(), __ATOMIC_RELEASE);
-    rc = send_one(coid, number, class_id, &arm);
+    rc = send_one(coid, number, class_id, &arm, &eye);
     __atomic_store_n(&g_timer_send_since_ns, 0, __ATOMIC_RELEASE);
     if (rc == 1) {
         char what[96];

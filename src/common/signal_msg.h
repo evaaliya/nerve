@@ -41,11 +41,18 @@ enum signal_verdict {
  * it, so the sink starts a procedure once per new start time.
  */
 #define SIGNAL_ARM_LASER 8u
+/*
+ * Set on an URGENT while the laser procedure is asked for: eye_um holds
+ * where the eye was at issued_ns, x and y in um on the retina, as an
+ * offset from where it was at "laser start".
+ */
+#define SIGNAL_ARM_EYE 16u
 
 struct signal_arm {
     uint32_t flags;
     int32_t joint_mrad[3];
     int64_t event_ns;
+    int32_t eye_um[2];
 };
 
 struct signal {
