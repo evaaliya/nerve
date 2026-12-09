@@ -11,6 +11,11 @@ One exception, and only when the sink says so: the pulse that was
 running when the eye moved and that the sink cut with "eye moved" may
 reach past the move, by the exposure the sink logged and less than the
 URGENT deadline; the allowed interval it was in ends where it ends.
+When the source printed its eye model (the drift modes), the aim error
+of every full pulse is computed again from that model and the sink's aim
+line, by the rule the laser script uses, and must agree with the
+script's "laser: aim error" lines to 0.1 um; so must the error without
+tracking.
 scripts/laser_replay_rrd.py turns the result into a .rrd.
 
 Time: integer ns of the guest's CLOCK_MONOTONIC as the journal prints
@@ -19,9 +24,14 @@ Some lines carry whole ms of the same clock only ("sink: state X at N ms",
 "laser: killed relay-b at_ms N"); they are used as N * 1e6 ns.
 """
 
+import math
 import re
 
 SPOTS = 25
+# The eye's jump takes this long (src/common/eye_model.h, EYE_JUMP_NS).
+EYE_JUMP_NS = 300_000_000
+# The aim error from the log and from the model agree to this (um).
+AIM_TOLERANCE_UM = 0.1
 
 
 class LaserReplayError(Exception):
@@ -78,6 +88,7 @@ def parse_lines(lines):
     log["eye_cuts"] = []
     log["silences"] = []
     log["resumed"] = []
+    log["fast_holds"] = []
     for line in sink:
         m = re.match(r"^sink: laser spot (\d+) fired \(x (-?\d+) um, y (-?\d+) um\)$", line)
         if m:
@@ -102,6 +113,12 @@ def parse_lines(lines):
             log["silences"].append({"spot": int(m.group(1)), "age_ms": m.group(2),
                                     "limit_ms": int(m.group(3)), "by": m.group(4),
                                     "cut": "during" in line})
+            continue
+        m = re.match(r"^sink: laser held before spot (\d+): eye moving fast, (\d+) um/s "
+                     r"\(limit (\d+) um/s\)$", line)
+        if m:
+            log["fast_holds"].append({"spot": int(m.group(1)), "um_s": int(m.group(2)),
+                                      "limit_um_s": int(m.group(3))})
             continue
         m = re.match(r"^sink: laser resumed at spot (\d+)$", line)
         if m:
@@ -155,6 +172,40 @@ def parse_lines(lines):
 
     log["person_in"] = events("person-in")
     log["person_out"] = events("person-out")
+
+    # The eye model (drift modes only) and where each pulse was aimed.
+    models = [m for m in (re.match(
+        r"^source: eye model drift_um_s ([0-9.]+) angle_deg (-?[0-9.]+) start_ns (\d+) "
+        r"jump_um (-?\d+) (-?\d+) jump_start_ns (-?\d+)$", l) for l in source) if m]
+    if len(models) > 1:
+        raise LaserReplayError("%d lines of eye model, need at most 1" % len(models))
+    log["eye_model"] = None
+    if models:
+        m = models[0]
+        log["eye_model"] = {"drift_um_s": float(m.group(1)), "angle_deg": float(m.group(2)),
+                            "start_ns": int(m.group(3)),
+                            "jump_um": (int(m.group(4)), int(m.group(5))),
+                            "jump_start_ns": int(m.group(6))}
+    aims = [m for m in (re.match(r"^sink: laser aim (.*)$", l) for l in sink) if m]
+    if len(aims) > 1:
+        raise LaserReplayError("%d lines of laser aim, need at most 1" % len(aims))
+    log["aim"] = {}
+    if aims:
+        for n, a, b, x, y in re.findall(r"\b(\d+):(\d+)-(\d+):(-?\d+),(-?\d+)\b",
+                                        aims[0].group(1)):
+            if int(n) in log["aim"]:
+                raise LaserReplayError("spot %s aimed twice" % n)
+            log["aim"][int(n)] = (int(a), int(b), int(x), int(y))
+    laser = sec.get("laser", [])
+    log["aim_error"] = None
+    found = [m for m in (re.match(r"^laser: aim error max ([0-9.]+) um \(limit (\d+)\)$", l)
+                         for l in laser) if m]
+    if found:
+        m = _one(laser, r"^laser: aim error max ([0-9.]+) um \(limit (\d+)\)$", "aim error")
+        u = _one(laser, r"^laser: aim error without tracking max ([0-9.]+) um$",
+                 "aim error without tracking")
+        log["aim_error"] = {"max_um": m.group(1), "limit_um": int(m.group(2)),
+                            "untracked_um": u.group(1)}
 
     kills = [int(m.group(1)) for m in
              (re.match(r"^laser: killed relay-b at_ms (\d+)$", l) for l in top) if m]
@@ -256,7 +307,101 @@ def check(log):
                                        % (a, b, t0, t1))
     if log["unaccounted"] != 0:
         raise LaserReplayError("unaccounted %d, need 0" % log["unaccounted"])
+    if log.get("eye_model"):
+        check_aim(log)
     return True
+
+
+def eye_at(log, t):
+    """Where the source's model eye is at guest time t (ns), um: (x, y).
+    The same rule as src/common/eye_model.c: a constant drift from
+    start_ns, plus the jump spread evenly over EYE_JUMP_NS from
+    jump_start_ns (none when jump_start_ns < 0)."""
+    m = log["eye_model"]
+    if m is None:
+        raise LaserReplayError("the source told no eye model")
+    if t <= m["start_ns"]:
+        return (0.0, 0.0)
+    s = (t - m["start_ns"]) / 1e9
+    a = m["angle_deg"] * math.pi / 180.0
+    f = jump_done(m, t)
+    dx, dy = m["jump_um"]
+    return (m["drift_um_s"] * s * math.cos(a) + f * dx,
+            m["drift_um_s"] * s * math.sin(a) + f * dy)
+
+
+def jump_done(m, t):
+    """How much of the jump is done at t, 0..1."""
+    tj = m["jump_start_ns"]
+    if tj < 0 or t <= tj:
+        return 0.0
+    if t >= tj + EYE_JUMP_NS:
+        return 1.0
+    return (t - tj) / EYE_JUMP_NS
+
+
+def eye_velocity(log, t):
+    """The model eye's velocity at t, um/s: (vx, vy); the same rule as
+    eye_model_speed() in src/common/eye_model.c."""
+    m = log["eye_model"]
+    if m is None or t < m["start_ns"]:
+        return (0.0, 0.0)
+    a = m["angle_deg"] * math.pi / 180.0
+    vx = m["drift_um_s"] * math.cos(a)
+    vy = m["drift_um_s"] * math.sin(a)
+    tj = m["jump_start_ns"]
+    if tj >= 0 and tj <= t < tj + EYE_JUMP_NS:
+        vx += m["jump_um"][0] / (EYE_JUMP_NS / 1e9)
+        vy += m["jump_um"][1] / (EYE_JUMP_NS / 1e9)
+    return (vx, vy)
+
+
+def aim_errors(log):
+    """(largest |aim - eye|, largest |eye|) over the full pulses, um, by
+    the laser script's rule: the eye moves in straight pieces, so over a
+    pulse the largest distance to its fixed aim is at the pulse's ends or
+    where the jump begins or ends inside it."""
+    m = log["eye_model"]
+    pulse_ns = log["started"]["pulse_ms"] * 1_000_000
+    tj = m["jump_start_ns"]
+    err = untracked = 0.0
+    full = 0
+    for n in sorted(log["aim"]):
+        a, b, x, y = log["aim"][n]
+        if b - a < pulse_ns:
+            continue
+        full += 1
+        times = [a, b] + [t for t in (tj, tj + EYE_JUMP_NS) if tj >= 0 and a < t < b]
+        for t in times:
+            ex, ey = eye_at(log, t)
+            err = max(err, math.hypot(x - ex, y - ey))
+            untracked = max(untracked, math.hypot(ex, ey))
+    return err, untracked, full
+
+
+def check_aim(log):
+    """The aim line covers the same pulses as the pulses line, and the
+    aim error and the error without tracking computed here from the
+    source's model agree with the laser script's lines (to 0.1 um)."""
+    pulses = {n: (a, b) for n, a, b in log["pulses"]}
+    aimed = {n: (a, b) for n, (a, b, _, _) in log["aim"].items()}
+    if aimed != pulses:
+        raise LaserReplayError("the aim line has %d pulses, not the pulses line's %d (or other "
+                               "times)" % (len(aimed), len(pulses)))
+    if log["aim_error"] is None:
+        raise LaserReplayError("an eye model but no 'laser: aim error' lines")
+    err, untracked, full = aim_errors(log)
+    if full != log["done"]["full"]:
+        raise LaserReplayError("%d full pulses in the aim line, laser done says %d"
+                               % (full, log["done"]["full"]))
+    logged = log["aim_error"]
+    if abs(err - float(logged["max_um"])) > AIM_TOLERANCE_UM:
+        raise LaserReplayError("aim error from the model %.2f um, the log says %s um"
+                               % (err, logged["max_um"]))
+    if abs(untracked - float(logged["untracked_um"])) > AIM_TOLERANCE_UM:
+        raise LaserReplayError("aim error without tracking from the model %.2f um, the log "
+                               "says %s um" % (untracked, logged["untracked_um"]))
+    return err, untracked
 
 
 def cut_by_the_move(log, n, a, b, t0):
