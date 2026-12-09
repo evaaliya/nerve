@@ -2811,7 +2811,7 @@ All 17 steps after the change, with `run-flood-hang` 30 times because the change
 - `run-telemetry`: the first run failed: one URGENT came late and the network went to SAFE while telemetry was stopped (this check has no stall probe). Repeated four times: 4 of 4 pass.
 - `series.sh 5 scenarios`: 5 of 5 (the day before, without the change, 3 of 5: S1 left NORMAL on a late signal inside a guest stop).
 - `s2-series.sh 10`: 10 of 10.
-- `run-flood-hang`: the first series stopped in its third run when the guest kernel stopped (`nto_time@337`, the same place as earlier kernel stops under emulation); the guest was restarted with the setup scripts and the series run again: 30 of 30.
+- `run-flood-hang`: the first series stopped in its third run when the guest stopped as a whole under emulation (see "The guest stops under emulation"); the guest was restarted with the setup scripts and the series run again: 30 of 30.
 - `series.sh 5 run-long-flood`, `measure` (34), `run-long-live` (PASS), `run-arm-stop` (stopped before the eye 34 of 34 calm, 34 of 34 under flood): pass.
 - `run-live-restart`: the first run failed: three late URGENTs next to a 77 ms stop were not covered by the stops the probe saw on their way (71 stops over 5 ms in that run). Repeated three times: 3 of 3 pass, every late URGENT inside a stop.
 - `unaccounted 0` in every log.
