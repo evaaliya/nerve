@@ -7,9 +7,9 @@
         --log replay/kept-laser/kill-move-01.txt \\
         --faults replay/kept-laser/late-faults.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-kill-move.rrd
-    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene drift \\
-        --log replay/kept-laser/drift-01.txt \\
-        --pose build/replay/arm-replay-pose --out build/replay/laser-drift.rrd
+    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene shake \\
+        --log replay/kept-laser/shake-02.txt \\
+        --pose build/replay/arm-replay-pose --out build/replay/laser-shake.rrd
 
 Scene "eye-moved" (calm run 2 of 2026-12-08 02:50): the arm holds the
 laser head at the treatment pose; 25 spots are fired one by one; the eye
@@ -23,14 +23,17 @@ no word from the eye tracker came for the URGENT deadline; the eye moves
 while relay B is dead, so the sink never hears it (the shutter is already
 closed); the supervisor restarts relay B and the pattern goes on.
 
-Scene "drift" (drift run 1 of 2026-12-09 22:38): the source's model eye
-drifts 300 um/s and the sink aims each spot at where the eye will be;
-the eye jumps 1000 um, the sink sees it move faster than 2000 um/s and
-the shutter stays closed until the eye is steady; the pattern goes on,
-aimed at the new place. Its main panel is the retina as the laser head's
-scanner sees it, to scale in um: the 25 spot rings ride on the model
-eye, each shot appears where the sink aimed it and the grey crosses
-where an aim without tracking would have been.
+Scene "shake" (shake run 2 of 2026-12-10 02:24): the source's model eye
+shakes the whole procedure (tremor, a wandering drift, microsaccades) and
+makes one large saccade; the source sends the eye's place every 2 ms and
+the sink sets the aim again on every sample, also during a pulse, so the
+laser fires during microsaccades and hits; it closes only when the
+expected miss is over the 50 um aim limit. The main panel is the retina
+as the laser head's scanner sees it, to scale in um: the 25 spot rings
+ride on the model eye, each pulse leaves a trail where the beam really
+went on the retina, a shot fired during a microsaccade has a blue ring
+and its miss, and grey crosses show where an aim without tracking would
+have hit. The close-up beside it turns the eye by the model.
 
 All runs are on the emulated QNX guest (replay/kept-laser/README.md).
 Everything drawn comes from the run log (scripts/laser_replay_model.py),
@@ -43,10 +46,13 @@ surface of the eye (they are really on the retina); the eye's move is
 drawn as a 3 mm shift sideways that starts at the source's "person-in"
 time and takes 20 ms, and a return that takes 20 ms and ends at its
 "person-out" time; sizes of spots, beam, indicator, contour and arrow.
-Scene "drift", retina panel: the ring radius is the 50 um aim limit; a
-shot is a burn on the retina, so it appears at its aim at the start of
-its pulse and then rides with the retina, and so does a cross; the
-velocity arrow's length is the eye's speed times ARROW_S; the dot sizes.
+Scene "shake", close-up: the eye turns about its centre by the model's
+angle (offset / EYE_UM_PER_DEG) times EYE_DRAW_GAIN, and the screen says
+so; the beam ends where the aim held then points, turned the same way;
+the times of the "eye moving fast" closes, which the sink's lines do not
+carry, are placed on the model eye (lm.fast_closes). Retina panel: the
+ring radius is the 50 um aim limit; a trail is a burn on the retina, so
+it rides with the retina, and so does a cross; widths and sizes.
 The panel's y axis points up: y is logged negated, because a Rerun 2D
 view points y down.
 
@@ -120,15 +126,25 @@ ALERT_COLOR = [255, 45, 35]
 STATE_COLOR = {"NORMAL": [70, 190, 120], "SAFE": [230, 120, 40],
                "RECOVERING": [230, 200, 60]}
 ROOT = "laser/scene"
-# Scene "drift", the retina panel (um, the scanner's coordinates).
+# Scene "shake", the close-up: the eye turns by the model, angle = the
+# eye's offset on the retina / EYE_UM_PER_DEG (src/common/eye_model.h),
+# drawn EYE_DRAW_GAIN times larger so the turn can be seen; the retina
+# panel is to scale.
+EYE_UM_PER_DEG = 290.0
+EYE_DRAW_GAIN = 5
+CLOSEUP_NOTE = "close-up: eye rotation drawn %d× larger; retina panel to scale" % EYE_DRAW_GAIN
+# A shot fired while the eye moved: its ring, its label and the contour
+# around the eye in the close-up.
+MOVING_COLOR = [90, 200, 255]
+# Scene "shake", the retina panel (um, the scanner's coordinates).
 RETINA = "retina"
 RETINA_MARGIN_UM = 200.0
-SHOT_RADIUS_UM = 16.0
+# Thicker trails of many very short segments stall the viewer's renderer.
+TRAIL_RADIUS_UM = 6.0
+RING_LINE_UM = 8.0
 CROSS_HALF_UM = 22.0
 CROSS_COLOR = [190, 192, 200, 110]
-# The velocity arrow is the eye's speed times this (s) long.
-ARROW_S = 0.12
-ARROW_COLOR = [150, 200, 255]
+SPEED_COLOR = [150, 200, 255]
 AXIS_COLOR = [90, 94, 104]
 TICK_UM = 500
 # The legend right of the frame; its labels are centred on their points.
@@ -376,92 +392,111 @@ class KillMove(Take):
                 for t, text, level in super().events()]
 
 
-class Drift(Take):
-    """The eye drifts and the aim follows it; the eye jumps, the sink sees
-    it move too fast and holds the laser; the pattern goes on at the eye's
-    new place."""
+class Shake(Take):
+    """The eye shakes the whole procedure (tremor, wandering drift,
+    microsaccades) and makes one large saccade; the aim follows every eye
+    sample, so the laser fires during microsaccades and hits; it closes
+    only when the expected miss is over the aim limit."""
 
-    scene = "drift"
-    title = "the eye drifts and jumps (drift run 1, 2026-12-09), no fault injected"
-    note = ("In the 3D view the spots are drawn on the visible surface of the eye; the "
-            "retina panel is to scale, in µm of the laser head's scanner.")
+    scene = "shake"
+    title = "the eye shakes the whole procedure (shake run 2, 2026-12-10), no fault injected"
+    note = CLOSEUP_NOTE
 
     def __init__(self, log, pose):
+        # The scene's own conditions first, so a wrong log is refused with
+        # the reason, not with the first general check it fails.
+        if log.get("shake") is None:
+            raise lm.LaserReplayError("scene shake needs the source's shake ('source: eye model "
+                                      "shake'); this run has none")
+        if not (log["aim_error"] or {}).get("moving_shots"):
+            raise lm.LaserReplayError("scene shake needs a moving shot (a full pulse with at "
+                                      "least 2 ms of the eye over 1000 um/s); the log has 0")
+        if log["silences"]:
+            raise lm.LaserReplayError("scene shake: a silence closed the shutter: %s"
+                                      % log["silences"])
         super().__init__(log, pose)
         rel = self.rel
-        model = log["eye_model"]
-        if model is None:
-            raise lm.LaserReplayError("scene drift needs the source's eye model line "
-                                      "('source: eye model'); this run has none")
-        if len(log["fast_holds"]) != 1:
-            raise lm.LaserReplayError("scene drift needs one 'eye moving fast' close, the log "
-                                      "has %d" % len(log["fast_holds"]))
-        if log["silences"]:
-            raise lm.LaserReplayError("scene drift: a silence closed the shutter: %s"
-                                      % log["silences"])
         if self.states:
-            raise lm.LaserReplayError("scene drift: the network state changed during the "
-                                      "take: %s" % self.states)
-        if rel(model["jump_start_ns"]) != self.moved:
-            raise lm.LaserReplayError("the eye model's jump starts at %d, the eye moved at %d"
-                                      % (model["jump_start_ns"], self.moved + self.zero))
-        self.fast = log["fast_holds"][0]
-        self.aim_error = log["aim_error"]
+            raise lm.LaserReplayError("scene shake: the network state changed during the take: "
+                                      "%s" % self.states)
+        # lm.check() has compared these with the laser script's lines.
+        self.aim = lm.aim_check(log)
+        self.moving = [n for n in sorted(self.aim["pulses"]) if self.aim["pulses"][n]["moving"]]
+        self.closes = [dict(c, close=rel(c["close_ns"]), open=rel(c["open_ns"]))
+                       for c in lm.fast_closes(log)]
+        model = log["eye_model"]
         self.eye_start = rel(model["start_ns"])
         self.jump_start = rel(model["jump_start_ns"])
-        self.jump_end = self.jump_start + lm.EYE_JUMP_NS
+        self.jump_end = self.jump_start + model["jump_ns"]
+        if self.jump_start != self.moved:
+            raise lm.LaserReplayError("the eye model's saccade starts at %d, the eye moved at %d"
+                                      % (model["jump_start_ns"], self.moved + self.zero))
         if self.eye_start < self.start:
             raise lm.LaserReplayError("the eye model starts %.1f ms before the take"
                                       % ((self.start - self.eye_start) / 1e6))
         self.cut_spot = None
         self.close = self.moved
-        if log["eye_cuts"]:
-            c = log["eye_cuts"][0]
-            if len(log["eye_cuts"]) != 1 or log["cut"] != [c["spot"]]:
-                raise lm.LaserReplayError("scene drift: spots cut %s, by the move %s"
-                                          % (log["cut"], log["eye_cuts"]))
-            self.cut_spot = c["spot"]
-            _, a, b = self.pulses[self.cut_spot - 1]
-            if not a < self.moved < b:
-                raise lm.LaserReplayError("spot %02d (%d-%d) was not being fired when the eye "
-                                          "moved (%d)" % (self.cut_spot, a, b, self.moved))
-            self.close = b
-        if self.resumed_spot != self.fast["spot"]:
-            raise lm.LaserReplayError("held before spot %02d for fast motion, resumed at %02d"
-                                      % (self.fast["spot"], self.resumed_spot))
-        self.check_order([("moved", self.moved), ("close", self.close),
-                          ("jump end", self.jump_end), ("steady", self.steady),
-                          ("resumed", self.resumed), ("done", self.done)])
+        self.check_order([("moved", self.moved), ("saccade end", self.jump_end),
+                          ("steady", self.steady), ("resumed", self.resumed),
+                          ("done", self.done)])
 
     def eye(self, t):
         """The model eye at replay time t, um (x, y)."""
         return lm.eye_at(self.log, t + self.zero)
 
-    def velocity(self, t):
-        return lm.eye_velocity(self.log, t + self.zero)
+    def speed(self, t):
+        return lm.eye_speed(self.log, t + self.zero)
+
+    def aim_at(self, n, t):
+        """The aim of spot n in force at replay time t, um, or None."""
+        return lm.aim_held(self.log, n, t + self.zero)
+
+    def closed_fast(self, t):
+        """The close for "eye moving fast" holding at replay time t, or None."""
+        for c in self.closes:
+            if c["close"] <= t < c["open"]:
+                return c
+        return None
+
+    def shift_mm(self, t):
+        # The eye is drawn turning by the model, not shifted sideways.
+        return 0.0
 
     def jump_um(self):
         return int(round(math.hypot(*self.log["eye_model"]["jump_um"])))
 
+    def done_caption(self):
+        d = self.log["done"]
+        return ("done: %d spots, %d full, %d cut, none during the large saccade"
+                % (d["spots"], d["full"], d["cut"]))
+
+    def moving_caption(self, n):
+        p = self.aim["pulses"][n]
+        return ("spot %02d fired while the eye moved %.0f µm/s: miss %.1f µm (limit %d)"
+                % (n, p["top_um_s"], p["miss"], self.log["aim_error"]["limit_um"]))
+
     def captions(self):
-        m = self.log["eye_model"]
-        e = self.aim_error
-        return [
+        e = self.log["aim_error"]
+        sample = "%g" % float(self.log["eye_sample_ms"])
+        out = [
             self.lead_caption(),
-            (0, "laser start: %d spots, %d ms each — the eye drifts %g µm/s; each spot is "
-             "aimed at where the eye will be"
-             % (self.log["started"]["spots"], self.log["started"]["pulse_ms"],
-                m["drift_um_s"])),
-            (self.close, "eye jumps %d µm: moving %d µm/s, over %d: shutter closed"
-             % (self.jump_um(), self.fast["um_s"], self.fast["limit_um_s"])),
-            (self.steady, "eye steady: aiming at the new position"),
+            (0, "the eye shakes all the time: tremor, drift, microsaccades; eye position every "
+             "%s ms; the aim follows every sample" % sample),
+            (self.moved, "saccade %d µm in %.0f ms"
+             % (self.jump_um(), self.log["eye_model"]["jump_ns"] / 1e6)),
+            (self.steady, "eye steady after the saccade"),
             (self.resumed, "resumed at spot %02d" % self.resumed_spot),
-            (self.done, "%s · aim error max %s µm (limit %d) · without tracking %s µm"
-             % (self.done_caption(), e["max_um"], e["limit_um"], e["untracked_um"])),
+            (self.done, "%s · moving shots %d, miss max %s µm · without tracking %s µm"
+             % (self.done_caption(), e["moving_shots"], e["moving_um"], e["untracked_um"])),
         ]
+        starts = dict((n, a) for n, a, _ in self.pulses)
+        out += [(starts[n], self.moving_caption(n)) for n in self.moving]
+        out += [(c["close"], "eye too fast: expected miss %s µm over %d, shutter closed"
+                 % (c["miss_um"], c["limit_um"])) for c in self.closes]
+        return sorted(out, key=lambda c: c[0])
 
     def standing(self):
-        return [(self.close, self.steady, "waiting for the eye to be steady")]
+        return [(self.moved, self.steady, "waiting for the eye to be steady")]
 
 
 # Every (replay, video) pair logged, for lm.check_one_speed().
@@ -523,11 +558,12 @@ def shift_side(toward):
     return eye_axes(toward)[1]
 
 
-def log_spots(take, spots, tip, side):
+def log_spots(take, spots, tip, side, beam=True):
     """Colours of the 25 spots, the beam, the cut crosses; at every change.
-    The spots ride on the eye's transform; the beam's end follows the eye."""
+    The spots ride on the eye's transform; the beam's end follows the eye.
+    beam=False: the caller draws the beam (scene shake)."""
     changes = {take.start} | {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
-    beam_moves = {t for t in take.move_frames() if firing_at(take, t)}
+    beam_moves = {t for t in take.move_frames() if firing_at(take, t)} if beam else set()
     cut = set(take.log["cut"])
     pos = [spots[n] for n in range(1, lm.SPOTS + 1)]
     _, a, b = eye_axes(np.subtract(spots[13], tip))
@@ -552,6 +588,8 @@ def log_spots(take, spots, tip, side):
                                                     colors=colors))
             rr.log(ROOT + "/eye/cut", rr.LineStrips3D(crosses, radii=[0.03],
                                                       colors=[[30, 30, 30]] * len(crosses)))
+        if not beam:
+            continue
         firing = firing_at(take, t)
         end = (np.array(spots[firing]) + side * take.shift_mm(t)).tolist() if firing else None
         rr.log(ROOT + "/beam", rr.LineStrips3D([[tip, end]] if firing else [],
@@ -596,6 +634,83 @@ def log_eye_move(take, toward, eye, close, side):
             vectors=[(a * EYE_SHIFT_MM * 3.0).tolist()] if away else [],
             radii=[0.7], colors=[ALERT_COLOR], labels=["eye moved"] if away else [],
             show_labels=True))
+
+
+def eye_turn_deg(x_um, y_um):
+    """The angle the close-up turns the eye by for an offset on the retina:
+    the model's angle (EYE_UM_PER_DEG), EYE_DRAW_GAIN times larger."""
+    return math.hypot(x_um, y_um) / EYE_UM_PER_DEG * EYE_DRAW_GAIN
+
+
+def eye_rotation(toward, x_um, y_um):
+    """3x3 rotation about the eyeball's centre that moves the front of the
+    eye toward (x, y) on the retina as seen from the laser head (a right,
+    b up), by eye_turn_deg."""
+    u, a, b = eye_axes(toward)
+    d = math.hypot(x_um, y_um)
+    if d == 0.0:
+        return np.eye(3)
+    way = (a * x_um + b * y_um) / d
+    k = rp.unit(np.cross(way, u))
+    th = math.radians(eye_turn_deg(x_um, y_um))
+    kx = np.array([[0.0, -k[2], k[1]], [k[2], 0.0, -k[0]], [-k[1], k[0], 0.0]])
+    return np.eye(3) + math.sin(th) * kx + (1.0 - math.cos(th)) * (kx @ kx)
+
+
+def shake_frames(take):
+    """Real times at which the close-up's eye is logged: every FRAME_NS of
+    the take, every pulse edge and every fast close's edges."""
+    out = set(range(take.start, take.end + 1, FRAME_NS))
+    out |= {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
+    out |= {c["close"] for c in take.closes} | {c["open"] for c in take.closes}
+    return sorted(t for t in out if take.start <= t <= take.end)
+
+
+def log_shake_eye(take, spots, tip, toward, eye, close):
+    """Scene shake, the close-up: the eye (ball and spots) turns about its
+    centre by the model; the beam ends where the aim held then points on
+    the eye (the same turn for the aim); a blue contour and a label while a
+    shot fires during a microsaccade, a red one while the gate is closed
+    for an expected miss over the limit."""
+    centre = np.array(eye) + rp.unit(toward) * rp.EYE_RADIUS_MM
+    sight = centre - np.array(close["position"])
+    dist = float(np.linalg.norm(sight))
+    v = sight / dist
+    e1 = rp.unit(np.cross(v, close["up"]))
+    e2 = np.cross(e1, v)
+    outline = rp.EYE_RADIUS_MM * dist / math.sqrt(dist ** 2 - rp.EYE_RADIUS_MM ** 2)
+    contour = circle(centre, e1, e2, outline + CONTOUR_GAP_MM)
+    label_at = (centre + e1 * (outline + 9.0) + e2 * (outline * 0.75)).tolist()
+    for t in shake_frames(take):
+        at(take, t)
+        ex, ey = take.eye(t)
+        rot = eye_rotation(toward, ex, ey)
+        rr.log(ROOT + "/eye", rr.Transform3D(translation=(centre - rot @ centre).tolist(),
+                                             mat3x3=rot))
+        n = firing_at(take, t)
+        aim = take.aim_at(n, t) if n else None
+        if aim is not None:
+            ra = eye_rotation(toward, aim[0], aim[1])
+            end = (ra @ (np.array(spots[n]) - centre) + centre).tolist()
+            rr.log(ROOT + "/beam", rr.LineStrips3D([[tip, end]], radii=[BEAM_RADIUS_MM],
+                                                   colors=[BEAM_COLOR]))
+        else:
+            rr.log(ROOT + "/beam", rr.LineStrips3D([], radii=[BEAM_RADIUS_MM],
+                                                   colors=[BEAM_COLOR]))
+        fast = take.closed_fast(t)
+        moving = n in take.moving
+        if fast:
+            color, text = ALERT_COLOR, "eye too fast: shutter closed"
+        elif moving:
+            color, text = MOVING_COLOR, "firing while the eye moves"
+        else:
+            color, text = None, None
+        rr.log(ROOT + "/contour", rr.LineStrips3D([contour] if color else [],
+                                                  radii=[CONTOUR_WIDTH_MM],
+                                                  colors=[color or MOVING_COLOR]))
+        rr.log(ROOT + "/contour_label", rr.Points3D(
+            [label_at] if text else [], radii=[0.05], colors=[color or MOVING_COLOR],
+            labels=[text] if text else [], show_labels=True))
 
 
 def log_shutter(take, pts, close):
@@ -691,12 +806,13 @@ def ring(x, y, r, n=48):
 
 def retina_frames(take):
     """Real times at which the retina panel is logged: every FRAME_NS of the
-    take and every pulse edge and model edge."""
+    take, every pulse edge, the saccade's edges and the fast closes' edges."""
     out = set(range(take.start, take.end + 1, FRAME_NS))
     out |= {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
     out |= {t for t in (take.eye_start, take.jump_start, take.jump_end)
             if take.start <= t <= take.end}
-    return sorted(out | {take.end})
+    out |= {c["close"] for c in take.closes} | {c["open"] for c in take.closes}
+    return sorted(t for t in out | {take.end} if take.start <= t <= take.end)
 
 
 def retina_bounds(take):
@@ -723,16 +839,47 @@ def retina_bounds(take):
 
 def ring_radius(take):
     """A ring is the 50 um the aim must stay within (the laser script's limit)."""
-    return float(take.aim_error["limit_um"])
+    return float(take.log["aim_error"]["limit_um"])
 
 
 def spot_color(take, n, t):
+    """Grey before its pulse, red while it fires, then orange (yellow when
+    cut); a moving shot's ring blue from the start of its pulse."""
     _, a, b = take.pulses[n - 1]
     if t < a:
         return SPOT_WAITING
+    if n in take.moving:
+        return MOVING_COLOR
     if t < b:
         return SPOT_FIRING
     return SPOT_CUT if n in take.log["cut"] else SPOT_FULL
+
+
+def trail(take, n):
+    """Where the beam went on the retina during pulse n, every 0.1 ms of
+    its pulse: (replay ns, (x, y) um in the retina's frame) with x, y =
+    spot + aim held then - eye then (the eye's transform adds the eye)."""
+    _, a, b = take.pulses[n - 1]
+    sx, sy = spot_um(take, n)
+    out = []
+    for t in range(a, b + 1, lm.AIM_STEP_NS):
+        aim = take.aim_at(n, t)
+        if aim is None:
+            continue
+        ex, ey = take.eye(t)
+        out.append((t, (sx + aim[0] - ex, sy + aim[1] - ey)))
+    return out
+
+
+LEGEND = ("spot on the retina, %d µm ring (aim limit)", "shot: where the beam went",
+          "without tracking", "fired while the eye moved")
+
+
+def legend_at(take, k):
+    """The text point of legend line k, right of the frame."""
+    _, x1, _, y1 = retina_bounds(take)
+    return scr(x1 + LEGEND_GAP_UM + LEGEND_TEXT_UM,
+               y1 - 150 - k * LEGEND_STEP_UM + LEGEND_TEXT_UP_UM)
 
 
 def log_retina_static(take, bounds):
@@ -744,15 +891,15 @@ def log_retina_static(take, bounds):
     ticks, pos, labels = [], [], []
     for v in range(int(math.ceil(x0 / TICK_UM)) * TICK_UM, int(x1) + 1, TICK_UM):
         ticks.append([scr(v, y0), scr(v, y0 + 40)])
-        pos.append(scr(v, y0 - 45))
+        pos.append(scr(v, y0 - 80))
         labels.append("%d" % v)
     for v in range(int(math.ceil(y0 / TICK_UM)) * TICK_UM, int(y1) + 1, TICK_UM):
-        if v - y0 < 150:
-            continue  # its label would sit on the x axis's first label
+        if v - y0 < 150 or y1 - v < 150:
+            continue  # its label would sit on the x axis's first label or the axis title
         ticks.append([scr(x0, v), scr(x0 + 40, v)])
         pos.append(scr(x0 - 70, v))
         labels.append("%d" % v)
-    pos += [scr((x0 + x1) / 2, y0 - 175), scr(x0 - 70, y1 + 60)]
+    pos += [scr((x0 + x1) / 2, y0 - 330), scr(x0 - 70, y1 + 110)]
     labels += ["x, µm (laser head's scanner)", "y, µm"]
     rr.log(RETINA + "/axes/ticks", rr.LineStrips2D(ticks, radii=[3.0],
                                                    colors=[AXIS_COLOR] * len(ticks)), static=True)
@@ -764,69 +911,80 @@ def log_retina_static(take, bounds):
     lx, ly, step = x1 + LEGEND_GAP_UM, y1 - 150, LEGEND_STEP_UM
     r = ring_radius(take)
     rr.log(RETINA + "/legend/ring", rr.LineStrips2D(
-        [ring(lx, ly, r * 0.8)], radii=[4.0], colors=[SPOT_FULL]), static=True)
-    rr.log(RETINA + "/legend/shot", rr.Points2D(
-        [scr(lx, ly - step)], radii=[SHOT_RADIUS_UM], colors=[SPOT_FULL]), static=True)
+        [ring(lx, ly, r), ring(lx, ly - 3 * step, r)], radii=[RING_LINE_UM],
+        colors=[SPOT_FULL, MOVING_COLOR]), static=True)
+    rr.log(RETINA + "/legend/trail", rr.LineStrips2D(
+        [[scr(lx - 30, ly - step - 8), scr(lx + 30, ly - step + 8)]],
+        radii=[TRAIL_RADIUS_UM], colors=[SPOT_FULL]), static=True)
     c = (lx, ly - 2 * step)
     h = CROSS_HALF_UM
     rr.log(RETINA + "/legend/cross", rr.LineStrips2D(
         [[scr(c[0] - h, c[1] - h), scr(c[0] + h, c[1] + h)],
          [scr(c[0] - h, c[1] + h), scr(c[0] + h, c[1] - h)]],
         radii=[4.0], colors=[CROSS_COLOR] * 2), static=True)
+    texts = [LEGEND[0] % int(r)] + list(LEGEND[1:])
     rr.log(RETINA + "/legend/text", rr.Points2D(
-        [scr(lx + LEGEND_TEXT_UM, ly - k * step + LEGEND_TEXT_UP_UM) for k in range(3)],
-        radii=[0.1] * 3,
-        colors=[[200, 202, 210]] * 3,
-        labels=["spot on the retina, %d µm ring (aim limit)" % int(r),
-                "shot, where the laser was aimed",
-                "without tracking"], show_labels=True), static=True)
+        [legend_at(take, k) for k in range(len(texts))], radii=[0.1] * len(texts),
+        colors=[[200, 202, 210]] * len(texts), labels=texts, show_labels=True), static=True)
+
+
+def speed_label(take, t):
+    """The legend's speed line at replay time t and whether it is red (the
+    gate closed for an expected miss over the limit)."""
+    v = take.speed(t)
+    c = take.closed_fast(t)
+    if c:
+        return "eye %.0f µm/s: expected miss over %d µm" % (v, c["limit_um"]), True
+    return "eye %.0f µm/s" % v, False
 
 
 def log_retina(take):
     """The retina as the laser head sees it: the rings ride on the model
-    eye (a transform), the shots and the crosses appear at their pulse and
-    then ride with the retina; the velocity arrow from the grid's centre."""
+    eye (a transform); each pulse's trail grows during the pulse where the
+    beam went on the retina, then rides with the retina; a moving shot's
+    ring is blue with its miss beside it; the grey crosses where an aim
+    without tracking would have hit."""
     r = ring_radius(take)
     rings = [ring(*spot_um(take, n), r) for n in range(1, lm.SPOTS + 1)]
     changes = {take.start} | {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
-    fast = take.fast["limit_um_s"]
-    # Where each shot and cross sits on the retina: its place in the
-    # scanner at the start of its pulse, less the eye then.
-    shot, cross = {}, {}
+    cross = {}
     for n, a, _ in take.pulses:
         ex, ey = take.eye(a)
         x, y = spot_um(take, n)
-        ax, ay = take.log["aim"][n][2:]
-        shot[n] = (x + ax - ex, y + ay - ey)
         cross[n] = (x - ex, y - ey)
+    trails = {n: trail(take, n) for n, _, _ in take.pulses}
     h = CROSS_HALF_UM
-    x0, x1, y0, y1 = retina_bounds(take)
-    speed_at = scr(x1 + LEGEND_GAP_UM + LEGEND_TEXT_UM,
-                   y1 - 150 - 3 * LEGEND_STEP_UM + LEGEND_TEXT_UP_UM)
+    speed_at = legend_at(take, len(LEGEND))
     for t in retina_frames(take):
         at(take, t)
         ex, ey = take.eye(t)
         rr.log(RETINA + "/eye", rr.Transform3D(translation=[ex, -ey, 0.0]))
-        vx, vy = take.velocity(t)
-        v = math.hypot(vx, vy)
-        rr.log(RETINA + "/velocity", rr.Arrows2D(
-            origins=[scr(ex, ey)] if v > 0 else [],
-            vectors=[scr(vx * ARROW_S, vy * ARROW_S)] if v > 0 else [],
-            radii=[7.0], colors=[ALERT_COLOR if v > fast else ARROW_COLOR], draw_order=40.0))
-        # The speed as text in the legend, not on the rings.
+        text, red = speed_label(take, t)
         rr.log(RETINA + "/speed", rr.Points2D(
-            [speed_at], radii=[0.1], colors=[ALERT_COLOR if v > fast else ARROW_COLOR],
-            labels=["arrow: eye speed %.0f µm/s (model)%s"
-                    % (v, ", over %d" % fast if v > fast else "")], show_labels=True))
+            [speed_at], radii=[0.1], colors=[ALERT_COLOR if red else SPEED_COLOR],
+            labels=[text], show_labels=True))
+        for n, a, b in take.pulses:
+            if a <= t <= b:
+                pts = [scr(*p) for s, p in trails[n] if s <= t]
+                color = spot_color(take, n, t) if n in take.moving else (
+                    SPOT_FIRING if t < b else spot_color(take, n, t))
+                rr.log(RETINA + "/eye/trails/%02d" % n, rr.LineStrips2D(
+                    [pts] if len(pts) > 1 else [], radii=[TRAIL_RADIUS_UM], colors=[color],
+                    draw_order=30.0))
         if t not in changes:
             continue
         rr.log(RETINA + "/eye/rings", rr.LineStrips2D(
-            rings, radii=[4.0], colors=[spot_color(take, n, t) for n in range(1, lm.SPOTS + 1)],
+            rings, radii=[RING_LINE_UM],
+            colors=[spot_color(take, n, t) for n in range(1, lm.SPOTS + 1)],
             draw_order=10.0))
         on = [n for n, a, _ in take.pulses if a <= t]
-        rr.log(RETINA + "/eye/shots", rr.Points2D(
-            [scr(*shot[n]) for n in on], radii=[SHOT_RADIUS_UM] * len(on),
-            colors=[spot_color(take, n, t) for n in on], draw_order=30.0))
+        shown = [n for n in take.moving if n in on]
+        rr.log(RETINA + "/eye/moving", rr.Points2D(
+            # Between two rows of rings, under its own (a label hangs below its point).
+            [scr(spot_um(take, n)[0], spot_um(take, n)[1] - r - 5) for n in shown],
+            radii=[0.1] * len(shown), colors=[MOVING_COLOR] * len(shown),
+            labels=["miss %.1f µm" % take.aim["pulses"][n]["miss"] for n in shown],
+            show_labels=True, draw_order=40.0))
         strips = []
         for n in on:
             x, y = cross[n]
@@ -857,7 +1015,7 @@ def blueprint(take, eye, toward):
         position=(np.array(eye) + back * SPOTS_VIEW_DISTANCE_MM).tolist(),
         look_target=eye, eye_up=b.tolist())
     main = rrb.Spatial3DView(
-        name="laser head and eye", origin="/" + ROOT,
+        name=CLOSEUP_NOTE if take.scene == "shake" else "laser head and eye", origin="/" + ROOT,
         eye_controls=rrb.EyeControls3D(tracking_entity="/%s/camera" % ROOT),
         background=[14, 15, 19], line_grid=False)
     spots = rrb.Spatial3DView(
@@ -868,18 +1026,18 @@ def blueprint(take, eye, toward):
         name="signal path", origin="/chain",
         visual_bounds=rrb.VisualBounds2D(x_range=[-1.6, 11.2], y_range=[-0.9, 1.9]),
         background=[14, 15, 19])
-    if take.scene == "drift":
+    if take.scene == "shake":
         x0, x1, y0, y1 = retina_bounds(take)
         retina = rrb.Spatial2DView(
             name="retina, µm (laser head's view)", origin="/" + RETINA,
             visual_bounds=rrb.VisualBounds2D(x_range=[x0 - 250, x1 + LEGEND_WIDTH_UM],
-                                             y_range=[-y1 - 120, -y0 + 430]),
+                                             y_range=[-y1 - 200, -y0 + 640]),
             background=[14, 15, 19])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
             rrb.Horizontal(retina, main, column_shares=[3, 2]),
             rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
-            row_shares=[4.8, 11, 1.4], name="close-up")
+            row_shares=[3.6, 12, 1.8], name="close-up")
     else:
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
@@ -907,8 +1065,8 @@ def blueprint(take, eye, toward):
 def make_take(scene, log, pose, faults_path):
     if scene == "eye-moved":
         return EyeMoved(log, pose)
-    if scene == "drift":
-        return Drift(log, pose)
+    if scene == "shake":
+        return Shake(log, pose)
     if not faults_path:
         raise lm.LaserReplayError("scene kill-move needs --faults")
     return KillMove(log, pose, lm.parse_faults(faults_path))
@@ -916,7 +1074,7 @@ def make_take(scene, log, pose, faults_path):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--scene", required=True, choices=("eye-moved", "kill-move", "drift"))
+    ap.add_argument("--scene", required=True, choices=("eye-moved", "kill-move", "shake"))
     ap.add_argument("--log", required=True)
     ap.add_argument("--faults", help="the run's fault marks (kill-move: late-faults.txt)")
     ap.add_argument("--pose", required=True)
@@ -954,11 +1112,15 @@ def main(argv=None):
 
     side = shift_side(toward)
     spots = spot_points(take, eye, toward)
-    log_spots(take, spots, tip, side)
-    log_eye_move(take, toward, eye, close, side)
+    if take.scene == "shake":
+        log_spots(take, spots, tip, side, beam=False)
+        log_shake_eye(take, spots, tip, toward, eye, close)
+    else:
+        log_spots(take, spots, tip, side)
+        log_eye_move(take, toward, eye, close, side)
     log_shutter(take, pts, close)
     log_chain(take)
-    if take.scene == "drift":
+    if take.scene == "shake":
         log_retina_static(take, retina_bounds(take))
         log_retina(take)
     log_text(take)

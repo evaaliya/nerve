@@ -462,9 +462,10 @@ LASER_REPLAY_A_RRD := build/replay/laser-eye-moved.rrd
 # Scene B: relay B is killed, the shutter timer closes, the eye moves
 # while relay B is dead, relay B is restarted and the pattern goes on.
 LASER_REPLAY_B_RRD := build/replay/laser-kill-move.rrd
-# Scene C: the eye drifts and the aim follows it; the eye jumps, the
-# shutter closes on fast motion, the pattern goes on at the new place.
-LASER_REPLAY_C_RRD := build/replay/laser-drift.rrd
+# Scene C: the eye shakes the whole procedure and the aim follows every
+# eye sample; the laser fires during microsaccades and hits, and closes
+# only when the expected miss is over the aim limit.
+LASER_REPLAY_C_RRD := build/replay/laser-shake.rrd
 
 laser-replay-a-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene eye-moved \
@@ -482,11 +483,11 @@ laser-replay-b-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 		replay/kept-laser/kill-move-01.txt
 
 laser-replay-c-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
-	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene drift \
-		--log replay/kept-laser/drift-01.txt \
+	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene shake \
+		--log replay/kept-laser/shake-02.txt \
 		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_C_RRD)
 	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_C_RRD) \
-		replay/kept-laser/drift-01.txt
+		replay/kept-laser/shake-02.txt
 
 # Each opens its replay in a Rerun window (127.0.0.1 only), paused at the
 # start of the take, 0.1 s of real time before laser start; Space plays.
