@@ -73,10 +73,10 @@ STALL_DIR := build/stall/runs/$(RUN_STAMP)
 ARM_N ?= 34
 ARM_LIMIT_S ?= 120
 ARM_DIR := build/arm/runs/$(RUN_STAMP)
-# Laser series: LASER_N runs each in calm, flood and kill.
+# Laser series: LASER_N runs in each of LASER_MODES.
 LASER_N ?= 1
 LASER_LIMIT_S ?= 120
-LASER_MODES ?= calm flood kill kill-move
+LASER_MODES ?= calm flood kill kill-move drift drift-flood
 LASER_DIR := build/laser/runs/$(RUN_STAMP)
 
 default:
@@ -371,8 +371,10 @@ run-arm-stop: upload
 
 # The retinal laser procedure: the arm holds the head at the treatment
 # pose, the sink fires 25 spots, and "eye moved" closes the shutter.
-# LASER_N runs in each of LASER_MODES: calm, flood, kill (relay B killed)
-# and kill-move (the eye moves while relay B is dead). Logs in
+# LASER_N runs in each of LASER_MODES: calm, flood, kill (relay B killed),
+# kill-move (the eye moves while relay B is dead), drift and drift-flood
+# (the eye drifts and jumps; each pulse is aimed at the predicted eye).
+# Logs in
 # build/laser/runs/<time>/; build/laser/latest points there.
 run-laser: upload
 	mkdir -p $(LASER_DIR)

@@ -12,6 +12,11 @@
 #          always while relay B is dead (the supervisor holds its
 #          restart for 2 s), so the sink never hears the move and only
 #          the silence closes the shutter.
+#   drift: as calm, but the simulated eye drifts at 300 um/s (about
+#          1 degree/s, the top of ordinary fixation drift) in a random
+#          direction from "laser start", and "eye moved" jumps it 1000 um
+#          in a random direction over the 300 ms to "eye steady".
+#   drift-flood: as drift, with the flood on.
 # The network runs under supervisor -L in every mode, so the modes
 # differ only in the load and the kill. Quiet logs (SIGNAL_QUIET=1).
 # The run fails when there is no "laser done", the laser stayed allowed
@@ -32,7 +37,15 @@
 # sink's pulse times (one guest clock), which also covers a move the
 # sink never heard because a relay was dead. A silence must be closed by
 # the shutter timer, not by the model step.
-#   qnx-laser.sh calm|flood|kill|kill-move [run-number]
+# The aim: each pulse is aimed at its spot plus where the sink predicted
+# the eye to be ("sink: laser aim"). The true eye comes from the
+# source's own model ("source: eye model"); the aim error of a full
+# pulse is the largest distance between its aim and the eye over the
+# pulse. It must be at most 50 um in the drift modes and 0 in the others,
+# where the eye stays still. The error without tracking (the eye's own
+# offset) is printed for comparison. No pulse may begin while the
+# model's eye moves faster than 2000 um/s (inside the jump).
+#   qnx-laser.sh calm|flood|kill|kill-move|drift|drift-flood [run-number]
 set -eu
 
 # Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
@@ -44,12 +57,16 @@ nerve_on() {
 
 mode=${1:-calm}
 case "$mode" in
-    calm | flood | kill | kill-move) ;;
+    calm | flood | kill | kill-move | drift | drift-flood) ;;
     *)
-        echo "laser: mode must be calm, flood, kill or kill-move" >&2
+        echo "laser: mode must be calm, flood, kill, kill-move, drift or drift-flood" >&2
         exit 2
         ;;
 esac
+flood=0
+case "$mode" in flood | drift-flood) flood=1 ;; esac
+drift=0
+case "$mode" in drift | drift-flood) drift=1 ;; esac
 run=${2:-1}
 bindir=/tmp
 LATE=/tmp/qnx-late-check.sh
@@ -131,7 +148,7 @@ wait_line 50 '^sink: arm at the treatment pose' /tmp/sink.out ||
     fail "the arm did not come to rest at the treatment pose within 10 s"
 grep '^sink: arm at the treatment pose' /tmp/sink.out | tail -1
 
-if [ "$mode" = flood ]; then
+if [ "$flood" -eq 1 ]; then
     echo 'flood on' > /dev/signal-source
     echo "laser: flood on"
     # The flood fills the relay queues before the procedure starts.
@@ -169,9 +186,29 @@ if [ "$kills" -eq 1 ]; then
     killer=$!
 fi
 
+# Drift direction and jump direction, 0..359 degrees, from /dev/urandom.
+if [ "$drift" -eq 1 ]; then
+    r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+    drift_deg=$((r % 360))
+    r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
+    jump_deg=$((r % 360))
+    jump=$(awk -v d="$jump_deg" 'BEGIN {
+        a = d * 3.14159265358979323846 / 180
+        x = 1000 * cos(a); y = 1000 * sin(a)
+        printf "%d %d\n", (x < 0 ? x - 0.5 : x + 0.5), (y < 0 ? y - 0.5 : y + 0.5) }')
+fi
+
 echo 'laser start' > /dev/signal-source
 echo "laser: laser start"
+if [ "$drift" -eq 1 ]; then
+    echo "eye drift 300 $drift_deg" > /dev/signal-source
+    echo "laser: eye drift 300 um/s at $drift_deg degrees"
+fi
 sleep "$eye_pause"
+if [ "$drift" -eq 1 ]; then
+    echo "eye jump $jump" > /dev/signal-source
+    echo "laser: eye jump $jump um ($jump_deg degrees)"
+fi
 echo 'eye moved' > /dev/signal-source
 echo "laser: eye moved"
 sleep 0.3
@@ -188,7 +225,7 @@ if [ "$kills" -eq 1 ]; then
     wait_line 50 '^supervisor: restarted relay-b' /tmp/supervisor.out || true
     "$LATE" fault-end kill-relay-b
 fi
-if [ "$mode" = flood ]; then
+if [ "$flood" -eq 1 ]; then
     echo 'flood off' > /dev/signal-source
 fi
 echo 'arm home' > /dev/signal-source
@@ -380,6 +417,63 @@ case "$mode" in
         check $? "the silence closed the shutter during the laser pattern (${silent_during:-none})"
         ;;
 esac
+# The aim against the source's eye model, for every full pulse. The eye
+# moves in straight pieces, so the largest distance to a fixed aim over a
+# pulse is at its ends or where the jump begins or ends inside it.
+grep '^source: eye model ' /tmp/source.out >/dev/null
+check $? "the source told its eye model"
+aim=$(awk '
+    function frac(t) {
+        if (tj < 0 || t <= tj) return 0
+        if (t >= tj + 300000000) return 1
+        return (t - tj) / 300000000
+    }
+    function ex(t) { return (t <= t0) ? 0 : v * (t - t0) / 1e9 * cos(a) + frac(t) * dx }
+    function ey(t) { return (t <= t0) ? 0 : v * (t - t0) / 1e9 * sin(a) + frac(t) * dy }
+    function hyp(x, y) { return sqrt(x * x + y * y) }
+    /^source: eye model / {
+        v = $5 + 0; a = ($7 + 0) * 3.14159265358979323846 / 180; t0 = $9 + 0
+        dx = $11 + 0; dy = $12 + 0; tj = $14 + 0; model = 1
+    }
+    /^sink: laser aim/ && model {
+        found = 1
+        jv = hyp(v * cos(a) + dx / 0.3, v * sin(a) + dy / 0.3)
+        for (i = 4; i <= NF; i++) {
+            split($i, p, ":"); split(p[2], b, "-"); split(p[3], c, ",")
+            s = b[1] + 0; e = b[2] + 0; ax = c[1] + 0; ay = c[2] + 0
+            if (tj >= 0 && s >= tj && s < tj + 300000000 && jv > 2000) fast_start++
+            if (e - s < 20000000) continue
+            full++
+            nt = 2; tt[1] = s; tt[2] = e
+            if (tj > s && tj < e) tt[++nt] = tj
+            if (tj + 300000000 > s && tj + 300000000 < e) tt[++nt] = tj + 300000000
+            for (k = 1; k <= nt; k++) {
+                d = hyp(ax - ex(tt[k]), ay - ey(tt[k]))
+                if (d > err) err = d
+                u = hyp(ex(tt[k]), ey(tt[k]))
+                if (u > un) un = u
+            }
+        }
+    }
+    END {
+        if (!found) { print "none none 0 0"; exit }
+        printf "%.1f %.1f %d %d\n", err, un, full, fast_start
+    }' /tmp/source.out /tmp/sink.out)
+aim_err=$(echo "$aim" | awk '{ print $1 }')
+untracked=$(echo "$aim" | awk '{ print $2 }')
+aim_full=$(echo "$aim" | awk '{ print $3 }')
+fast_start=$(echo "$aim" | awk '{ print $4 }')
+if [ "$drift" -eq 1 ]; then aim_limit=50; else aim_limit=0; fi
+echo "laser: aim error max ${aim_err} um (limit ${aim_limit})"
+echo "laser: aim error without tracking max ${untracked} um"
+[ "$aim_err" != none ] && [ "${aim_full:-0}" -gt 0 ] &&
+    awk -v e="$aim_err" -v l="$aim_limit" 'BEGIN { exit !(e + 0 <= l + 0) }'
+check $? "aim error of every full pulse within ${aim_limit} um (${aim_err} um over ${aim_full:-0} full pulses)"
+[ "${fast_start:-0}" -eq 0 ]
+check $? "no pulse began while the model eye moved faster than 2000 um/s (${fast_start:-none})"
+fast_closes=$(grep -c '^sink: laser .*: eye moving fast, ' /tmp/sink.out || true)
+echo "laser: fast eye closes ${fast_closes}"
+
 restarts=$(grep -c '^supervisor: restarted ' /tmp/supervisor.out || true)
 if [ "$kills" -eq 1 ]; then
     [ "$restarts" -eq 1 ] && grep '^supervisor: restarted relay-b' /tmp/supervisor.out >/dev/null
@@ -389,17 +483,17 @@ else
 fi
 
 # One line for the table of runs.
-awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v allowed="$allowed_ms" -v delay="$delay_ms" -v sd="${silent_during:-none}" -v sa="${silent_after:-none}" -v su="${silent_unexcused:-none}" -v failed="$failed" '
+awk -v mode="$mode" -v run="$run" -v eye="$eye_ms" -v allowed="$allowed_ms" -v delay="$delay_ms" -v sd="${silent_during:-none}" -v sa="${silent_after:-none}" -v su="${silent_unexcused:-none}" -v ae="${aim_err:-none}" -v ut="${untracked:-none}" -v fc="${fast_closes:-0}" -v failed="$failed" '
     /^sink: laser done:/ { full = $6; cut = $8 }
     /^sink: laser / && /eye moved/ && /exposure after the move/ {
         for (i = 1; i <= NF; i++) if ($i == "move" && $(i + 2) == "ms") ex = $(i + 1)
     }
     /^sink: unaccounted / { un = $3 }
     END {
-        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s allowed_after_ms %s urgent_delay_ms %s silent_during %s silent_unexcused %s silent_after %s unaccounted %s eye_ms %s result %s\n",
+        printf "laser-run: mode %s run %s full %s cut %s exposure_ms %s allowed_after_ms %s urgent_delay_ms %s silent_during %s silent_unexcused %s silent_after %s unaccounted %s eye_ms %s aim_err_um %s untracked_um %s fast_closes %s result %s\n",
             mode, run, full == "" ? "none" : full, cut == "" ? "none" : cut,
             ex == "" ? "none" : ex, allowed, delay, sd, su, sa,
-            un == "" ? "none" : un, eye, failed ? "FAIL" : "PASS"
+            un == "" ? "none" : un, eye, ae, ut, fc, failed ? "FAIL" : "PASS"
     }' /tmp/sink.out
 
 exit "$failed"
