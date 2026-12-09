@@ -91,6 +91,8 @@ struct sim {
     double eye_y[8];
     double eye_vx[8];
     double eye_vy[8];
+    /* 1: an eye sample every step (2 ms), as the source's eye sample timer. */
+    int samples;
 };
 
 static void eye_at(const struct sim *s, int64_t t, double *x, double *y)
@@ -228,7 +230,19 @@ static void step(struct sim *s)
         send_urgent(s, s->t - MS, s->t);
         s->last_beat = s->t;
     }
+    if (s->samples && s->link_up && s->t - s->last_beat < HEARTBEAT) {
+        send_urgent(s, s->t - MS, s->t);
+    }
     arm_link_read(&s->link, &v);
+    /* As the sink: the aim updates of the receive thread go to their pulse. */
+    {
+        struct arm_aim aim[ARM_AIM_RING];
+        int got = arm_link_take_aim(&s->link, aim, ARM_AIM_RING);
+
+        for (k = 0; k < got; k++) {
+            (void)laser_aim_note(&s->lp, aim[k].t_ns, aim[k].x_um, aim[k].y_um);
+        }
+    }
     (void)arm_drive_update(&s->drive, &v, s->t, &r);
     n = laser_update(&s->lp, &v, &s->drive.arm, s->t, ev, LASER_EVENTS_MAX);
     for (k = 0; k < n && s->n < LOG_CAP; k++) {
@@ -1120,6 +1134,156 @@ static void test_eye_still(void)
                 "none while the eye moved; no eye movement reached the sink\n");
 }
 
+/* The scanner's aim at t from spot i's updates: the last one at or before t. */
+static int aim_at(const struct laser_proc *lp, int i, int64_t t, double *x, double *y)
+{
+    int64_t best = -1;
+    int k;
+
+    for (k = 0; k < lp->aim_n[i]; k++) {
+        if (lp->aim_t_ns[i][k] <= t && lp->aim_t_ns[i][k] > best) {
+            best = lp->aim_t_ns[i][k];
+            *x = lp->aim_ux_um[i][k];
+            *y = lp->aim_uy_um[i][k];
+        }
+    }
+    return best >= 0;
+}
+
+/* (r) The eye moves 3 um/ms all the time: the aim follows it through each pulse. */
+static void test_aim_follows(void)
+{
+    static struct sim s;
+    char line[4096];
+    double worst = 0.0;
+    double held = 0.0;
+    int fewest = LASER_AIM_UPDATES_MAX;
+    int sorted = 1;
+    int64_t t0;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    s.eye_on = 1;
+    s.samples = 1;
+    eye_speed(&s, t0, 1800.0, -2400.0);
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 3000 * MS);
+    expect_protocol("follows", &s, LASER_SPOTS, 0);
+    expect_int("follows: 3 um/ms is within reach, no speed closure", s.lp.fast_closes, 0);
+    for (i = 0; i < LASER_SPOTS; i++) {
+        int64_t t;
+        int k;
+
+        if (s.lp.aim_n[i] < fewest) {
+            fewest = s.lp.aim_n[i];
+        }
+        for (k = 1; k < s.lp.aim_n[i]; k++) {
+            if (s.lp.aim_t_ns[i][k] < s.lp.spot_start_ns[i] ||
+                s.lp.aim_t_ns[i][k] >= s.lp.spot_end_ns[i]) {
+                sorted = 0;
+            }
+        }
+        for (t = s.lp.spot_start_ns[i]; t <= s.lp.spot_end_ns[i]; t += MS / 10) {
+            double ax = 0.0;
+            double ay = 0.0;
+            double ex;
+            double ey;
+
+            if (!aim_at(&s.lp, i, t, &ax, &ay)) {
+                worst = 1e9;
+                continue;
+            }
+            eye_at(&s, t, &ex, &ey);
+            if (hypot(ax - ex, ay - ey) > worst) {
+                worst = hypot(ax - ex, ay - ey);
+            }
+            if (hypot(s.lp.aim_x_um[i] - ex, s.lp.aim_y_um[i] - ey) > held) {
+                held = hypot(s.lp.aim_x_um[i] - ex, s.lp.aim_y_um[i] - ey);
+            }
+        }
+    }
+    /* One at the start, one per step, one per eye sample: about 21 per 20 ms pulse. */
+    expect_int("follows: at least 15 aim updates in every pulse", fewest >= 15, 1);
+    expect_int("follows: every update inside its own pulse", sorted, 1);
+    expect_int("follows: no update lost or over the limit",
+               s.lp.aim_overflow == 0 && s.link.aim_lost == 0, 1);
+    /*
+     * Held for at most 2 ms at 3 um/ms (6 um); positions in whole um make
+     * the speed off by up to 0.5 um/ms over up to 3 ms (1.5 um); rounding
+     * of the aim and the eye (1.4 um).
+     */
+    expect_near("follows: the aim within 10 um of the eye all through each pulse (um)",
+                worst, 0.0, 10.0);
+    expect_int("follows: the aim of the pulse start alone would miss by over 50 um",
+               held > 50.0, 1);
+    expect_int("follows: aim line of spot 25 fits",
+               laser_aim_line(&s.lp, 25, line, sizeof line) > 0, 1);
+    expect_int("follows: it starts with the spot",
+               strncmp(line, "sink: laser aim 25: ", 20), 0);
+    expect_int("follows: a spot with no pulse prints nothing", laser_aim_line(&s.lp, 0, line, sizeof line), -1);
+}
+
+/* (s) The gate: closed only when speed x (age + sample period) is over 50 um. */
+static void test_gate_rule(void)
+{
+    static struct sim s;
+    struct arm_link_view v;
+    int64_t t;
+
+    setup(&s);
+    run_until(&s, s.t + 10 * MS);
+    t = s.t;
+    arm_link_read(&s.link, &v);
+    eye_track_init(&s.lp.eye);
+    expect_near("gate: no positions, no miss", laser_expected_miss_um(&s.lp, t), 0.0, 1e-9);
+    /* 10 um/ms: two positions 2 ms apart, 20 um apart. */
+    (void)eye_track_add(&s.lp.eye, 0, 0, t - 4 * MS);
+    (void)eye_track_add(&s.lp.eye, 20, 0, t - 2 * MS);
+    expect_near("gate: 10 um/ms x (2 ms + 2 ms) = 40 um", laser_expected_miss_um(&s.lp, t), 40.0, 1e-6);
+    expect_int("gate: an expected miss of 40 um fires", laser_eye_fast(&s.lp, t), 0);
+    expect_int("gate: the gate is open at 40 um", laser_gate(&s.lp, &v, &s.drive.arm, t), 1);
+    expect_near("gate: 2 ms later, 10 um/ms x (4 ms + 2 ms) = 60 um",
+                laser_expected_miss_um(&s.lp, t + 2 * MS), 60.0, 1e-6);
+    expect_int("gate: an expected miss of 60 um closes", laser_eye_fast(&s.lp, t + 2 * MS), 1);
+    expect_int("gate: the gate is closed at 60 um",
+               laser_gate(&s.lp, &v, &s.drive.arm, t + 2 * MS), 0);
+    eye_track_init(&s.lp.eye);
+    (void)eye_track_add(&s.lp.eye, 5, 5, t - 4 * MS);
+    (void)eye_track_add(&s.lp.eye, 5, 5, t - 2 * MS);
+    expect_int("gate: a still eye never closes, however old",
+               laser_eye_fast(&s.lp, t + 30 * MS), 0);
+}
+
+/* (t) The receive thread's aim ring: in order, and a full ring counts the loss. */
+static void test_aim_ring(void)
+{
+    static struct arm_link link;
+    struct arm_aim out[ARM_AIM_RING];
+    struct signal sig;
+    int i;
+    int n;
+
+    arm_link_init(&link);
+    memset(&sig, 0, sizeof sig);
+    sig.class_id = SIGNAL_CLASS_URGENT;
+    sig.arm.flags = SIGNAL_ARM_EYE;
+    for (i = 0; i < ARM_AIM_RING + 5; i++) {
+        sig.issued_ns = (int64_t)(i + 1) * 2 * MS;
+        sig.arm.eye_um[0] = i;
+        (void)arm_link_on_urgent(&link, &sig, sig.issued_ns + MS);
+    }
+    expect_int("ring: a full ring drops the newest and counts them", (int)link.aim_lost, 5);
+    n = arm_link_take_aim(&link, out, ARM_AIM_RING);
+    expect_int("ring: the reader takes what was kept", n, ARM_AIM_RING);
+    expect_int("ring: oldest first, at its arrival time",
+               out[0].t_ns == 3 * MS && out[n - 1].t_ns == (int64_t)ARM_AIM_RING * 2 * MS + MS, 1);
+    /* 1 um per 2 ms, predicted 1 ms after the newest: half a um on. */
+    expect_int("ring: each update is the eye predicted at its arrival",
+               out[5].x_um == 6 || out[5].x_um == 5, 1);
+    expect_int("ring: empty after the take", arm_link_take_aim(&link, out, ARM_AIM_RING), 0);
+}
+
 int main(void)
 {
     test_pattern();
@@ -1140,6 +1304,9 @@ int main(void)
     test_aim_drift();
     test_fast_cut();
     test_eye_still();
+    test_aim_follows();
+    test_gate_rule();
+    test_aim_ring();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

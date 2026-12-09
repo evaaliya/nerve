@@ -769,6 +769,43 @@ int main(void)
                    source_ctl_apply(&ctl, "eye drift 300 0"), -1);
         expect_int("the counted burst ignores eye jump",
                    source_ctl_apply(&ctl, "eye jump 1 1"), -1);
+        expect_int("the counted burst ignores eye shake",
+                   source_ctl_apply(&ctl, "eye shake 5"), -1);
+    }
+
+    {
+        static struct source_control ctl;
+
+        source_ctl_init(&ctl, 1);
+        expect_int("eye shake before laser start is refused",
+                   source_ctl_apply_at(&ctl, "eye shake 7", 900000000LL), -1);
+        expect_text("it says why", ctl.error, "eye shake needs laser start first");
+        (void)source_ctl_apply(&ctl, "arm treat");
+        (void)source_ctl_apply_at(&ctl, "laser start", 1000000000LL);
+        expect_int("eye shake 7", source_ctl_apply_at(&ctl, "eye shake 7", 1100000000LL), 0);
+        expect_int("the shake runs from the command, seed 7",
+                   ctl.eye.shake && ctl.eye.seed == 7 &&
+                   ctl.eye.shake_start_ns == 1100000000LL && ctl.eye.micros > 0, 1);
+        expect_int("a second eye shake is refused",
+                   source_ctl_apply_at(&ctl, "eye shake 8", 1200000000LL), -1);
+        expect_text("it says why", ctl.error, "the eye is already shaking");
+        expect_int("eye shake off", source_ctl_apply_at(&ctl, "eye shake off", 1300000000LL), 0);
+        expect_int("off keeps the time it froze", ctl.eye.shake_end_ns == 1300000000LL, 1);
+        expect_int("a second eye shake off is refused",
+                   source_ctl_apply_at(&ctl, "eye shake off", 1400000000LL), -1);
+        expect_text("it says why", ctl.error, "the eye is not shaking");
+        expect_int("eye shake again after off",
+                   source_ctl_apply_at(&ctl, "eye shake 4294967295", 1500000000LL), 0);
+        expect_int("the largest seed is taken", ctl.eye.seed == 4294967295u, 1);
+        (void)source_ctl_apply_at(&ctl, "eye shake off", 1600000000LL);
+        expect_int("eye shake with no seed is refused", source_ctl_apply(&ctl, "eye shake"), -1);
+        expect_text("it says what it needs", ctl.error, "eye shake needs <seed 0..4294967295> or off");
+        expect_int("eye shake x is refused", source_ctl_apply(&ctl, "eye shake x"), -1);
+        expect_int("eye shake -1 is refused", source_ctl_apply(&ctl, "eye shake -1"), -1);
+        expect_int("eye shake 4294967296 is refused",
+                   source_ctl_apply(&ctl, "eye shake 4294967296"), -1);
+        expect_int("eye shake 5 6 is refused", source_ctl_apply(&ctl, "eye shake 5 6"), -1);
+        expect_int("a refused shake leaves none running", ctl.eye.shake_end_ns >= 0, 1);
     }
 
     if (failures != 0) {

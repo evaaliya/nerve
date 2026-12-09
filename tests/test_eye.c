@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int failures;
 
@@ -133,11 +134,268 @@ static void test_track(void)
     expect_int("track: two samples held", tr.n, 2);
 }
 
+#define PI_D 3.14159265358979323846
+
+/* The shake alone: the same model with the other parts taken out. */
+static struct eye_model shaken;
+static struct eye_model no_micro;
+static struct eye_model tremor_only;
+
+static void shake_setup(uint32_t seed)
+{
+    int k;
+
+    eye_model_init(&shaken);
+    eye_model_start(&shaken, T0);
+    (void)eye_model_shake(&shaken, seed, T0 + 100 * MS);
+    no_micro = shaken;
+    no_micro.micros = 0;
+    tremor_only = no_micro;
+    for (k = 0; k < tremor_only.turns; k++) {
+        tremor_only.turn[k].x_um = 0.0;
+        tremor_only.turn[k].y_um = 0.0;
+        tremor_only.turn[k].vx_um_s = 0.0;
+        tremor_only.turn[k].vy_um_s = 0.0;
+    }
+}
+
+/* The microsaccade part at t: the shake minus the same shake without them. */
+static void micro_part(int64_t t, double *x, double *y)
+{
+    double ax;
+    double ay;
+    double bx;
+    double by;
+
+    eye_model_at(&shaken, t, &ax, &ay);
+    eye_model_at(&no_micro, t, &bx, &by);
+    *x = ax - bx;
+    *y = ay - by;
+}
+
+static void test_micro_profile(void)
+{
+    const struct eye_micro *mc;
+    int64_t t0;
+    double bx;
+    double by;
+    double x;
+    double y;
+    double len;
+    double h = 0.01 * MS;
+    double x1;
+    double y1;
+    double x2;
+    double y2;
+    double peak;
+
+    shake_setup(12345);
+    expect_int("micro: the shake has microsaccades", shaken.micros > 10, 1);
+    mc = &shaken.micro[3];
+    t0 = shaken.shake_start_ns + mc->t_ns;
+    len = hypot(mc->dx_um, mc->dy_um);
+    micro_part(t0, &bx, &by);
+    micro_part(t0 + mc->dur_ns / 2, &x, &y);
+    /* dur_ns / 2 drops half a ns of an odd duration. */
+    expect_near("micro: at its middle, half the vector, x", x - bx, mc->dx_um / 2.0, 1e-3);
+    expect_near("micro: at its middle, half the vector, y", y - by, mc->dy_um / 2.0, 1e-3);
+    micro_part(t0 + mc->dur_ns, &x, &y);
+    expect_near("micro: at its end, the whole vector, x", x - bx, mc->dx_um, 1e-6);
+    expect_near("micro: at its end, the whole vector, y", y - by, mc->dy_um, 1e-6);
+    micro_part(t0 + mc->dur_ns + 50 * MS, &x, &y);
+    expect_near("micro: after it, the eye stays moved", hypot(x - bx - mc->dx_um, y - by - mc->dy_um), 0.0, 1e-6);
+    /* The step function of speed: the derivative is 0 at both ends. */
+    micro_part(t0 + (int64_t)h, &x1, &y1);
+    /* Linear would be L h / D, about 0.1 um in 10 us; the smooth start moves under 0.001 um. */
+    expect_near("micro: starts from rest (under 0.001 um in its first 10 us)", hypot(x1 - bx, y1 - by), 0.0, 1e-3);
+    micro_part(t0 + mc->dur_ns / 2 - (int64_t)h, &x1, &y1);
+    micro_part(t0 + mc->dur_ns / 2 + (int64_t)h, &x2, &y2);
+    peak = hypot(x2 - x1, y2 - y1) / (2.0 * h / 1e9);
+    expect_near("micro: top speed pi L / (2 D) at its middle (um/s)", peak,
+                PI_D * len / (2.0 * (double)mc->dur_ns / 1e9), 1.0);
+    expect_int("micro: the top speed is 2.6-26 um/ms",
+               peak >= 2600.0 && peak <= 26200.0, 1);
+}
+
+static void test_tremor(void)
+{
+    double x;
+    double y;
+    double lo = 1e9;
+    double hi = -1e9;
+    double x2;
+    double y2;
+    int64_t t;
+    int64_t base;
+
+    shake_setup(777);
+    eye_model_at(&tremor_only, tremor_only.shake_start_ns, &x, &y);
+    expect_near("tremor: 0 when the shake starts", hypot(x, y), 0.0, 1e-9);
+    base = tremor_only.shake_start_ns + 1000 * MS;
+    for (t = base; t < base + 12500000LL; t += 10000) {
+        eye_model_at(&tremor_only, t, &x, &y);
+        lo = x < lo ? x : lo;
+        hi = x > hi ? x : hi;
+    }
+    expect_near("tremor: 1 um each way, 2 um from low to high on x", hi - lo, 2.0, 1e-3);
+    eye_model_at(&tremor_only, base + 3 * MS, &x, &y);
+    eye_model_at(&tremor_only, base + 3 * MS + 12500000LL, &x2, &y2);
+    expect_near("tremor: 80 Hz, the same place 12.5 ms later", hypot(x2 - x, y2 - y), 0.0, 1e-6);
+    expect_near("tremor: top speed 2 pi 80 um/s on one axis or less",
+                eye_model_speed(&tremor_only, base + 5 * MS) <= 2.0 * PI_D * 80.0 * sqrt(2.0) + 1e-6, 1.0, 0.0);
+}
+
+static void test_seed(void)
+{
+    static struct eye_model a;
+    static struct eye_model b;
+    static struct eye_model c;
+    int same = 1;
+    int k;
+
+    eye_model_init(&a);
+    eye_model_start(&a, T0);
+    (void)eye_model_shake(&a, 42, T0 + 5 * MS);
+    eye_model_init(&b);
+    eye_model_start(&b, T0 + 7 * MS);
+    (void)eye_model_shake(&b, 42, T0 + 50 * MS);
+    eye_model_init(&c);
+    eye_model_start(&c, T0);
+    (void)eye_model_shake(&c, 43, T0 + 5 * MS);
+    same = a.turns == b.turns && a.micros == b.micros &&
+           a.phase_x == b.phase_x && a.phase_y == b.phase_y;
+    for (k = 0; same && k < a.turns; k++) {
+        same = memcmp(&a.turn[k], &b.turn[k], sizeof a.turn[k]) == 0;
+    }
+    for (k = 0; same && k < a.micros; k++) {
+        same = memcmp(&a.micro[k], &b.micro[k], sizeof a.micro[k]) == 0;
+    }
+    expect_int("seed: the same seed lays out the same shake", same, 1);
+    expect_int("seed: another seed lays out another one",
+               a.micro[0].t_ns != c.micro[0].t_ns || a.micro[0].dx_um != c.micro[0].dx_um, 1);
+    {
+        double ax;
+        double ay;
+        double bx;
+        double by;
+
+        eye_model_at(&a, a.shake_start_ns + 1234 * MS, &ax, &ay);
+        eye_model_at(&b, b.shake_start_ns + 1234 * MS, &bx, &by);
+        expect_near("seed: the same eye at the same time after the shake began",
+                    hypot(ax - bx, ay - by), 0.0, 1e-9);
+    }
+}
+
+static void test_wander(void)
+{
+    int k;
+    int ok_turn = 1;
+    int ok_join = 1;
+    int ok_micro = 1;
+    int64_t last = 0;
+    double sx;
+    double sy;
+    double x;
+    double y;
+
+    shake_setup(2026);
+    for (k = 0; k < shaken.turns; k++) {
+        const struct eye_turn *tn = &shaken.turn[k];
+
+        if (fabs(hypot(tn->vx_um_s, tn->vy_um_s) - 300.0) > 1e-6) {
+            ok_turn = 0;
+        }
+        if (k > 0) {
+            int64_t gap = tn->t_ns - shaken.turn[k - 1].t_ns;
+            double ex = shaken.turn[k - 1].x_um + shaken.turn[k - 1].vx_um_s * (double)gap / 1e9;
+            double ey = shaken.turn[k - 1].y_um + shaken.turn[k - 1].vy_um_s * (double)gap / 1e9;
+
+            if (gap < EYE_TURN_MIN_NS || gap > EYE_TURN_MAX_NS) {
+                ok_turn = 0;
+            }
+            if (hypot(ex - tn->x_um, ey - tn->y_um) > 1e-6) {
+                ok_join = 0;
+            }
+        }
+    }
+    expect_int("wander: 300 um/s, a new direction every 100-300 ms", ok_turn, 1);
+    expect_int("wander: no step where the direction turns", ok_join, 1);
+    for (k = 0; k < shaken.micros; k++) {
+        const struct eye_micro *mc = &shaken.micro[k];
+        double len = hypot(mc->dx_um, mc->dy_um);
+        int64_t gap = mc->t_ns - last;
+
+        if (gap < EYE_MICRO_GAP_MIN_NS || gap > EYE_MICRO_GAP_MAX_NS || len < 50.0 ||
+            len > 250.0 || mc->dur_ns < EYE_MICRO_MIN_NS || mc->dur_ns > EYE_MICRO_MAX_NS) {
+            ok_micro = 0;
+        }
+        last = mc->t_ns;
+    }
+    expect_int("wander: microsaccades 150-350 ms apart, 50-250 um, 15-30 ms", ok_micro, 1);
+    expect_int("wander: about 4 microsaccades a second over 30 s (86..200)",
+               shaken.micros >= 86 && shaken.micros <= 200, 1);
+    /* The exact speed against the change of place over 2 us, anywhere. */
+    {
+        int bad = 0;
+
+        for (k = 1; k < 400; k++) {
+            int64_t t = shaken.shake_start_ns + (int64_t)k * 7 * MS + 333;
+            double v = eye_model_speed(&shaken, t);
+
+            eye_model_at(&shaken, t - 1000, &sx, &sy);
+            eye_model_at(&shaken, t + 1000, &x, &y);
+            if (fabs(hypot(x - sx, y - sy) / 2e-6 - v) > 0.5 + v * 1e-4) {
+                bad++;
+            }
+        }
+        expect_int("wander: eye_model_speed is the change of eye_model_at", bad, 0);
+    }
+    expect_int("shake: off freezes it", eye_model_shake_off(&shaken, shaken.shake_start_ns + 500 * MS), 0);
+    eye_model_at(&shaken, shaken.shake_start_ns + 500 * MS, &sx, &sy);
+    eye_model_at(&shaken, shaken.shake_start_ns + 900 * MS, &x, &y);
+    expect_near("shake: after off the eye stays", hypot(x - sx, y - sy), 0.0, 1e-9);
+    expect_near("shake: after off the speed is 0", eye_model_speed(&shaken, shaken.shake_start_ns + 900 * MS), 0.0, 1e-9);
+    expect_int("shake: a second off is refused", eye_model_shake_off(&shaken, shaken.shake_start_ns + 950 * MS), -1);
+    {
+        static struct eye_model m;
+
+        eye_model_init(&m);
+        expect_int("shake: refused before laser start", eye_model_shake(&m, 1, T0), -1);
+        eye_model_start(&m, T0);
+        expect_int("shake: taken after laser start", eye_model_shake(&m, 1, T0 + MS), 0);
+        expect_int("shake: refused while shaking", eye_model_shake(&m, 2, T0 + 2 * MS), -1);
+        eye_model_start(&m, T0 + 5000 * MS);
+        expect_int("shake: a new laser start drops it", m.shake, 0);
+    }
+}
+
+static void line_count(const char *line, void *arg)
+{
+    int *n = arg;
+
+    (void)line;
+    (*n)++;
+}
+
+static void test_shake_lines(void)
+{
+    int n = 0;
+
+    shake_setup(9);
+    expect_int("lines: the shake prints", eye_model_shake_lines(&shaken, shaken.shake_start_ns + 2000 * MS, line_count, &n), 0);
+    expect_int("lines: head plus the turns and microsaccades up to then", n > 1 + 6 + 5 && n < 1 + 21 + 14, 1);
+}
+
 int main(void)
 {
     test_model_drift();
     test_model_jump();
     test_track();
+    test_micro_profile();
+    test_tremor();
+    test_seed();
+    test_wander();
+    test_shake_lines();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;
