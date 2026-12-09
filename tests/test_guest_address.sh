@@ -24,7 +24,9 @@ lacks() {
     if printf '%s\n' "$2" | grep -qF -- "$3"; then fail "$1 (found '$3')"; else pass "$1"; fi
 }
 
-mk() { make --no-print-directory -n -C "$root" "$@" 2>&1; }
+# The run folder name comes from the clock (RUN_STAMP) and may itself
+# contain 2222 (22:22:22); a fixed name keeps the output clock-free.
+mk() { make --no-print-directory -n -C "$root" RUN_STAMP=fixed "$@" 2>&1; }
 
 set_vars=(QNX_SSH_HOST=192.0.2.10 QNX_SSH_PORT=22 QNX_SSH_USER=qnxuser)
 
@@ -65,7 +67,7 @@ has "bare native make runs build.sh" "$out" "./build.sh"
 lacks "bare native make does not use docker" "$out" "docker"
 
 # e) any other build mode stops with a clear line.
-out=$(QNX_BUILD=other make --no-print-directory -n -C "$root" default 2>&1)
+out=$(QNX_BUILD=other make --no-print-directory -n -C "$root" RUN_STAMP=fixed default 2>&1)
 status=$?
 if [ "$status" -ne 0 ]; then pass "QNX_BUILD=other fails"; else fail "QNX_BUILD=other fails (exit 0)"; fi
 has "QNX_BUILD=other names the allowed values" "$out" "QNX_BUILD must be docker or native"
