@@ -338,8 +338,16 @@ static int send_one(int coid, uint64_t number, uint32_t class_id,
     message.body.deadline_ns = signal_class_deadline_ns(class_id);
     if (arm != NULL) {
         message.body.arm = *arm;
-        /* The eye where it was at this issue time, not when the payload was made. */
-        source_ctl_stamp_eye(eye, message.body.issued_ns, &message.body.arm);
+        /*
+         * The eye where it was at this issue time, not when the payload
+         * was made. Read from the live model under the control lock: the
+         * model is too large to copy for every URGENT.
+         */
+        if (eye != NULL) {
+            ctl_lock();
+            source_ctl_stamp_eye(eye, message.body.issued_ns, &message.body.arm);
+            ctl_unlock();
+        }
     }
     if (message.body.deadline_ns < 0) {
         fprintf(stderr, "source: class %u has no deadline\n", class_id);
@@ -808,6 +816,12 @@ static void note_person_urgent(uint64_t number, const struct signal_arm *arm)
     }
 }
 
+static void print_line(const char *line, void *arg)
+{
+    (void)arg;
+    fputs(line, stdout);
+}
+
 static void print_person_urgent(void)
 {
     unsigned i;
@@ -1039,7 +1053,6 @@ static void print_person_plan(void)
 static int issue_live(uint32_t class_id, uint32_t extra_flags)
 {
     struct signal_arm arm;
-    struct eye_model eye;
     uint64_t number;
     int coid;
     int rc;
@@ -1058,7 +1071,6 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
     ctl_lock();
     source_ctl_note_issued(&g_ctl, class_id);
     source_ctl_arm_payload(&g_ctl, class_id, &arm);
-    eye = g_ctl.eye;
     ctl_unlock();
     arm.flags |= extra_flags;
     if (class_id == SIGNAL_CLASS_URGENT) {
@@ -1092,7 +1104,7 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
      */
     pthread_mutex_unlock(&g_issue_lock);
     __atomic_store_n(&g_timer_send_since_ns, monotonic_ns(), __ATOMIC_RELEASE);
-    rc = send_one(coid, number, class_id, &arm, &eye);
+    rc = send_one(coid, number, class_id, &arm, &g_ctl.eye);
     __atomic_store_n(&g_timer_send_since_ns, 0, __ATOMIC_RELEASE);
     if (rc == 1) {
         char what[96];
@@ -1579,10 +1591,15 @@ static int end_live(int failed)
     /* The simulated eye, so a check outside the sink can recompute it. */
     if (g_ctl.eye.started) {
         printf("source: eye model drift_um_s %.3f angle_deg %.3f start_ns %lld "
-               "jump_um %ld %ld jump_start_ns %lld\n",
+               "jump_um %ld %ld jump_start_ns %lld jump_ns %lld profile cosine\n",
                g_ctl.eye.drift_um_s, g_ctl.eye.angle_deg,
                (long long)g_ctl.eye.start_ns, (long)g_ctl.eye.jump_dx_um,
-               (long)g_ctl.eye.jump_dy_um, (long long)g_ctl.eye.jump_start_ns);
+               (long)g_ctl.eye.jump_dy_um, (long long)g_ctl.eye.jump_start_ns,
+               (long long)EYE_JUMP_NS);
+        /* The shake up to the stop (or now), with every event of it. */
+        (void)eye_model_shake_lines(&g_ctl.eye,
+                                    g_ctl.stop_ns != 0 ? g_ctl.stop_ns : monotonic_ns(),
+                                    print_line, NULL);
     }
     ctl_unlock();
     print_person_plan();

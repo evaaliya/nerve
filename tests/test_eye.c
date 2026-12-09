@@ -78,16 +78,18 @@ static void test_model_jump(void)
     eye_model_at(&m, tj, &x, &y);
     expect_near("jump: at its start, x is the drift", x, 120.0, 1e-6);
     expect_near("jump: at its start, y 0", y, 0.0, 1e-6);
-    eye_model_at(&m, tj + 150 * MS, &x, &y);
-    expect_near("jump: middle, x the drift goes on", x, 165.0, 1e-6);
+    eye_model_at(&m, tj + 15 * MS, &x, &y);
+    expect_near("jump: middle, x the drift goes on", x, 124.5, 1e-6);
     expect_near("jump: middle, y half the jump", y, 500.0, 1e-6);
     eye_model_at(&m, tj + EYE_JUMP_NS, &x, &y);
     expect_near("jump: at its end, y the whole jump", y, 1000.0, 1e-6);
     eye_model_at(&m, tj + 1000 * MS, &x, &y);
     expect_near("jump: after it, y stays", y, 1000.0, 1e-6);
     expect_near("jump: after it, x drifts on", x, 420.0, 1e-6);
-    expect_near("jump: speed inside the jump",
-                eye_model_speed(&m, tj + 10 * MS), sqrt(300.0 * 300.0 + 1e6 / 0.09), 1e-6);
+    /* The top speed is pi L / (2 D): 1000 um in 30 ms, about 52360 um/s. */
+    expect_near("jump: speed at its middle",
+                eye_model_speed(&m, tj + 15 * MS),
+                sqrt(300.0 * 300.0 + pow(3.14159265358979323846 * 1000.0 / 0.06, 2.0)), 1e-6);
     expect_near("jump: speed after it is the drift",
                 eye_model_speed(&m, tj + EYE_JUMP_NS), 300.0, 1e-9);
     expect_int("jump: a second eye moved begins nothing, the vector is used",

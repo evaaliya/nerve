@@ -751,9 +751,10 @@ int main(void)
         expect_u32("the eye moved URGENT carries the eye and the zone",
                    arm.flags & (SIGNAL_ARM_EYE | SIGNAL_ARM_PERSON_IN),
                    SIGNAL_ARM_EYE | SIGNAL_ARM_PERSON_IN);
-        source_ctl_stamp_eye(&ctl.eye, 1350000000LL, &arm);
-        expect_int("half the jump plus the drift: x 300", arm.eye_um[0], 300);
-        expect_int("half the jump plus the drift: y 105 - 400", arm.eye_um[1], -295);
+        /* The jump takes 30 ms; 10 ms in, (1 - cos 60 degrees) / 2 = a quarter is done. */
+        source_ctl_stamp_eye(&ctl.eye, 1210000000LL, &arm);
+        expect_int("a quarter of the jump plus the drift: x 150", arm.eye_um[0], 150);
+        expect_int("a quarter of the jump plus the drift: y 63 - 200", arm.eye_um[1], -137);
         expect_int("eye steady", source_ctl_apply_at(&ctl, "eye steady", 1500000000LL), 0);
         expect_int("eye moved again with no vector",
                    source_ctl_apply_at(&ctl, "eye moved", 1600000000LL), 0);

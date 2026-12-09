@@ -160,6 +160,32 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
                      EYE_JUMP_MAX_UM);
             return -1;
         }
+    } else if (strcmp(cmd, "eye shake off") == 0) {
+        if (eye_model_shake_off(&ctl->eye, now_ns) != 0) {
+            snprintf(ctl->error, sizeof ctl->error, "the eye is not shaking");
+            return -1;
+        }
+    } else if (strcmp(cmd, "eye shake") == 0 || strncmp(cmd, "eye shake ", 10) == 0) {
+        char *end = NULL;
+        unsigned long seed = 0;
+        int ok = cmd[9] != '\0' && cmd[10] >= '0' && cmd[10] <= '9';
+
+        if (ok) {
+            errno = 0;
+            seed = strtoul(cmd + 10, &end, 10);
+            ok = errno == 0 && end != NULL && *end == '\0' && seed <= UINT32_MAX;
+        }
+        if (!ok) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     "eye shake needs <seed 0..%lu> or off", (unsigned long)UINT32_MAX);
+            return -1;
+        }
+        if (eye_model_shake(&ctl->eye, (uint32_t)seed, now_ns) != 0) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     ctl->eye.started ? "the eye is already shaking"
+                                      : "eye shake needs laser start first");
+            return -1;
+        }
     } else if (strcmp(cmd, "person in") == 0) {
         if (!ctl->person_in) {
             ctl->person_in = 1;

@@ -111,6 +111,10 @@ int source_ctl_apply(struct source_control *ctl, const char *text);
  * "eye jump <dx_um> <dy_um>" sets the vector the next "eye moved" moves
  * the eye by (0 0, the default, moves it nowhere). Numbers that do not
  * parse or are out of range are rejected.
+ * "eye shake <seed>" starts the tremor, the wandering drift and the
+ * microsaccades laid out from seed (0..4294967295); it needs "laser
+ * start" first and is rejected while the eye already shakes.
+ * "eye shake off" stops it where it is.
  */
 int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);
