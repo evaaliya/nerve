@@ -411,27 +411,38 @@ class KeptRunA(unittest.TestCase):
         self.fails(log, "laser allowed")
 
 
-# Scene C's run, its numbers typed from the log (not taken from the parser).
-C_START_NS = 104948337032992
-C_JUMP_NS = 104948759928000
-C_LASER_START_NS = 104948338826992
-
-
-def c_eye(t):
-    """The model eye of drift-01 at t by hand: 300 um/s at 41 degrees from
-    C_START_NS, plus 707, 707 um spread over 300 ms from C_JUMP_NS."""
-    s = (t - C_START_NS) / 1e9
-    f = min(1.0, max(0.0, (t - C_JUMP_NS) / 300e6))
-    a = math.radians(41.0)
-    return (300.0 * s * math.cos(a) + f * 707, 300.0 * s * math.sin(a) + f * 707)
+# Scene C's run (shake run 2), its numbers typed from the log, not taken
+# from the parser.
+C_LASER_START_NS = 118578535926992
+C_MODEL_START_NS = 118578530794000
+C_SHAKE_START_NS = 118578537210992
+C_MOVED_NS = 118578931604992
+C_STEADY_NS = 118579259622992
+# The same eye computed by src/common/eye_model.c from the seed 2576265841
+# (eye_model_start, set_jump -191 982, shake, eye_moved at the log's
+# times; eye_model_at and eye_model_speed): (t, x um, y um, speed um/s).
+C_EYE_FROM_C = [
+    # The middle of microsaccade 3.
+    (118579340355794, -142.987482, 1419.071661, 7684.740614),
+    # Wander turn 4 begins, and 50 ms into it.
+    (118579011765484, -74.926563, 1191.645303, 777.063391),
+    (118579061765484, -168.741422, 1412.955322, 777.063391),
+    # The middle of the "eye moved" saccade, and 5 ms into it.
+    (118578946604992, 28.036421, 717.468670, 52612.622232),
+    (118578936604992, 111.877885, 296.191860, 26258.118407),
+]
+# The shots the laser script counts as moving: full pulses with at least
+# 2 ms of the eye over 1000 um/s (its log says 4).
+C_MOVING = [7, 10, 15, 24]
 
 
 class KeptRunC(unittest.TestCase):
-    """Scene C: drift run 1, the eye drifts and jumps (replay/kept-laser/README.md)."""
+    """Scene C: shake run 2, the eye shakes the whole procedure
+    (replay/kept-laser/README.md)."""
 
     @classmethod
     def setUpClass(cls):
-        with open(os.path.join(KEPT, "drift-01.txt"), encoding="utf-8") as f:
+        with open(os.path.join(KEPT, "shake-02.txt"), encoding="utf-8") as f:
             cls.lines = f.read().splitlines()
         cls.log = lm.parse_lines(cls.lines)
 
@@ -446,91 +457,171 @@ class KeptRunC(unittest.TestCase):
     def test_passes_the_checks(self):
         self.assertTrue(lm.check(self.log))
 
-    def test_the_new_lines(self):
+    def test_the_new_source_lines(self):
         log = self.log
-        self.assertEqual(log["eye_model"], {"drift_um_s": 300.0, "angle_deg": 41.0,
-                                            "start_ns": C_START_NS, "jump_um": (707, 707),
-                                            "jump_start_ns": C_JUMP_NS})
-        self.assertEqual(log["fast_holds"], [{"spot": 10, "um_s": 3646, "limit_um_s": 2000}])
-        self.assertEqual(log["aim_error"], {"max_um": "7.4", "limit_um": 50,
-                                            "untracked_um": "1463.2"})
+        self.assertEqual(log["eye_sample_ms"], "2.000")
+        self.assertEqual(log["eye_model"], {"drift_um_s": 0.0, "angle_deg": 0.0,
+                                            "start_ns": C_MODEL_START_NS,
+                                            "jump_um": (-191, 982), "jump_start_ns": C_MOVED_NS,
+                                            "jump_ns": 30 * MS})
+        sh = log["shake"]
+        self.assertEqual((sh["seed"], sh["start_ns"], sh["end_ns"], sh["tremor_hz"],
+                          sh["tremor_um"], sh["wander_um_s"]),
+                         (2576265841, C_SHAKE_START_NS, -1, 80.0, 1.0, 300.0))
+        self.assertEqual((sh["phase_x"], sh["phase_y"]), (5.632899301, 1.020201978))
+        self.assertEqual(len(sh["turns"]), 12)
+        self.assertEqual(sh["turns"][0], (0, 0.0, 0.0, -33.480351, 298.125923))
+        self.assertEqual(sh["turns"][3], (474554492, -57.861195, 65.386519, 201.696650,
+                                          222.077603))
+        self.assertEqual(len(sh["micros"]), 9)
+        self.assertEqual(sh["micros"][2], (792406694, 21476216, -22.502559, -97.586558))
+        self.assertEqual(sh["micros"][8], (2222755811, 18622525, 93.144519, 102.375795))
+
+    def test_the_new_sink_and_laser_lines(self):
+        log = self.log
+        self.assertEqual(log["fast_holds"], [
+            {"spot": 9, "miss_um": "93.0", "limit_um": 50, "um_s": 34734, "cut": False},
+            {"spot": 9, "miss_um": "50.1", "limit_um": 50, "um_s": 13732, "cut": False}])
+        self.assertEqual(log["eye_moved"], [{"delay_ms": "0.8", "forbidden_ms": "2.0",
+                                             "limit_ms": 31}])
         self.assertEqual(sorted(log["aim"]), list(range(1, 26)))
-        self.assertEqual(log["aim"][1], (C_LASER_START_NS, 104948358826992, 0, 0))
-        self.assertEqual(log["aim"][9], (104948750584992, 104948761684992, 94, 82))
-        self.assertEqual(log["aim"][10], (104949096308000, 104949116308000, 878, 856))
-        self.assertEqual(log["aim"][25], (104949864048992, 104949884048992, 1053, 1007))
-        self.assertEqual(log["eye_cuts"], [{"spot": 9, "exposure_ms": "1.8", "limit_ms": 31}])
+        self.assertEqual(log["aim"][1][:4], [(C_LASER_START_NS, 0, 0), (118578536716992, 0, 0),
+                                             (118578538800992, 0, 0), (118578540730000, 1, 1)])
+        self.assertEqual(log["aim"][8][0], (118578896782000, 131, 236))
+        self.assertEqual(log["aim"][9][0], (118579265844992, -126, 1458))
+        self.assertGreater(min(len(v) for v in log["aim"].values()), 5)
+        self.assertEqual(log["aim_kept"], (0, 0))
+        self.assertEqual(log["aim_error"], {"max_um": "26.3", "limit_um": 50,
+                                            "untracked_um": "1476.8", "moving_shots": 4,
+                                            "moving_um": "26.3"})
+        self.assertEqual(lm.moves_of(log), [(C_MOVED_NS, C_STEADY_NS)])
         self.assertEqual(log["laser_start_ns"], C_LASER_START_NS)
-        self.assertEqual(log["silences"], [])
+        self.assertEqual((log["silences"], log["cut"], log["eye_cuts"]), ([], [], []))
 
     def test_older_runs_have_no_eye_model(self):
         for name in ("calm-02.txt", "kill-move-01.txt"):
             log = lm.parse_log(os.path.join(KEPT, name))
             self.assertIsNone(log["eye_model"], name)
+            self.assertIsNone(log["shake"], name)
             self.assertEqual((log["aim"], log["aim_error"], log["fast_holds"]), ({}, None, []))
 
-    def test_eye_at_the_start_middle_and_end_of_the_jump(self):
-        for t in (C_START_NS, C_START_NS - MS):
-            self.assertEqual(lm.eye_at(self.log, t), (0.0, 0.0))
-        for t, f in ((C_JUMP_NS, 0.0), (C_JUMP_NS + 150 * MS, 0.5), (C_JUMP_NS + 300 * MS, 1.0),
-                     (C_JUMP_NS + 900 * MS, 1.0)):
-            x, y = lm.eye_at(self.log, t)
-            ex, ey = c_eye(t)
-            self.assertAlmostEqual(x, ex, places=9)
-            self.assertAlmostEqual(y, ey, places=9)
-            # The jump's share: what is left after the drift.
-            s = (t - C_START_NS) / 1e9
-            self.assertAlmostEqual(x - 300.0 * s * math.cos(math.radians(41.0)), f * 707, places=9)
-        # Middle of the jump, by the numbers: 0.572895008 s of drift, half the jump.
-        x, y = lm.eye_at(self.log, C_JUMP_NS + 150 * MS)
-        self.assertAlmostEqual(x, 483.2108, places=3)
-        self.assertAlmostEqual(y, 466.2559, places=3)
+    def test_eye_agrees_with_the_c_model_from_the_seed(self):
+        # Turn, microsaccade and saccade from the log's lines (6 decimals)
+        # against the C model that drew them from the seed.
+        for t, x, y, v in C_EYE_FROM_C:
+            px, py = lm.eye_at(self.log, t)
+            self.assertAlmostEqual(px, x, delta=1e-4, msg=t)
+            self.assertAlmostEqual(py, y, delta=1e-4, msg=t)
+            self.assertAlmostEqual(lm.eye_speed(self.log, t), v, delta=1e-3, msg=t)
 
-    def test_eye_speed_over_the_limit_only_inside_the_jump(self):
-        for t, fast in ((C_JUMP_NS - MS, False), (C_JUMP_NS, True),
-                        (C_JUMP_NS + 299 * MS, True), (C_JUMP_NS + 300 * MS, False)):
-            self.assertEqual(math.hypot(*lm.eye_velocity(self.log, t)) > 2000, fast, t)
-        self.assertAlmostEqual(math.hypot(*lm.eye_velocity(self.log, C_JUMP_NS - MS)), 300.0)
+    def test_eye_by_hand_in_the_saccade_and_before_the_model(self):
+        self.assertEqual(lm.eye_at(self.log, C_MODEL_START_NS), (0.0, 0.0))
+        # Half the saccade at its middle, (1 - cos(pi/2)) / 2: the eye's
+        # step over the 30 ms is the saccade plus the slow shake.
+        x0, y0 = lm.eye_at(self.log, C_MOVED_NS)
+        x1, y1 = lm.eye_at(self.log, C_MOVED_NS + 30 * MS)
+        self.assertAlmostEqual(math.hypot(x1 - x0 + 191, y1 - y0 - 982), 0.0, delta=12.0)
+        # The saccade's top speed, pi L / (2 D) for 1000.4 um in 30 ms.
+        top = math.pi * math.hypot(191, 982) / (2 * 0.030)
+        self.assertAlmostEqual(lm.eye_speed(self.log, C_MOVED_NS + 15 * MS), top, delta=1000)
 
-    def test_aim_error_from_the_model_agrees_with_the_log(self):
-        err, untracked, full = lm.aim_errors(self.log)
-        self.assertEqual(full, 24)
-        self.assertLessEqual(abs(err - 7.4), 0.1)
-        self.assertLessEqual(abs(untracked - 1463.2), 0.1)
-        # The same by hand for spot 25, at its ends: aim 1053, 1007.
-        a, b = 104949864048992, 104949884048992
-        worst = max(math.hypot(1053 - c_eye(t)[0], 1007 - c_eye(t)[1]) for t in (a, b))
-        self.assertLessEqual(worst, err)
+    def test_aim_check_agrees_with_the_log(self):
+        c = lm.aim_check(self.log)
+        self.assertEqual((c["full"], c["moving"], c["no_aim"]), (25, 4, 0))
+        self.assertLessEqual(abs(c["err"] - 26.3), 0.1)
+        self.assertLessEqual(abs(c["untracked"] - 1476.8), 0.1)
+        self.assertLessEqual(abs(c["moving_err"] - 26.3), 0.1)
+        self.assertEqual([n for n in sorted(c["pulses"]) if c["pulses"][n]["moving"]], C_MOVING)
+        # Spot 07 by hand: its aim held at each 0.1 ms against the eye.
+        _, a, b = self.log["pulses"][6]
+        ups = self.log["aim"][7]
+        worst = 0.0
+        for t in range(a, b + 1, 100_000):
+            ax, ay = [u for u in ups if u[0] <= t][-1][1:]
+            ex, ey = lm.eye_at(self.log, t)
+            worst = max(worst, math.hypot(ax - ex, ay - ey))
+        self.assertAlmostEqual(worst, c["pulses"][7]["miss"], places=9)
+        self.assertAlmostEqual(worst, 26.3, delta=0.1)
+        # A moving shot by the script's rule: at least 20 samples 0.1 ms
+        # apart with the eye over 1000 um/s; counted here for every pulse.
+        for n, a, b in self.log["pulses"]:
+            fast = sum(lm.eye_speed(self.log, t) > 1000.0 for t in range(a, b + 1, 100_000))
+            self.assertEqual(c["pulses"][n]["fast"], fast, n)
+            self.assertEqual(c["pulses"][n]["moving"], fast >= 20, n)
 
     def test_an_aim_error_line_that_disagrees_fails(self):
-        self.fails(self.edited("laser: aim error max", "laser: aim error max 7.0 um (limit 50)"),
-                   "aim error from the model")
-        self.fails(self.edited("laser: aim error max", "laser: aim error max 7.6 um (limit 50)"),
+        self.fails(self.edited("laser: aim error max", "laser: aim error max 26.0 um (limit 50)"),
                    "aim error from the model")
 
     def test_an_untracked_line_that_disagrees_fails(self):
         self.fails(self.edited("laser: aim error without tracking",
-                               "laser: aim error without tracking max 1400.0 um"),
+                               "laser: aim error without tracking max 1470.0 um"),
                    "without tracking from the model")
 
+    def test_a_moving_shot_count_that_disagrees_fails(self):
+        line = [l for l in self.lines if l.startswith("laser: moving shots ")][0]
+        self.fails(self.edited("laser: moving shots ", line.replace("shots 4 ", "shots 3 ")),
+                   "moving shots from the model 4, the log says 3")
+
+    def test_a_moving_miss_that_disagrees_fails(self):
+        line = [l for l in self.lines if l.startswith("laser: moving shots ")][0]
+        self.fails(self.edited("laser: moving shots ", line.replace("them 26.3 um", "them 20.0 um")),
+                   "over the moving shots")
+
     def test_a_moved_aim_fails(self):
-        line = [l for l in self.lines if l.startswith("sink: laser aim ")][0]
-        self.fails(self.edited("sink: laser aim ", line.replace(":1053,1007", ":1073,1007")),
+        # The third update from the end of spot 07, 40 um to the right.
+        line = [l for l in self.lines if l.startswith("sink: laser aim 07: ")][0]
+        words = line.split(" ")
+        t, xy = words[-3].split(":")
+        x, y = xy.split(",")
+        words[-3] = "%s:%d,%s" % (t, int(x) + 40, y)
+        self.fails(self.edited("sink: laser aim 07: ", " ".join(words)),
                    "aim error from the model")
 
-    def test_an_aim_line_with_other_pulses_fails(self):
-        line = [l for l in self.lines if l.startswith("sink: laser aim ")][0]
-        self.fails(self.edited("sink: laser aim ", line.split(" 25:")[0]), "the aim line has")
+    def test_another_turn_fails(self):
+        self.fails(self.edited("source: eye shake turn 4 ",
+                               "source: eye shake turn 4 474554492 -57.861195 65.386519 "
+                               "251.696650 222.077603"), "from the model")
 
-    def test_a_model_without_the_aim_check_lines_fails(self):
-        lines = [l for l in self.lines if not l.startswith("laser: aim error")]
-        self.fails(lm.parse_lines(lines), "no 'laser: aim error' lines")
+    def test_a_missing_microsaccade_line_fails(self):
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.parse_lines([l for l in self.lines if not l.startswith("source: eye shake micro 5 ")])
+        self.assertIn("microsaccades", str(e.exception))
 
-    def test_another_eye_model_fails(self):
-        self.fails(self.edited("source: eye model ",
-                               "source: eye model drift_um_s 300.000 angle_deg 30.000 start_ns "
-                               "104948337032992 jump_um 707 707 jump_start_ns 104948759928000"),
-                   "aim error from the model")
+    def test_a_missing_aim_line_fails(self):
+        self.fails(lm.parse_lines([l for l in self.lines
+                                   if not l.startswith("sink: laser aim 13: ")]),
+                   "aim lines for spots")
+
+    def test_allowed_past_the_move_only_by_the_logged_time(self):
+        self.fails(self.edited("sink: laser eye moved: URGENT",
+                               "sink: laser eye moved: URGENT issued→arrived 0.8 ms, shutter "
+                               "forbidden 5.0 ms after the move (limit 31 ms)"), "laser allowed")
+
+    def test_fast_closes_placed_on_the_model(self):
+        closes = lm.fast_closes(self.log)
+        self.assertEqual([(c["spot"], c["miss_um"], c["um_s"]) for c in closes],
+                         [(9, "93.0", 34734), (9, "50.1", 13732)])
+        # The first in the large saccade, the second later, both while the
+        # laser waits for the eye to be steady, in order, each with an end.
+        c1, c2 = closes
+        self.assertTrue(C_MOVED_NS < c1["close_ns"] < C_MOVED_NS + 30 * MS)
+        self.assertTrue(c1["close_ns"] < c1["open_ns"] <= c2["close_ns"] < c2["open_ns"] <
+                        C_STEADY_NS)
+        # At each close the model's mean speed over 2 ms is about the
+        # sink's (it measured it from two samples rounded to whole um).
+        for c in closes:
+            age = int(round(float(c["miss_um"]) / c["um_s"] * 1e9)) - 2 * MS
+            v = lm.mean_speed(self.log, c["close_ns"] - age, 2 * MS)
+            self.assertAlmostEqual(v, c["um_s"], delta=500)
+
+    def test_a_fast_close_the_model_never_reaches_fails(self):
+        log = self.edited("sink: laser held before spot 09: eye moving fast, expected miss 93.0",
+                          "sink: laser held before spot 09: eye moving fast, expected miss 93.0 "
+                          "um (limit 50 um), 94734 um/s")
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.fast_closes(log)
+        self.assertIn("never reaches it", str(e.exception))
 
 
 def rgba(c):
@@ -546,20 +637,20 @@ def have_rerun():
 
 
 @unittest.skipUnless(have_rerun(), "no rerun (make laser-replay-c-rrd runs this in its venv)")
-class DriftScene(unittest.TestCase):
-    """Scene C's own conditions on its log: an eye model, one close for
-    fast motion, no close for silence, no network state change."""
+class ShakeScene(unittest.TestCase):
+    """Scene C's own conditions on its log: the shake, a moving shot, no
+    close for silence, no network state change."""
 
     @classmethod
     def setUpClass(cls):
         import laser_replay_rrd as lr
         cls.lr = lr
-        with open(os.path.join(KEPT, "drift-01.txt"), encoding="utf-8") as f:
+        with open(os.path.join(KEPT, "shake-02.txt"), encoding="utf-8") as f:
             cls.lines = f.read().splitlines()
         cls.pose = {"eye_um": 30073, "joints": [], "eye_point": (0.0, 0.0)}
 
     def take(self, lines):
-        return self.lr.Drift(lm.parse_lines(lines), self.pose)
+        return self.lr.Shake(lm.parse_lines(lines), self.pose)
 
     def refused(self, lines, text):
         with self.assertRaises(lm.LaserReplayError) as e:
@@ -568,37 +659,35 @@ class DriftScene(unittest.TestCase):
 
     def test_the_kept_run_is_scene_c(self):
         t = self.take(self.lines)
-        self.assertEqual((t.cut_spot, t.resumed_spot, t.jump_um()), (9, 10, 1000))
-        self.assertEqual(t.moved, C_JUMP_NS - C_LASER_START_NS)
-        self.assertEqual(t.eye_start, C_START_NS - C_LASER_START_NS)
-        # Replay time: zero at laser start, the model in guest time.
-        for got, want in zip(t.eye(t.moved), c_eye(C_JUMP_NS)):
-            self.assertAlmostEqual(got, want, places=9)
+        self.assertEqual(t.moving, C_MOVING)
+        self.assertEqual((t.resumed_spot, t.jump_um()), (9, 1000))
+        self.assertEqual(t.moved, C_MOVED_NS - C_LASER_START_NS)
+        self.assertEqual(len(t.closes), 2)
+        for got, want in zip(t.eye(t.moved + 15 * MS), C_EYE_FROM_C[3][1:3]):
+            self.assertAlmostEqual(got, want, delta=1e-4)
 
-    def test_no_eye_model_refused(self):
-        lines = [l for l in self.lines if not l.startswith("source: eye model")]
-        self.refused(lines, "needs the source's eye model")
+    def test_no_shake_refused(self):
+        lines = [l for l in self.lines if not l.startswith(("source: eye model shake",
+                                                            "source: eye shake "))]
+        self.refused(lines, "needs the source's shake")
 
-    def test_no_fast_close_refused(self):
-        lines = [l for l in self.lines if ": eye moving fast, " not in l]
-        self.refused(lines, "one 'eye moving fast' close, the log has 0")
-
-    def test_two_fast_closes_refused(self):
-        k = [i for i, l in enumerate(self.lines) if ": eye moving fast, " in l][0]
-        lines = self.lines[:k + 1] + [self.lines[k]] + self.lines[k + 1:]
-        self.refused(lines, "the log has 2")
+    def test_no_moving_shot_refused(self):
+        line = [l for l in self.lines if l.startswith("laser: moving shots ")][0]
+        lines = replace(self.lines, "laser: moving shots ",
+                        line.replace("shots 4 ", "shots 0 ").replace("them 26.3 um", "them none um"))
+        self.refused(lines, "needs a moving shot")
 
     def test_a_silence_close_refused(self):
-        k = [i for i, l in enumerate(self.lines) if ": eye moving fast, " in l][0]
+        k = self.lines.index("sink: laser resumed at spot 09")
         lines = self.lines[:k] + [
-            "sink: laser held before spot 10: no word from the eye tracker for 30.2 ms "
+            "sink: laser held before spot 09: no word from the eye tracker for 30.2 ms "
             "(limit 31 ms), closed by the shutter timer"] + self.lines[k:]
         self.refused(lines, "a silence closed the shutter")
 
     def test_a_network_state_change_refused(self):
-        k = self.lines.index("sink: laser resumed at spot 10")
-        lines = self.lines[:k] + ["sink: state SAFE at 104949000 ms",
-                                  "sink: state NORMAL at 104949050 ms"] + self.lines[k:]
+        k = self.lines.index("sink: laser resumed at spot 09")
+        lines = self.lines[:k] + ["sink: state SAFE at 118579000 ms",
+                                  "sink: state NORMAL at 118579050 ms"] + self.lines[k:]
         self.refused(lines, "network state changed")
 
 
@@ -606,8 +695,8 @@ class DriftScene(unittest.TestCase):
                      "no .rrd and log given (make laser-replay-a-rrd / -b-rrd check them)")
 class Recording(unittest.TestCase):
     """The written .rrd read back (rerun.chunk.RrdReader): what the viewer
-    shows, against its run log. Scene A when the log has a spot cut by the
-    eye's move, else scene B."""
+    shows, against its run log. Scene C when the log has the shaking eye,
+    scene A when it has a spot cut by the eye's move, else scene B."""
 
     @classmethod
     def setUpClass(cls):
@@ -615,7 +704,7 @@ class Recording(unittest.TestCase):
         import laser_replay_rrd as lr
         cls.lr = lr
         cls.log = lm.parse_log(RRD_LOG)
-        cls.scene_c = cls.log["eye_model"] is not None
+        cls.scene_c = cls.log["shake"] is not None
         cls.scene_a = bool(cls.log["eye_cuts"]) and not cls.scene_c
         cls.zero = cls.log["laser_start_ns"]
         cls.rows = {}
@@ -692,6 +781,8 @@ class Recording(unittest.TestCase):
 
     def test_no_beam_while_the_eye_is_drawn_away(self):
         """Except the pulse the sink cut because of the move, until it was cut."""
+        if self.scene_c:
+            self.skipTest("scene C turns the eye by the model; no drawn move")
         moved, steady = self.move()
         cut_end = None
         if self.log["eye_cuts"]:
@@ -712,6 +803,8 @@ class Recording(unittest.TestCase):
                 self.assertLess(t, cut_end)
 
     def test_contour_and_arrow_while_the_eye_is_away(self):
+        if self.scene_c:
+            self.skipTest("scene C: its contour has its own test")
         moved, steady = self.move()
         for t, _, d in self.rows["/laser/scene/moved"]:
             self.assertEqual(bool(d["Arrows3D:vectors"]), moved <= t < steady, t)
@@ -754,19 +847,31 @@ class Recording(unittest.TestCase):
 
     def test_captions_carry_the_logs_numbers(self):
         text = " ".join(self.captions())
-        self.assertIn("laser start: 25 spots, 20 ms each", text)
         d = self.log["done"]
+        if self.scene_c:
+            for c in ("the eye shakes all the time: tremor, drift, microsaccades; eye position "
+                      "every 2 ms; the aim follows every sample",
+                      "spot 07 fired while the eye moved 13729 µm/s: miss 26.3 µm (limit 50)",
+                      "spot 10 fired while the eye moved 7743 µm/s: miss 17.1 µm (limit 50)",
+                      "spot 15 fired while the eye moved 6004 µm/s: miss 12.3 µm (limit 50)",
+                      "spot 24 fired while the eye moved 4245 µm/s: miss 8.9 µm (limit 50)",
+                      "eye too fast: expected miss 93.0 µm over 50, shutter closed",
+                      "eye too fast: expected miss 50.1 µm over 50, shutter closed",
+                      "saccade 1000 µm in 30 ms", "resumed at spot 09",
+                      "done: 25 spots, 25 full, 0 cut, none during the large saccade · moving "
+                      "shots 4, miss max 26.3 µm · without tracking 1476.8 µm"):
+                self.assertIn("# " + c, text)
+            # Each moving shot's caption at the start of its pulse, each
+            # close's at its placed time.
+            caps = dict((c, t) for t, c in self.take().captions())
+            for n in C_MOVING:
+                key = [c for c in caps if c.startswith("spot %02d fired while" % n)][0]
+                self.assertEqual(caps[key], self.pulses()[n - 1][1])
+            return
+        self.assertIn("laser start: 25 spots, 20 ms each", text)
         self.assertIn("done: 25 spots, %d full, %d cut, none while the eye moved"
                       % (d["full"], d["cut"]), text)
-        if self.scene_c:
-            for c in ("laser start: 25 spots, 20 ms each — the eye drifts 300 µm/s; each spot "
-                      "is aimed at where the eye will be",
-                      "eye jumps 1000 µm: moving 3646 µm/s, over 2000: shutter closed",
-                      "eye steady: aiming at the new position", "resumed at spot 10",
-                      "done: 25 spots, 24 full, 1 cut, none while the eye moved · aim error "
-                      "max 7.4 µm (limit 50) · without tracking 1463.2 µm"):
-                self.assertIn("# " + c, text)
-        elif self.scene_a:
+        if self.scene_a:
             for c in ("eye moved", "shutter closed 2.9 ms after the move (spot 23 cut short)",
                       "eye steady", "resumed at spot 24"):
                 self.assertIn("# " + c, text)
@@ -779,10 +884,13 @@ class Recording(unittest.TestCase):
                 self.assertIn("# " + c, text)
 
     def test_the_waiting_line_stays_the_whole_wait(self):
-        if self.scene_a or self.scene_c:
+        if self.scene_a:
             n = self.log["eye_cuts"][0]["spot"]
             line, a = "## waiting for the eye to be steady", self.pulses()[n - 1][2]
             b = self.move()[1]
+        elif self.scene_c:
+            line = "## waiting for the eye to be steady"
+            a, b = self.move()
         else:
             line = "## relay B down: the laser waits for the network"
             a, b = self.rel(self.log["killed_ns"]), self.rel(lm.restart_ns(self.log)[1])
@@ -797,31 +905,43 @@ class Recording(unittest.TestCase):
         self.assertEqual(start, 0)
         self.assertEqual(end, 15 * done)
 
-    # Scene C, the retina panel. y is logged negated (y up on screen).
+    # Scene C. The retina panel's y is logged negated (y up on screen).
 
     def c_only(self):
         if not self.scene_c:
             self.skipTest("scene C only")
 
+    def take(self):
+        if not hasattr(self, "_take"):
+            pose = {"eye_um": 30073, "joints": [], "eye_point": (0.0, 0.0)}
+            type(self)._take = self.lr.Shake(self.log, pose)
+        return self._take
+
     def eye_c(self, t):
         return lm.eye_at(self.log, t + self.zero)
 
-    def placed(self, entity, t, points):
-        """points of entity as the 2D view shows them at t: plus the eye's
-        transform, y back up."""
+    def placed(self, t, points):
+        """points under /retina/eye as the 2D view shows them at t: plus
+        the eye's transform, y back up."""
         dx, dy, _ = self.at("/retina/eye", t)["Transform3D:translation"][0]
         return [(x + dx, -(y + dy)) for x, y in points]
 
+    def spot(self, n):
+        return self.log["fired"].get(n) or lm.grid_xy(n, self.log["started"])
+
+    def aim(self, n, t):
+        """Spot n's aim held at real t, straight from the log's aim line."""
+        held = [(x, y) for ts, x, y in self.log["aim"][n] if ts <= t + self.zero]
+        return held[-1]
+
     def frame_times(self):
         times = [r[0] for r in self.rows["/retina/eye"]]
-        # Before the eye starts, at the start, inside the jump, after it, the end.
         jump = self.rel(self.log["eye_model"]["jump_start_ns"])
-        want = [times[0], self.rel(self.log["eye_model"]["start_ns"]), 0, jump,
-                jump + 150 * MS, jump + 300 * MS, times[-1]]
-        want += times[::400]
+        want = [times[0], 0, jump, jump + 15 * MS, jump + 30 * MS, times[-1]]
+        want += [a for _, a, _ in self.pulses()] + times[::400]
         return [t for t in want if t in times]
 
-    def test_c_the_eye_transform_is_the_model_every_frame(self):
+    def test_c_one_scale_for_the_whole_take(self):
         self.c_only()
         rows = self.rows["/retina/eye"]
         self.assertGreater(len(rows), 3000)
@@ -842,73 +962,129 @@ class Recording(unittest.TestCase):
             self.assertEqual(len(strips), 25, t)
             ex, ey = self.eye_c(t)
             for n, strip in enumerate(strips, 1):
-                pts = self.placed("/retina/eye", t, strip[:-1])
+                pts = self.placed(t, strip[:-1])
                 cx = sum(p[0] for p in pts) / len(pts)
                 cy = sum(p[1] for p in pts) / len(pts)
-                sx, sy = self.log["fired"].get(n) or lm.grid_xy(n, self.log["started"])
+                sx, sy = self.spot(n)
                 self.assertAlmostEqual(cx, sx + ex, delta=0.01, msg=(t, n))
                 self.assertAlmostEqual(cy, sy + ey, delta=0.01, msg=(t, n))
                 self.assertAlmostEqual(math.hypot(pts[0][0] - cx, pts[0][1] - cy), r, delta=0.01)
                 checked += 1
-        self.assertGreaterEqual(checked, 25 * 7)
+        self.assertGreaterEqual(checked, 25 * 35)
 
-    def test_c_ring_colours_follow_the_pulses(self):
+    def test_c_ring_colours_and_the_moving_shots(self):
         self.c_only()
-        cut = set(self.log["cut"])
         for t, _, d in self.rows["/retina/eye/rings"]:
             want = []
             for n, a, b in self.pulses():
                 if t < a:
                     want.append(self.lr.SPOT_WAITING)
+                elif n in C_MOVING:
+                    want.append(self.lr.MOVING_COLOR)
                 elif t < b:
                     want.append(self.lr.SPOT_FIRING)
                 else:
-                    want.append(self.lr.SPOT_CUT if n in cut else self.lr.SPOT_FULL)
+                    want.append(self.lr.SPOT_FULL)
             self.assertEqual(d["LineStrips2D:colors"], [rgba(c) for c in want], t)
+        last = self.rows["/retina/eye/moving"][-1][2]["Points2D:labels"]
+        c = lm.aim_check(self.log)
+        self.assertEqual(last, ["miss %.1f µm" % c["pulses"][n]["miss"] for n in C_MOVING])
+        self.assertEqual(last[0], "miss 26.3 µm")
 
-    def test_c_each_shot_appears_at_its_aim(self):
+    def test_c_each_trail_is_where_the_beam_went_on_the_retina(self):
+        """spot + aim(t) - eye(t) every 0.1 ms of the pulse, growing during
+        the pulse and riding with the retina after it."""
         self.c_only()
-        for n, a, _ in self.pulses():
-            before = self.at("/retina/eye/shots", a - 1)["Points2D:positions"] or []
-            now = self.at("/retina/eye/shots", a)["Points2D:positions"]
-            self.assertEqual((len(before), len(now)), (n - 1, n), n)
-            (x, y), = self.placed("/retina/eye", a, [now[-1]])
-            sx, sy = self.log["fired"].get(n) or lm.grid_xy(n, self.log["started"])
-            ax, ay = self.log["aim"][n][2:]
-            self.assertAlmostEqual(x, sx + ax, delta=0.01, msg=n)
-            self.assertAlmostEqual(y, sy + ay, delta=0.01, msg=n)
+        for n, a, b in self.pulses():
+            entity = "/retina/eye/trails/%02d" % n
+            rows = self.rows[entity]
+            self.assertGreaterEqual(rows[0][0], a, n)
+            self.assertEqual(rows[-1][0], b, n)
+            pts = rows[-1][2]["LineStrips2D:strips"][0]
+            self.assertEqual(len(pts), 201, n)
+            sx, sy = self.spot(n)
+            for k in (0, 50, 100, 150, 200):
+                t = a + k * 100_000
+                ax, ay = self.aim(n, t)
+                ex, ey = self.eye_c(t)
+                self.assertAlmostEqual(pts[k][0], sx + ax - ex, delta=0.01, msg=(n, k))
+                self.assertAlmostEqual(-pts[k][1], sy + ay - ey, delta=0.01, msg=(n, k))
+            # Half way through the pulse the trail is half drawn.
+            mid = [r for r in rows if r[0] <= a + 10 * MS][-1]
+            self.assertEqual(len(mid[2]["LineStrips2D:strips"][0]),
+                             (mid[0] - a) // 100_000 + 1, n)
+        # Spot 07's trail stays inside its ring: the miss is under 50 um.
+        pts = self.rows["/retina/eye/trails/07"][-1][2]["LineStrips2D:strips"][0]
+        sx, sy = self.spot(7)
+        far = max(math.hypot(x - sx, -y - sy) for x, y in pts)
+        self.assertAlmostEqual(far, 26.3, delta=0.1)
 
     def test_c_each_cross_appears_at_its_spot(self):
         self.c_only()
         for n, a, _ in self.pulses():
             strips = self.at("/retina/eye/untracked", a)["LineStrips2D:strips"]
             self.assertEqual(len(strips), 2 * n, n)
-            pts = self.placed("/retina/eye", a, strips[-1] + strips[-2])
-            cx = sum(p[0] for p in pts) / 4
-            cy = sum(p[1] for p in pts) / 4
-            sx, sy = self.log["fired"].get(n) or lm.grid_xy(n, self.log["started"])
-            self.assertAlmostEqual(cx, sx, delta=0.01, msg=n)
-            self.assertAlmostEqual(cy, sy, delta=0.01, msg=n)
+            pts = self.placed(a, strips[-1] + strips[-2])
+            sx, sy = self.spot(n)
+            self.assertAlmostEqual(sum(p[0] for p in pts) / 4, sx, delta=0.01, msg=n)
+            self.assertAlmostEqual(sum(p[1] for p in pts) / 4, sy, delta=0.01, msg=n)
 
-    def test_c_the_velocity_arrow_is_red_only_over_the_limit(self):
+    def test_c_the_eye_turns_by_the_model_five_times_larger(self):
         self.c_only()
+        self.assertEqual((self.lr.EYE_DRAW_GAIN, self.lr.EYE_UM_PER_DEG), (5, 290.0))
+        rows = self.rows["/laser/scene/eye"]
+        self.assertGreater(len(rows), 3000)
+        big = 0
+        for t, _, d in rows:
+            # The angle from the trace and the skew part (precise also for
+            # small angles in the stored float32 matrix).
+            m = d["Transform3D:mat3x3"][0]
+            skew = math.hypot(m[5] - m[7], m[6] - m[2], m[1] - m[3]) / 2
+            angle = math.degrees(math.atan2(skew, (m[0] + m[4] + m[8] - 1) / 2))
+            ex, ey = self.eye_c(t)
+            self.assertAlmostEqual(angle, math.hypot(ex, ey) / 290.0 * 5, delta=1e-3, msg=t)
+            big += angle > 20
+        self.assertGreater(big, 100)
+
+    def test_c_contour_blue_for_a_moving_shot_red_for_a_fast_close(self):
+        self.c_only()
+        take = self.take()
+        moving = [(a, b) for n, a, b in self.pulses() if n in C_MOVING]
+        for t, _, d in self.rows["/laser/scene/contour"]:
+            fast = any(c["close"] <= t < c["open"] for c in take.closes)
+            on = any(a <= t < b for a, b in moving)
+            strips = d["LineStrips3D:strips"]
+            if fast:
+                self.assertEqual(d["LineStrips3D:colors"], [rgba(self.lr.ALERT_COLOR)], t)
+            elif on:
+                self.assertEqual(d["LineStrips3D:colors"], [rgba(self.lr.MOVING_COLOR)], t)
+            self.assertEqual(bool(strips), fast or on, t)
+        for t, _, d in self.rows["/laser/scene/contour_label"]:
+            on = any(a <= t < b for a, b in moving)
+            fast = any(c["close"] <= t < c["open"] for c in take.closes)
+            if on and not fast:
+                self.assertEqual(d["Points3D:labels"], ["firing while the eye moves"], t)
+
+    def test_c_speed_line_red_only_while_closed_for_the_expected_miss(self):
+        self.c_only()
+        take = self.take()
         red = 0
-        for t, _, d in self.rows["/retina/velocity"]:
-            v = math.hypot(*lm.eye_velocity(self.log, t + self.zero))
-            if not d["Arrows2D:vectors"]:
-                self.assertEqual(v, 0.0, t)
-                continue
-            fast = v > self.log["fast_holds"][0]["limit_um_s"]
-            self.assertEqual(d["Arrows2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
-            red += fast
-        self.assertGreater(red, 100)
-        limit = self.log["fast_holds"][0]["limit_um_s"]
         for t, _, d in self.rows["/retina/speed"]:
-            v = math.hypot(*lm.eye_velocity(self.log, t + self.zero))
-            fast = v > limit
-            self.assertEqual(d["Points2D:labels"], ["arrow: eye speed %.0f µm/s (model)%s"
-                                                    % (v, ", over %d" % limit if fast else "")], t)
+            v = lm.eye_speed(self.log, t + self.zero)
+            fast = any(c["close"] <= t < c["open"] for c in take.closes)
+            text = "eye %.0f µm/s" % v + (": expected miss over 50 µm" if fast else "")
+            self.assertEqual(d["Points2D:labels"], [text], t)
             self.assertEqual(d["Points2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
+            red += fast
+        self.assertGreater(red, 20)
+
+    def test_c_the_close_up_says_the_rotation_is_drawn_larger(self):
+        self.c_only()
+        self.assertEqual(self.lr.CLOSEUP_NOTE,
+                         "close-up: eye rotation drawn 5× larger; retina panel to scale")
+        for _, _, d in self.rows["/caption"]:
+            self.assertIn(self.lr.CLOSEUP_NOTE, d["TextDocument:text"][0])
+
 
 
 if __name__ == "__main__":
