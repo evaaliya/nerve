@@ -31,6 +31,10 @@ else
 BUILD_CMD = $(error QNX_BUILD must be docker or native (got '$(QNX_BUILD)'))
 endif
 
+# A bare `make` builds the QNX programs (target `default`), not the first
+# rule in this file.
+.DEFAULT_GOAL := default
+
 .PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view
 
 build/latency-report: src/latency-report/latency_report.c \

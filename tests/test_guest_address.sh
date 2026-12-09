@@ -56,6 +56,14 @@ has "docker build runs in the qnx-build container" "$out" "docker exec qnx-build
 out=$(mk default)
 has "default build is docker" "$out" "docker exec qnx-build"
 
+# A bare make (no target) runs the build, not only the report tool.
+out=$(mk)
+has "bare make builds in the qnx-build container" "$out" "docker exec qnx-build"
+has "bare make runs build.sh" "$out" "build.sh"
+out=$(mk QNX_BUILD=native)
+has "bare native make runs build.sh" "$out" "./build.sh"
+lacks "bare native make does not use docker" "$out" "docker"
+
 # e) any other build mode stops with a clear line.
 out=$(QNX_BUILD=other make --no-print-directory -n -C "$root" default 2>&1)
 status=$?
