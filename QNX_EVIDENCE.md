@@ -1,6 +1,6 @@
 # QNX evidence
 
-This file records runs of the signal network on the QNX 8.0 guest: the commands, their output, what was compared, and what came out. Sections are headed by the date and time (+06) of their runs and, apart from the earlier hello from another repository, follow the order of the work; a section that builds on an earlier one names it by its heading. "Calm" is the configuration of `make run` and "flood" the configuration of `make run-flood`; in the live network (from 2026-11-24 on) "flood" means `flood on`: batches of 72 BACKGROUND signals, from 2026-11-24 01:52 on sent faster than the relay chain can carry them. R1–R10 and S1–S4 are the requirements and scenarios in README.md, "Scenarios and requirements".
+This file records runs of the signal network on the QNX 8.0 guest: the commands, their output, what was compared, and what came out. Sections are headed by the date and time (+06) of their runs and, apart from the earlier hello from another repository, follow the order of the work; a section that builds on an earlier one names it by its heading. "Calm" is the configuration of `make run` and "flood" the configuration of `make run-flood`; in the live network (from 2026-11-24 on) "flood" means `flood on`: batches of 72 BACKGROUND signals, from 2026-11-24 01:52 on sent faster than the relay chain can carry them. R1–R10 and S1–S4 are the requirements and scenarios in README.md, "Scenarios and requirements". Scenario tables printed before 2026-12-09 had their verdict labels in Russian; they are shown with the English labels the report prints now (pass, fail, no limit), the rest of each table is unchanged.
 
 Paths under build/ are written by the make commands and are not in the repository.
 
@@ -1482,30 +1482,30 @@ Guest after this run and after the later `make measure N=34`, at 00:40:52 +06:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-Table printed by that command. Every number is from this run. A cell says `порога нет` when no threshold is recorded for that requirement, and that cell is not a pass.
+Table printed by that command. Every number is from this run. A cell says `no limit` when no threshold is recorded for that requirement, and that cell is not a pass.
 
 ```text
 scenario | requirement | numbers | verdict
-S1 | R1 | URGENT on time 9/9 | порога нет
-S1 | R3 | URGENT n 9 median 2822000 ns p99 n/a max 15233008 ns; COMMAND n 6 median 2257992 ns p99 n/a max 8442000 ns; BACKGROUND n 9 median 4136000 ns p99 n/a max 8047008 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 9 COMMAND 6 BACKGROUND 9; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 6/6 against S1 9/9 | порога нет
-S2 | R2 median | URGENT median 2061496 ns; S1 median 2822000 ns; threshold 2x S1 5644000 ns | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 0; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 0; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 46; flood signals 40; window ms 2000; duration ns 2081086000; span ns 2035935008 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2143572000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 2988210992 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 9/9 S4 9/9; R3 URGENT median delta -548000 ns; max delta -12739008 ns; S4 median 2274000 ns max 2494000 ns | порога нет
-S4 | checks | panel and telemetry killed during a 4 s window | прошёл
+S1 | R1 | URGENT on time 9/9 | no limit
+S1 | R3 | URGENT n 9 median 2822000 ns p99 n/a max 15233008 ns; COMMAND n 6 median 2257992 ns p99 n/a max 8442000 ns; BACKGROUND n 9 median 4136000 ns p99 n/a max 8047008 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 9 COMMAND 6 BACKGROUND 9; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 6/6 against S1 9/9 | no limit
+S2 | R2 median | URGENT median 2061496 ns; S1 median 2822000 ns; threshold 2x S1 5644000 ns | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 0; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 0; threshold 31 | pass
+S2 | checks | BACKGROUND issued 46; flood signals 40; window ms 2000; duration ns 2081086000; span ns 2035935008 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2143572000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 2988210992 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 9/9 S4 9/9; R3 URGENT median delta -548000 ns; max delta -12739008 ns; S4 median 2274000 ns max 2494000 ns | no limit
+S4 | checks | panel and telemetry killed during a 4 s window | pass
 scenarios failed 0
 ```
 
@@ -1525,30 +1525,30 @@ Guest after this run and after the later `make measure N=34`, at 00:40:52 +06:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-Table printed by that command. Every number is from this run. A cell says `порога нет` when no threshold is recorded for that requirement, and that cell is not a pass.
+Table printed by that command. Every number is from this run. A cell says `no limit` when no threshold is recorded for that requirement, and that cell is not a pass.
 
 ```text
 scenario | requirement | numbers | verdict
-S1 | R1 | URGENT on time 9/9 | порога нет
-S1 | R3 | URGENT n 9 median 2822000 ns p99 n/a max 15233008 ns; COMMAND n 6 median 2257992 ns p99 n/a max 8442000 ns; BACKGROUND n 9 median 4136000 ns p99 n/a max 8047008 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 9 COMMAND 6 BACKGROUND 9; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 6/6 against S1 9/9 | порога нет
-S2 | R2 median | URGENT median 2061496 ns; S1 median 2822000 ns; threshold 2x S1 5644000 ns | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 0; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 0; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 46; flood signals 40; window ms 2000; duration ns 2081086000; span ns 2035935008 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2143572000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 2988210992 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 9/9 S4 9/9; R3 URGENT median delta -548000 ns; max delta -12739008 ns; S4 median 2274000 ns max 2494000 ns | порога нет
-S4 | checks | panel and telemetry killed during a 4 s window | прошёл
+S1 | R1 | URGENT on time 9/9 | no limit
+S1 | R3 | URGENT n 9 median 2822000 ns p99 n/a max 15233008 ns; COMMAND n 6 median 2257992 ns p99 n/a max 8442000 ns; BACKGROUND n 9 median 4136000 ns p99 n/a max 8047008 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 9 COMMAND 6 BACKGROUND 9; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 6/6 against S1 9/9 | no limit
+S2 | R2 median | URGENT median 2061496 ns; S1 median 2822000 ns; threshold 2x S1 5644000 ns | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 0; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 0; threshold 31 | pass
+S2 | checks | BACKGROUND issued 46; flood signals 40; window ms 2000; duration ns 2081086000; span ns 2035935008 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2143572000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 2988210992 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 9/9 S4 9/9; R3 URGENT median delta -548000 ns; max delta -12739008 ns; S4 median 2274000 ns max 2494000 ns | no limit
+S4 | checks | panel and telemetry killed during a 4 s window | pass
 scenarios failed 0
 ```
 
@@ -1578,30 +1578,30 @@ Guest after this run, at 01:40:24 +06:
 QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
 ```
 
-Table printed by that command. Every number is from this run. A cell says `порога нет` when no threshold is recorded for that requirement, and that cell is not a pass.
+Table printed by that command. Every number is from this run. A cell says `no limit` when no threshold is recorded for that requirement, and that cell is not a pass.
 
 ```text
 scenario | requirement | numbers | verdict
-S1 | R1 | URGENT on time 197/197; threshold 1 and n >= 100 | прошёл
-S1 | R3 | URGENT n 197 median 2214992 ns p99 24157008 ns max 27468992 ns; COMMAND n 7 median 3350000 ns p99 n/a max 12167008 ns; BACKGROUND n 11 median 2294992 ns p99 n/a max 4720000 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 197 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 159/159 against S1 197/197; threshold 1 and n >= 100 | прошёл
-S2 | R2 median | URGENT median 737008 ns; S1 median 2214992 ns; threshold 2x S1 4429984 ns; p99 2644000 ns; max 2934000 ns; deadline 31000000 ns; n 159 | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 200; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 0; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 1811; flood signals 1800; window ms 5000; duration ns 5045154992; span ns 4963876992; drop thirds 72/64/64 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2101946000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 3192704992 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 197/197 S4 197/197; R3 URGENT median delta -154992 ns; max delta -21859984 ns; S4 median 2060000 ns max 5609008 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | прошёл
-S4 | checks | panel and telemetry killed during a 5 s window | прошёл
+S1 | R1 | URGENT on time 197/197; threshold 1 and n >= 100 | pass
+S1 | R3 | URGENT n 197 median 2214992 ns p99 24157008 ns max 27468992 ns; COMMAND n 7 median 3350000 ns p99 n/a max 12167008 ns; BACKGROUND n 11 median 2294992 ns p99 n/a max 4720000 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 197 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 159/159 against S1 197/197; threshold 1 and n >= 100 | pass
+S2 | R2 median | URGENT median 737008 ns; S1 median 2214992 ns; threshold 2x S1 4429984 ns; p99 2644000 ns; max 2934000 ns; deadline 31000000 ns; n 159 | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 200; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 0; threshold 31 | pass
+S2 | checks | BACKGROUND issued 1811; flood signals 1800; window ms 5000; duration ns 5045154992; span ns 4963876992; drop thirds 72/64/64 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2101946000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 3192704992 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 197/197 S4 197/197; R3 URGENT median delta -154992 ns; max delta -21859984 ns; S4 median 2060000 ns max 5609008 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | pass
+S4 | checks | panel and telemetry killed during a 5 s window | pass
 scenarios failed 0
 ```
 
@@ -1645,26 +1645,26 @@ Table printed by that command. Every number is from this run.
 
 ```text
 scenario | requirement | numbers | verdict
-S1 | R1 | URGENT on time 195/195; threshold 1 and n >= 100 | прошёл
-S1 | R3 | URGENT n 195 median 2390992 ns p99 6617008 ns max 8366992 ns; COMMAND n 7 median 4376000 ns p99 n/a max 7483008 ns; BACKGROUND n 11 median 4132000 ns p99 n/a max 11308992 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 195 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 215/215 against S1 195/195; threshold 1 and n >= 100 | прошёл
-S2 | R2 median | URGENT median 1031008 ns; S1 median 2390992 ns; threshold 2x S1 4781984 ns; p99 6098000 ns; max 8318000 ns; deadline 31000000 ns; n 215 | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 1955; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 1; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 6348; flood signals 6336; window ms 5000; duration ns 5033522000; span ns 5050390992; drop thirds 640/703/612 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2080546000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 3194005008 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 195/195 S4 198/198; R3 URGENT median delta -254488 ns; max delta -390000 ns; S4 median 2136504 ns max 7976992 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | прошёл
-S4 | checks | panel and telemetry killed during a 5 s window | прошёл
+S1 | R1 | URGENT on time 195/195; threshold 1 and n >= 100 | pass
+S1 | R3 | URGENT n 195 median 2390992 ns p99 6617008 ns max 8366992 ns; COMMAND n 7 median 4376000 ns p99 n/a max 7483008 ns; BACKGROUND n 11 median 4132000 ns p99 n/a max 11308992 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 195 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 215/215 against S1 195/195; threshold 1 and n >= 100 | pass
+S2 | R2 median | URGENT median 1031008 ns; S1 median 2390992 ns; threshold 2x S1 4781984 ns; p99 6098000 ns; max 8318000 ns; deadline 31000000 ns; n 215 | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 1955; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 1; threshold 31 | pass
+S2 | checks | BACKGROUND issued 6348; flood signals 6336; window ms 5000; duration ns 5033522000; span ns 5050390992; drop thirds 640/703/612 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2080546000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 3194005008 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 195/195 S4 198/198; R3 URGENT median delta -254488 ns; max delta -390000 ns; S4 median 2136504 ns max 7976992 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | pass
+S4 | checks | panel and telemetry killed during a 5 s window | pass
 scenarios failed 0
 ```
 
@@ -1709,26 +1709,26 @@ Three changes, all checked on the guest from 16:22 to 16:28 +06 with one build:
 ### Scenarios
 
 ```text
-S1 | R1 | URGENT on time 213/213; threshold 1 and n >= 100 | прошёл
-S1 | R3 | URGENT n 213 median 2072992 ns p99 4423008 ns max 6634992 ns; COMMAND n 7 median 4367008 ns p99 n/a max 11350000 ns; BACKGROUND n 11 median 4656992 ns p99 n/a max 9826000 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 213 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 221/221 against S1 213/213; threshold 1 and n >= 100 | прошёл
-S2 | R2 median | URGENT median 1009008 ns; S1 median 2072992 ns; threshold 2x S1 4145984 ns; p99 5006992 ns; max 6404000 ns; deadline 31000000 ns; n 221 | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 2241; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 2; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5042812992; span ns 5040624992; drop thirds 751/784/706 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2149510000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 3268795008 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 213/213 S4 199/199; R3 URGENT median delta -12992 ns; max delta 287008 ns; S4 median 2060000 ns max 6922000 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | прошёл
-S4 | checks | panel and telemetry killed during a 5 s window | прошёл
+S1 | R1 | URGENT on time 213/213; threshold 1 and n >= 100 | pass
+S1 | R3 | URGENT n 213 median 2072992 ns p99 4423008 ns max 6634992 ns; COMMAND n 7 median 4367008 ns p99 n/a max 11350000 ns; BACKGROUND n 11 median 4656992 ns p99 n/a max 9826000 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 213 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 221/221 against S1 213/213; threshold 1 and n >= 100 | pass
+S2 | R2 median | URGENT median 1009008 ns; S1 median 2072992 ns; threshold 2x S1 4145984 ns; p99 5006992 ns; max 6404000 ns; deadline 31000000 ns; n 221 | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 2241; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 2; threshold 31 | pass
+S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5042812992; span ns 5040624992; drop thirds 751/784/706 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2149510000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 3268795008 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 213/213 S4 199/199; R3 URGENT median delta -12992 ns; max delta 287008 ns; S4 median 2060000 ns max 6922000 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | pass
+S4 | checks | panel and telemetry killed during a 5 s window | pass
 scenarios failed 0
 ```
 
@@ -1851,26 +1851,26 @@ c537eccc95f8cea9803dd116635c33e904e18d5e  sink
 ### Scenarios
 
 ```text
-S1 | R1 | URGENT on time 199/199; threshold 1 and n >= 100 | прошёл
-S1 | R3 | URGENT n 199 median 2247008 ns p99 7454000 ns max 9502992 ns; COMMAND n 7 median 3570000 ns p99 n/a max 6845008 ns; BACKGROUND n 11 median 4400000 ns p99 n/a max 10894000 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 199 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 223/223 against S1 199/199; threshold 1 and n >= 100 | прошёл
-S2 | R2 median | URGENT median 1026992 ns; S1 median 2247008 ns; threshold 2x S1 4494016 ns; p99 4938992 ns; max 5502000 ns; deadline 31000000 ns; n 223 | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 2313; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 0; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5037272000; span ns 5044618000; drop thirds 770/734/809 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2180680000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 3033446000 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 199/199 S4 196/196; R3 URGENT median delta -91008 ns; max delta -3113984 ns; S4 median 2156000 ns max 6389008 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | прошёл
-S4 | checks | panel and telemetry killed during a 5 s window | прошёл
+S1 | R1 | URGENT on time 199/199; threshold 1 and n >= 100 | pass
+S1 | R3 | URGENT n 199 median 2247008 ns p99 7454000 ns max 9502992 ns; COMMAND n 7 median 3570000 ns p99 n/a max 6845008 ns; BACKGROUND n 11 median 4400000 ns p99 n/a max 10894000 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 199 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 223/223 against S1 199/199; threshold 1 and n >= 100 | pass
+S2 | R2 median | URGENT median 1026992 ns; S1 median 2247008 ns; threshold 2x S1 4494016 ns; p99 4938992 ns; max 5502000 ns; deadline 31000000 ns; n 223 | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 2313; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 0; threshold 31 | pass
+S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5037272000; span ns 5044618000; drop thirds 770/734/809 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2180680000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 3033446000 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 199/199 S4 196/196; R3 URGENT median delta -91008 ns; max delta -3113984 ns; S4 median 2156000 ns max 6389008 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | pass
+S4 | checks | panel and telemetry killed during a 5 s window | pass
 scenarios failed 0
 ```
 
@@ -1988,26 +1988,26 @@ Earlier in the session, before this build, the guest stopped during `make run-de
 ### Scenarios (third run)
 
 ```text
-S1 | R1 | URGENT on time 196/196; threshold 1 and n >= 100 | прошёл
-S1 | R3 | URGENT n 196 median 1529000 ns p99 2647008 ns max 2666000 ns; COMMAND n 7 median 1406000 ns p99 n/a max 2572000 ns; BACKGROUND n 11 median 2316992 ns p99 n/a max 5497008 ns | порога нет
-S1 | R4 | unaccounted 0; threshold 0 | прошёл
-S1 | checks | path yes; URGENT 196 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | прошёл
-S2 | R2 share | URGENT on time flood 216/216 against S1 196/196; threshold 1 and n >= 100 | прошёл
-S2 | R2 median | URGENT median 1400504 ns; S1 median 1529000 ns; threshold 2x S1 3058000 ns; p99 10000992 ns; max 12732992 ns; deadline 31000000 ns; n 216 | прошёл
-S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 3698; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | прошёл
-S2 | R5 | violations 1; threshold 31 | прошёл
-S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5047128000; span ns 5035452992; drop thirds 1216/1249/1233 | прошёл
-S3 | R8 kill relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 stop relay B | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 kill source | SAFE yes; unaccounted 0 | порога нет
-S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | порога нет
-S3 | URGENT silent | SAFE yes; source alive yes | порога нет
-S3 | R6 | one run, not a measurement; kill to SAFE 2261652000 ns | порога нет
-S3 | R7 | one run, not a measurement; kill to fresh URGENT 3331405008 ns | порога нет
-S3 | R9 | LOCKED_SAFE yes | порога нет
-S3 | checks | four faults and URGENT silent observed | прошёл
-S4 | R10 | R1 S1 196/196 S4 203/203; R3 URGENT median delta -183000 ns; max delta 1346000 ns; S4 median 1346000 ns max 4012000 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | прошёл
-S4 | checks | panel and telemetry killed during a 5 s window | прошёл
+S1 | R1 | URGENT on time 196/196; threshold 1 and n >= 100 | pass
+S1 | R3 | URGENT n 196 median 1529000 ns p99 2647008 ns max 2666000 ns; COMMAND n 7 median 1406000 ns p99 n/a max 2572000 ns; BACKGROUND n 11 median 2316992 ns p99 n/a max 5497008 ns | no limit
+S1 | R4 | unaccounted 0; threshold 0 | pass
+S1 | checks | path yes; URGENT 196 COMMAND 7 BACKGROUND 11; states INIT,NORMAL | pass
+S2 | R2 share | URGENT on time flood 216/216 against S1 196/196; threshold 1 and n >= 100 | pass
+S2 | R2 median | URGENT median 1400504 ns; S1 median 1529000 ns; threshold 2x S1 3058000 ns; p99 10000992 ns; max 12732992 ns; deadline 31000000 ns; n 216 | pass
+S2 | R4 | unaccounted 0; dropped URGENT 0 COMMAND 0 BACKGROUND 3698; threshold unaccounted 0 and URGENT 0 and COMMAND 0 | pass
+S2 | R5 | violations 1; threshold 31 | pass
+S2 | checks | BACKGROUND issued 6564; flood signals 6552; window ms 5000; duration ns 5047128000; span ns 5035452992; drop thirds 1216/1249/1233 | pass
+S3 | R8 kill relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 stop relay B | SAFE yes; unaccounted 0 | no limit
+S3 | R8 kill source | SAFE yes; unaccounted 0 | no limit
+S3 | R8 K crashes | LOCKED_SAFE yes; unaccounted 0 | no limit
+S3 | URGENT silent | SAFE yes; source alive yes | no limit
+S3 | R6 | one run, not a measurement; kill to SAFE 2261652000 ns | no limit
+S3 | R7 | one run, not a measurement; kill to fresh URGENT 3331405008 ns | no limit
+S3 | R9 | LOCKED_SAFE yes | no limit
+S3 | checks | four faults and URGENT silent observed | pass
+S4 | R10 | R1 S1 196/196 S4 203/203; R3 URGENT median delta -183000 ns; max delta 1346000 ns; S4 median 1346000 ns max 4012000 ns; threshold fraction equal, |median delta| <= 5000000 ns, |max delta| <= 31000000 ns | pass
+S4 | checks | panel and telemetry killed during a 5 s window | pass
 scenarios failed 0
 ```
 
