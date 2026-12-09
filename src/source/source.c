@@ -1572,6 +1572,14 @@ static int end_live(int failed)
     if (g_ctl.stop_ns != 0) {
         printf("source: stop at_ns %lld\n", (long long)g_ctl.stop_ns);
     }
+    /* The simulated eye, so a check outside the sink can recompute it. */
+    if (g_ctl.eye.started) {
+        printf("source: eye model drift_um_s %.3f angle_deg %.3f start_ns %lld "
+               "jump_um %ld %ld jump_start_ns %lld\n",
+               g_ctl.eye.drift_um_s, g_ctl.eye.angle_deg,
+               (long long)g_ctl.eye.start_ns, (long)g_ctl.eye.jump_dx_um,
+               (long)g_ctl.eye.jump_dy_um, (long long)g_ctl.eye.jump_start_ns);
+    }
     ctl_unlock();
     print_person_plan();
     pthread_mutex_lock(&g_issue_lock);

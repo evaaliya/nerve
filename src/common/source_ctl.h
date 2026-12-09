@@ -7,6 +7,7 @@
  * run this code as it is.
  */
 
+#include "eye_model.h"
 #include "signal_msg.h"
 
 #include <stddef.h>
@@ -78,6 +79,8 @@ struct source_control {
      */
     int laser_on;
     int64_t laser_start_ns;
+    /* The simulated eye: offsets from "laser start" (eye drift, eye jump). */
+    struct eye_model eye;
     /* SOURCE_WAKE_* from the last command; the caller clears it. */
     unsigned wake;
     uint64_t issued_urgent;
@@ -103,6 +106,11 @@ int source_ctl_apply(struct source_control *ctl, const char *text);
  * "person out": the eye tracker is the zone sensor of the treatment.
  * "laser start" needs the treatment plan ("arm treat") and is rejected
  * while a procedure is already asked for; any arm command ends it.
+ * "laser start" also sets the origin of the simulated eye.
+ * "eye drift <um_per_s> <angle_deg>" sets the eye's drift;
+ * "eye jump <dx_um> <dy_um>" sets the vector the next "eye moved" moves
+ * the eye by (0 0, the default, moves it nowhere). Numbers that do not
+ * parse or are out of range are rejected.
  */
 int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);

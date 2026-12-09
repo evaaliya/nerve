@@ -2,8 +2,11 @@
 
 #include "arm_model.h"
 
+#include <errno.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void source_ctl_init(struct source_control *ctl, int live)
@@ -14,6 +17,48 @@ void source_ctl_init(struct source_control *ctl, int live)
     memset(ctl, 0, sizeof *ctl);
     ctl->live = live ? 1 : 0;
     ctl->urgent_on = 1;
+    eye_model_init(&ctl->eye);
+}
+
+/* Two numbers after a prefix, nothing else. 0 when both parse. */
+static int two_doubles(const char *text, double *a, double *b)
+{
+    char *end;
+
+    errno = 0;
+    *a = strtod(text, &end);
+    if (end == text || errno != 0 || (*end != ' ' && *end != '\t')) {
+        return -1;
+    }
+    text = end;
+    *b = strtod(text, &end);
+    if (end == text || errno != 0) {
+        return -1;
+    }
+    while (*end == ' ' || *end == '\t') {
+        end++;
+    }
+    return *end == '\0' ? 0 : -1;
+}
+
+static int two_ints(const char *text, long *a, long *b)
+{
+    char *end;
+
+    errno = 0;
+    *a = strtol(text, &end, 10);
+    if (end == text || errno != 0 || (*end != ' ' && *end != '\t')) {
+        return -1;
+    }
+    text = end;
+    *b = strtol(text, &end, 10);
+    if (end == text || errno != 0) {
+        return -1;
+    }
+    while (*end == ' ' || *end == '\t') {
+        end++;
+    }
+    return *end == '\0' ? 0 : -1;
 }
 
 static int copy_command(const char *text, char *out, size_t cap, int *empty)
@@ -92,11 +137,35 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
             ctl->stop_ns = now_ns;
         }
         ctl->stop = 1;
+    } else if (strncmp(cmd, "eye drift ", 10) == 0) {
+        double v;
+        double a;
+
+        if (two_doubles(cmd + 10, &v, &a) != 0 ||
+            eye_model_set_drift(&ctl->eye, v, a) != 0) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     "eye drift needs <um_per_s 0..%.0f> <angle_deg>",
+                     EYE_DRIFT_MAX_UM_S);
+            return -1;
+        }
+    } else if (strncmp(cmd, "eye jump ", 9) == 0) {
+        long dx;
+        long dy;
+
+        if (two_ints(cmd + 9, &dx, &dy) != 0 || dx < INT32_MIN || dx > INT32_MAX ||
+            dy < INT32_MIN || dy > INT32_MAX ||
+            eye_model_set_jump(&ctl->eye, (int32_t)dx, (int32_t)dy) != 0) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     "eye jump needs <dx_um> <dy_um>, each within %d",
+                     EYE_JUMP_MAX_UM);
+            return -1;
+        }
     } else if (strcmp(cmd, "person in") == 0) {
         if (!ctl->person_in) {
             ctl->person_in = 1;
             ctl->person_event_ns = now_ns;
             ctl->wake |= SOURCE_WAKE_URGENT;
+            (void)eye_model_eye_moved(&ctl->eye, now_ns);
         }
     } else if (strcmp(cmd, "person out") == 0) {
         if (ctl->person_in) {
@@ -140,6 +209,7 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
         }
         ctl->laser_on = 1;
         ctl->laser_start_ns = now_ns;
+        eye_model_start(&ctl->eye, now_ns);
         ctl->wake |= SOURCE_WAKE_COMMAND;
     } else {
         snprintf(ctl->error, sizeof ctl->error, "unknown command");
