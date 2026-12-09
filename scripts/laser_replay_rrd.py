@@ -139,8 +139,9 @@ MOVING_COLOR = [90, 200, 255]
 # Scene "shake", the retina panel (um, the scanner's coordinates).
 RETINA = "retina"
 RETINA_MARGIN_UM = 200.0
-# Thicker trails of many very short segments stall the viewer's renderer.
-TRAIL_RADIUS_UM = 6.0
+# Trails in screen points: in um, many very short segments stall the
+# viewer's renderer in the large panel.
+TRAIL_PT = 1.5
 RING_LINE_UM = 8.0
 CROSS_HALF_UM = 22.0
 CROSS_COLOR = [190, 192, 200, 110]
@@ -915,7 +916,7 @@ def log_retina_static(take, bounds):
         colors=[SPOT_FULL, MOVING_COLOR]), static=True)
     rr.log(RETINA + "/legend/trail", rr.LineStrips2D(
         [[scr(lx - 30, ly - step - 8), scr(lx + 30, ly - step + 8)]],
-        radii=[TRAIL_RADIUS_UM], colors=[SPOT_FULL]), static=True)
+        radii=rr.Radius.ui_points(TRAIL_PT), colors=[SPOT_FULL]), static=True)
     c = (lx, ly - 2 * step)
     h = CROSS_HALF_UM
     rr.log(RETINA + "/legend/cross", rr.LineStrips2D(
@@ -969,7 +970,8 @@ def log_retina(take):
                 color = spot_color(take, n, t) if n in take.moving else (
                     SPOT_FIRING if t < b else spot_color(take, n, t))
                 rr.log(RETINA + "/eye/trails/%02d" % n, rr.LineStrips2D(
-                    [pts] if len(pts) > 1 else [], radii=[TRAIL_RADIUS_UM], colors=[color],
+                    [pts] if len(pts) > 1 else [], radii=rr.Radius.ui_points(TRAIL_PT),
+                    colors=[color],
                     draw_order=30.0))
         if t not in changes:
             continue
@@ -1035,7 +1037,7 @@ def blueprint(take, eye, toward):
             background=[14, 15, 19])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
-            rrb.Horizontal(retina, main, column_shares=[3, 2]),
+            rrb.Horizontal(retina, main, column_shares=[65, 35]),
             rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
             row_shares=[3.6, 12, 1.8], name="close-up")
     else:
