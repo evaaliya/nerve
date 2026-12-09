@@ -137,22 +137,22 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
             ctl->stop_ns = now_ns;
         }
         ctl->stop = 1;
-    } else if (strncmp(cmd, "eye drift ", 10) == 0) {
+    } else if (strcmp(cmd, "eye drift") == 0 || strncmp(cmd, "eye drift ", 10) == 0) {
         double v;
         double a;
 
-        if (two_doubles(cmd + 10, &v, &a) != 0 ||
+        if (cmd[9] == '\0' || two_doubles(cmd + 10, &v, &a) != 0 ||
             eye_model_set_drift(&ctl->eye, v, a) != 0) {
             snprintf(ctl->error, sizeof ctl->error,
                      "eye drift needs <um_per_s 0..%.0f> <angle_deg>",
                      EYE_DRIFT_MAX_UM_S);
             return -1;
         }
-    } else if (strncmp(cmd, "eye jump ", 9) == 0) {
+    } else if (strcmp(cmd, "eye jump") == 0 || strncmp(cmd, "eye jump ", 9) == 0) {
         long dx;
         long dy;
 
-        if (two_ints(cmd + 9, &dx, &dy) != 0 || dx < INT32_MIN || dx > INT32_MAX ||
+        if (cmd[8] == '\0' || two_ints(cmd + 9, &dx, &dy) != 0 || dx < INT32_MIN || dx > INT32_MAX ||
             dy < INT32_MIN || dy > INT32_MAX ||
             eye_model_set_jump(&ctl->eye, (int32_t)dx, (int32_t)dy) != 0) {
             snprintf(ctl->error, sizeof ctl->error,
