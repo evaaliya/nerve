@@ -139,8 +139,8 @@ report_env = { "LATENCY_REPORT" => File.join(root, "build", "latency-report") }
 out, status = Open3.capture2e(report_env, "/usr/bin/ruby", script, *paths)
 failures = check("a complete table passes",
                  status.success? && out.include?("scenarios failed 0") &&
-                   out.include?("порога нет") && out.include?("прошёл") &&
-                   !out.include?(FAIL),
+                   out.include?("no limit") && out.include?("pass") &&
+                   out !~ /\| #{FAIL}$/,
                  failures)
 failures = check("R1 passes when every URGENT is on time and n is at least 100",
                  out =~ /S1 \| R1 \| URGENT on time 100\/100; threshold 1 and n >= 100 \| #{PASS}/,

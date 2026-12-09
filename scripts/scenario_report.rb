@@ -1,12 +1,13 @@
 #!/usr/bin/ruby
 # encoding: utf-8
-# Table for S1-S4. The three verdict words are the ones the table has
-# printed since its first run. A pass is allowed only against a threshold
-# fixed before the runs; the thresholds are the constants below.
+# Table for S1-S4. The three verdict words are below; tables printed
+# before 2026-12-09 used Russian words for them. A pass is allowed only
+# against a threshold fixed before the runs; the thresholds are the
+# constants below.
 
-PASS = "прошёл".freeze
-FAIL = "не прошёл".freeze
-NONE = "порога нет".freeze
+PASS = "pass".freeze
+FAIL = "fail".freeze
+NONE = "no limit".freeze
 
 # R5 violations across the 34+34 measure: at most 31, 10% of the 315
 # counted before the relay receive fix. Fixed before the run.
