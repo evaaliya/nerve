@@ -9,8 +9,8 @@
  * where the eye is predicted to be (eye_track), set again on every new
  * eye position (by the receive thread, at once) and on every model step;
  * the scanner holds the last aim until the next update. The shutter opens only while the gate is open, and
- * closes when the eye moves, when the eye moves faster than the
- * tracking may follow, when no URGENT has told the eye was steady
+ * closes when the eye moves, when the aim may miss the eye by more
+ * than LASER_AIM_TOL_UM before the next eye position comes, when no URGENT has told the eye was steady
  * within the URGENT deadline, or when the network leaves the states
  * that let the arm move. On silence
  * a timer outside this module closes it (arm_link_on_shutter_timer);
@@ -35,8 +35,6 @@
 #define LASER_GAP_NS 30000000LL
 /* The head counts as in place within this of the treatment distance. */
 #define LASER_POSE_TOL_M 0.0001
-/* About 7 degrees/s at 0.29 mm per degree, below the 10 degrees/s a saccade starts at. */
-#define LASER_TRACK_MAX_UM_S 2000
 /* A quarter of a 200 um spot and an eighth of the 400 um spacing. */
 #define LASER_AIM_TOL_UM 50
 
@@ -71,7 +69,7 @@ enum laser_event_kind {
     LASER_EV_ABORT = 8,
     /* No URGENT told the eye was steady within the URGENT deadline. */
     LASER_EV_SILENT = 9,
-    /* The eye moved faster than LASER_TRACK_MAX_UM_S. */
+    /* The expected miss went over LASER_AIM_TOL_UM (laser_expected_miss_um). */
     LASER_EV_FAST = 10
 };
 
@@ -98,6 +96,8 @@ struct laser_event {
     int by_timer;
     /* LASER_EV_FAST: the eye's speed from the two newest positions, um/s. */
     int64_t speed_um_s;
+    /* LASER_EV_FAST: the expected miss that closed the gate, um. */
+    double miss_um;
 };
 
 #define LASER_EVENTS_MAX 8
@@ -147,7 +147,7 @@ struct laser_proc {
     /* The eye positions as last read whole, and when the newest arrived. */
     struct eye_track eye;
     int64_t eye_arrived_ns;
-    /* 1 while the eye moves faster than LASER_TRACK_MAX_UM_S. */
+    /* 1 while the expected miss is over LASER_AIM_TOL_UM. */
     int last_fast;
     /* The pulse now open. */
     int pulse_on;
@@ -218,12 +218,21 @@ void laser_spot_xy(int n, int *x_um, int *y_um);
  */
 int laser_head_in_place(const struct arm_state *arm);
 
-/* 1 when the eye moves faster than LASER_TRACK_MAX_UM_S by the two newest positions. */
-int laser_eye_fast(const struct laser_proc *lp);
+/*
+ * How far the aim may be off the eye before the next eye position comes:
+ * the speed from the two newest positions times the age of the newest
+ * (now_ns minus its issue time) plus EYE_SAMPLE_NS, in um. It counts as
+ * if the prediction did not help until then, so it errs on the safe side.
+ */
+double laser_expected_miss_um(const struct laser_proc *lp, int64_t now_ns);
+
+/* 1 when laser_expected_miss_um is over LASER_AIM_TOL_UM: we cannot follow. */
+int laser_eye_fast(const struct laser_proc *lp, int64_t now_ns);
 
 /*
  * 1 when a pulse may go on: the head is in place, the eye has not moved
- * (zone clear), it does not move too fast, the tracker was heard, and
+ * (zone clear), the expected miss is within LASER_AIM_TOL_UM, the
+ * tracker was heard, and
  * the state is ok. A pulse
  * begins only if, in addition, the tracker stays heard until the next
  * step, so the shutter timer does not cut a pulse just begun.

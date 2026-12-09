@@ -1020,7 +1020,8 @@ static void test_fast_cut(void)
     }
     cut_spot = s.lp.next + 1;
     t_fast = s.t;
-    eye_speed(&s, t_fast, 0.0, 5000.0);
+    /* 30000 um/s: over 50 um in the 2 ms to the next position even when fresh. */
+    eye_speed(&s, t_fast, 0.0, 30000.0);
     step(&s);
     send_urgent(&s, s.t, s.t);
     step(&s);
@@ -1028,6 +1029,15 @@ static void test_fast_cut(void)
     step(&s);
     run_until(&s, t_fast + 60 * MS);
     eye_speed(&s, s.t, 300.0, 0.0);
+    /*
+     * Two positions 2 ms apart, as the source's eye samples give: the
+     * speed is the slow one again at once. With only the 20 ms URGENT a
+     * speed mixed from both would age over the limit and close again.
+     */
+    step(&s);
+    send_urgent(&s, s.t, s.t);
+    step(&s);
+    send_urgent(&s, s.t, s.t);
     run_until(&s, t0 + 4000 * MS);
     fast = find(&s, LASER_EV_FAST, 0);
     expect_int("fast: one speed closure", s.lp.fast_closes, 1);
@@ -1035,8 +1045,8 @@ static void test_fast_cut(void)
     if (fast >= 0) {
         expect_int("fast: it cut the pulse", s.ev[fast].cut, 1);
         expect_int("fast: of the spot that was on", s.ev[fast].spot, cut_spot);
-        expect_int("fast: the speed it closed at is over 2000 um/s",
-                   s.ev[fast].speed_um_s > LASER_TRACK_MAX_UM_S, 1);
+        expect_int("fast: the expected miss it closed at is over the aim limit",
+                   s.ev[fast].miss_um > LASER_AIM_TOL_UM, 1);
         expect_int("fast: the shutter closed when a fast position arrived",
                    s.ev[fast].close_ns > t_fast && s.ev[fast].close_ns <= t_fast + 2 * STEP,
                    1);
@@ -1046,7 +1056,8 @@ static void test_fast_cut(void)
         expect_int("fast: event line",
                    strncmp(line, "sink: laser shutter closed during spot ", 39) == 0 &&
                    strstr(line, ": eye moving fast, ") != NULL &&
-                   strstr(line, " um/s (limit 2000 um/s)\n"
+                   strstr(line, " um (limit 50 um), ") != NULL &&
+                   strstr(line, " um/s\n"
                                 "sink: laser held: eye moving fast\n") != NULL, 1);
     }
     expect_int("fast: the cut spot is CUT", s.lp.spot_state[cut_spot - 1], LASER_SPOT_CUT);
@@ -1069,11 +1080,12 @@ static void test_fast_cut(void)
         memset(&ev, 0, sizeof ev);
         ev.kind = LASER_EV_FAST;
         ev.spot = 7;
-        ev.speed_um_s = 2500;
+        ev.speed_um_s = 25000;
+        ev.miss_um = 62.5;
         laser_event_line(&s.lp, &ev, line, sizeof line);
         expect_text("fast: held line", line,
-                    "sink: laser held before spot 07: eye moving fast, 2500 um/s "
-                    "(limit 2000 um/s)\n");
+                    "sink: laser held before spot 07: eye moving fast, expected "
+                    "miss 62.5 um (limit 50 um), 25000 um/s\n");
     }
 }
 

@@ -64,16 +64,31 @@ int64_t laser_silent_close(const struct arm_link_view *view, int64_t now_ns,
     return now_ns;
 }
 
-int laser_eye_fast(const struct laser_proc *lp)
+double laser_expected_miss_um(const struct laser_proc *lp, int64_t now_ns)
 {
-    return lp != NULL && eye_track_speed(&lp->eye) > (double)LASER_TRACK_MAX_UM_S;
+    int64_t age;
+
+    if (lp == NULL || lp->eye.n < 2) {
+        return 0.0;
+    }
+    age = now_ns - lp->eye.issued_ns[0];
+    if (age < 0) {
+        age = 0;
+    }
+    /* Miss = eye speed x reaction time: the newest position's age plus the wait for the next. */
+    return eye_track_speed(&lp->eye) * (double)(age + EYE_SAMPLE_NS) / 1e9;
+}
+
+int laser_eye_fast(const struct laser_proc *lp, int64_t now_ns)
+{
+    return laser_expected_miss_um(lp, now_ns) > (double)LASER_AIM_TOL_UM;
 }
 
 int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
                const struct arm_state *arm, int64_t now_ns)
 {
     return laser_head_in_place(arm) && !view->person_in && view->state_ok &&
-           !laser_eye_fast(lp) && laser_tracker_heard(view, now_ns);
+           !laser_eye_fast(lp, now_ns) && laser_tracker_heard(view, now_ns);
 }
 
 static int32_t round_um(double um)
@@ -314,13 +329,16 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
             close_ns = silent_ns;
         }
     }
-    /* Too fast closes when the position that showed it arrived. */
-    fast = laser_eye_fast(lp);
+    /*
+     * The gate closes when the position that showed the miss arrived; if
+     * the miss was within the limit then and grew with the age, at this step.
+     */
+    fast = laser_eye_fast(lp, now_ns);
     fast_now = fast && !lp->last_fast;
     lp->last_fast = fast;
     if (fast_now) {
         fast_ns = lp->eye_arrived_ns;
-        if (fast_ns <= 0 || fast_ns > now_ns) {
+        if (fast_ns <= 0 || fast_ns > now_ns || !laser_eye_fast(lp, fast_ns)) {
             fast_ns = now_ns;
         }
         if (fast_ns < close_ns) {
@@ -414,6 +432,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         ev.spot = lp->next + 1;
         ev.close_ns = fast_ns;
         ev.speed_um_s = (int64_t)(eye_track_speed(&lp->eye) + 0.5);
+        ev.miss_um = laser_expected_miss_um(lp, fast_ns);
         if (lp->pulse_on) {
             ev.cut = 1;
             end_pulse(lp, fast_ns, 0);
@@ -461,7 +480,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         if (!view->state_ok) {
             lp->while_state_bad++;
         }
-        if (laser_eye_fast(lp)) {
+        if (laser_eye_fast(lp, now_ns)) {
             lp->while_fast++;
         }
         if (lp->held) {
@@ -705,14 +724,16 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
         if (ev->cut) {
             w = snprintf(buf, cap,
                          "sink: laser shutter closed during spot %02d: eye moving "
-                         "fast, %lld um/s (limit %d um/s)\n"
+                         "fast, expected miss %.1f um (limit %d um), %lld um/s\n"
                          "sink: laser held: eye moving fast\n",
-                         ev->spot, (long long)ev->speed_um_s, LASER_TRACK_MAX_UM_S);
+                         ev->spot, ev->miss_um, LASER_AIM_TOL_UM,
+                         (long long)ev->speed_um_s);
         } else {
             w = snprintf(buf, cap,
                          "sink: laser held before spot %02d: eye moving fast, "
-                         "%lld um/s (limit %d um/s)\n",
-                         ev->spot, (long long)ev->speed_um_s, LASER_TRACK_MAX_UM_S);
+                         "expected miss %.1f um (limit %d um), %lld um/s\n",
+                         ev->spot, ev->miss_um, LASER_AIM_TOL_UM,
+                         (long long)ev->speed_um_s);
         }
         break;
     case LASER_EV_RESUMED:
