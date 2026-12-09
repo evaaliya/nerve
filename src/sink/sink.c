@@ -64,6 +64,15 @@ static int g_arm_on;
 static int g_arm_busy;
 static unsigned g_arm_steps;
 static unsigned g_arm_cost_us[ARM_COST_BUCKETS];
+/*
+ * URGENT issued->arrived, in 0.1 ms buckets up to 100 ms (the last holds
+ * the rest), written by the receive thread only: the load of the eye
+ * samples shows in its median.
+ */
+#define URGENT_DELAY_BUCKETS 1001
+static unsigned g_urgent_delay[URGENT_DELAY_BUCKETS];
+static unsigned g_urgent_delay_n;
+static int64_t g_urgent_delay_max_ns;
 static int64_t g_arm_cost_max_ns;
 static unsigned g_arm_urgent_in_step;
 static unsigned g_arm_reports;
@@ -340,6 +349,33 @@ static unsigned arm_cost_median_us(unsigned steps)
     return ARM_COST_BUCKETS - 1;
 }
 
+/* The bucket (0.1 ms) at the given share of the URGENT delays, 0..1. */
+static double urgent_delay_at_ms(double share)
+{
+    unsigned seen = 0;
+    unsigned i;
+
+    for (i = 0; i < URGENT_DELAY_BUCKETS; i++) {
+        seen += g_urgent_delay[i];
+        if ((double)seen >= share * (double)g_urgent_delay_n) {
+            return (double)i / 10.0;
+        }
+    }
+    return (double)(URGENT_DELAY_BUCKETS - 1) / 10.0;
+}
+
+static void print_urgent_delay(void)
+{
+    if (g_urgent_delay_n == 0) {
+        printf("sink: URGENT issued->arrived: none\n");
+        return;
+    }
+    printf("sink: URGENT issued->arrived n %u median %.1f ms p99 %.1f ms max %.1f ms "
+           "(0.1 ms buckets)\n",
+           g_urgent_delay_n, urgent_delay_at_ms(0.5), urgent_delay_at_ms(0.99),
+           (double)g_urgent_delay_max_ns / 1e6);
+}
+
 /*
  * Read without a lock while the model may still step: a count may be
  * one step behind. The line shows that the model does not hold URGENT
@@ -483,6 +519,7 @@ static void print_summary(const struct signal_ledger *ledger)
     }
     printf("sink: unaccounted %u\n", signal_ledger_unaccounted(ledger));
     print_arm_summary();
+    print_urgent_delay();
     print_arm_track();
     fflush(stdout);
     publish_sink(ledger, current_state, 1);
@@ -1330,6 +1367,16 @@ int main(int argc, char **argv)
             (void)arm_link_on_urgent(&g_arm_link, &buffer.body.message.body,
                                      now_ns);
             shutter_rearm();
+            {
+                int64_t d = now_ns - buffer.body.message.body.issued_ns;
+                int64_t b = d < 0 ? 0 : d / 100000;
+
+                g_urgent_delay[b < URGENT_DELAY_BUCKETS ? b : URGENT_DELAY_BUCKETS - 1]++;
+                g_urgent_delay_n++;
+                if (d > g_urgent_delay_max_ns) {
+                    g_urgent_delay_max_ns = d;
+                }
+            }
         } else if (buffer.body.message.body.class_id == SIGNAL_CLASS_COMMAND) {
             arm_link_on_command(&g_arm_link, &buffer.body.message.body);
         }

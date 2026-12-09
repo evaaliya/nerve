@@ -55,6 +55,12 @@ static dispatch_t *g_dpp;
 #define PULSE_TICK _PULSE_CODE_MINAVAIL
 #define PULSE_ZONE (_PULSE_CODE_MINAVAIL + 1)
 #define PULSE_ARM (_PULSE_CODE_MINAVAIL + 2)
+/* The eye sample thread: its timer, and "look at the laser request again". */
+#define PULSE_EYE_TICK (_PULSE_CODE_MINAVAIL + 3)
+#define PULSE_EYE_CHECK (_PULSE_CODE_MINAVAIL + 4)
+/* Below the 1 ms clock tick: a high-resolution timer, as the sink's shutter timer. */
+#define EYE_TOLERANCE_NS 100000L
+static void eye_samples_check(void);
 static int g_timer_coid = -1;
 
 static void ctl_lock(void)
@@ -532,6 +538,8 @@ static int io_write(resmgr_context_t *ctp, io_write_t *msg, RESMGR_OCB_T *ocb)
             fprintf(stderr, "source: waking the timer thread for the arm "
                     "failed: %s\n", strerror(errno));
         }
+        /* "laser start", an arm command, "urgent on/off" or "stop". */
+        eye_samples_check();
         if ((wake & SOURCE_WAKE_PLAN) != 0) {
             if (!g_plan_started || sem_post(&g_plan_sem) == -1) {
                 ctl_lock();
@@ -781,7 +789,7 @@ static void try_reopen(void)
  * timer thread, the only thread that issues URGENT, and printed once the
  * run has stopped, so no line is written on the URGENT path.
  */
-#define PERSON_URGENT_CAP 128
+#define PERSON_URGENT_CAP 1024
 #define PERSON_EVENT_CAP 8
 static uint64_t g_person_urgent[PERSON_URGENT_CAP];
 static unsigned g_person_urgent_n;
@@ -851,7 +859,7 @@ static void print_person_urgent(void)
  * Every URGENT number issued, in order, for counting losses in a row
  * in the arm stop report. Kept under the issue lock, printed once the run has stopped.
  */
-#define URGENT_ISSUED_CAP 2048
+#define URGENT_ISSUED_CAP 16384
 #define URGENT_ISSUED_PER_LINE 64
 static uint64_t g_urgent_issued[URGENT_ISSUED_CAP];
 /*
@@ -1122,6 +1130,184 @@ static int issue_live(uint32_t class_id, uint32_t extra_flags)
     }
     publish_source(0);
     return 1;
+}
+
+/*
+ * Eye samples: while the laser is asked for, an URGENT with the eye
+ * position every EYE_SAMPLE_NS, on a periodic QNX timer of its own. The
+ * timer runs only while the laser is asked for; a command that may change
+ * that sends PULSE_EYE_CHECK. These are ordinary URGENT: numbered, on
+ * the book, closed like the scheduled ones, which do not change.
+ */
+static int g_eye_chid = -1;
+static int g_eye_coid = -1;
+static timer_t g_eye_timer;
+static int g_eye_precise;
+static pthread_t g_eye_thread;
+static int g_eye_started;
+static unsigned long g_eye_samples;
+static unsigned long g_eye_not_issued;
+static unsigned long g_eye_runs;
+
+static void eye_timer_set(int on)
+{
+    struct itimerspec spec;
+
+    memset(&spec, 0, sizeof spec);
+    if (on) {
+        spec.it_value.tv_nsec = (long)EYE_SAMPLE_NS;
+        spec.it_interval.tv_nsec = (long)EYE_SAMPLE_NS;
+    }
+    if (timer_settime(g_eye_timer, 0, &spec, NULL) == -1) {
+        fprintf(stderr, "source: %s the eye sample timer failed: %s\n",
+                on ? "starting" : "stopping", strerror(errno));
+    }
+}
+
+static void *eye_thread(void *arg)
+{
+    int armed = 0;
+
+    (void)arg;
+    /* On CPU 0 with the other issuing threads, as the flood thread. */
+    if (pin_cpu0() != 0) {
+        pthread_mutex_lock(&g_issue_lock);
+        g_live.failed = 1;
+        pthread_mutex_unlock(&g_issue_lock);
+        return NULL;
+    }
+    for (;;) {
+        struct _pulse pulse;
+        rcvid_t rcvid;
+        int stop;
+        int want;
+
+        /* Blocked at URGENT priority, as the main timer thread. */
+        if (set_fifo(SIGNAL_PRIO_URGENT) != 0) {
+            break;
+        }
+        rcvid = MsgReceive(g_eye_chid, &pulse, sizeof pulse, NULL);
+        if (rcvid == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+            fprintf(stderr, "source: the eye sample thread failed to wait: %s\n",
+                    strerror(errno));
+            break;
+        }
+        if (rcvid != 0) {
+            (void)MsgError(rcvid, ENOSYS);
+            continue;
+        }
+        pthread_mutex_lock(&g_issue_lock);
+        stop = g_live.stop || g_live.failed;
+        pthread_mutex_unlock(&g_issue_lock);
+        ctl_lock();
+        stop = stop || g_ctl.stop;
+        want = g_ctl.laser_on && g_ctl.urgent_on;
+        ctl_unlock();
+        if (stop) {
+            break;
+        }
+        if (want != armed) {
+            eye_timer_set(want);
+            armed = want;
+            if (want) {
+                g_eye_runs++;
+            }
+        }
+        if (pulse.code != PULSE_EYE_TICK || !want) {
+            continue;
+        }
+        {
+            int issued = issue_live(SIGNAL_CLASS_URGENT, 0);
+
+            if (issued < 0) {
+                pthread_mutex_lock(&g_issue_lock);
+                g_live.failed = 1;
+                pthread_mutex_unlock(&g_issue_lock);
+                break;
+            }
+            if (issued == 1) {
+                g_eye_samples++;
+            } else {
+                g_eye_not_issued++;
+            }
+        }
+    }
+    if (armed) {
+        eye_timer_set(0);
+    }
+    return NULL;
+}
+
+/* Before the security type changes: the channel, the timer and the thread. */
+static int start_eye_samples(void)
+{
+    struct sigevent event;
+    struct itimerspec tol;
+    int coid;
+
+    g_eye_chid = ChannelCreate(0);
+    if (g_eye_chid == -1) {
+        fprintf(stderr, "source: the eye sample channel failed: %s\n", strerror(errno));
+        return -1;
+    }
+    coid = ConnectAttach(0, 0, g_eye_chid, _NTO_SIDE_CHANNEL, 0);
+    if (coid == -1) {
+        fprintf(stderr, "source: attaching the eye sample channel failed: %s\n",
+                strerror(errno));
+        return -1;
+    }
+    memset(&event, 0, sizeof event);
+    SIGEV_PULSE_INIT(&event, coid, SIGNAL_PRIO_URGENT, PULSE_EYE_TICK, 0);
+    if (MsgRegisterEvent(&event, coid) == -1) {
+        fprintf(stderr, "source: registering the eye sample pulse failed: %s\n",
+                strerror(errno));
+        return -1;
+    }
+    if (timer_create(CLOCK_MONOTONIC, &event, &g_eye_timer) == -1) {
+        fprintf(stderr, "source: creating the eye sample timer failed: %s\n",
+                strerror(errno));
+        return -1;
+    }
+    /*
+     * A tolerance below the tick, set before the timer is first armed,
+     * makes it a high-resolution timer (PROCMGR_AID_HIGH_RESOLUTION_TIMER);
+     * without it the timer stays aligned to the tick.
+     */
+    memset(&tol, 0, sizeof tol);
+    tol.it_value.tv_nsec = EYE_TOLERANCE_NS;
+    if (timer_settime(g_eye_timer, TIMER_TOLERANCE, &tol, NULL) == 0) {
+        g_eye_precise = 1;
+    } else {
+        fprintf(stderr, "source: the eye sample timer stays tick-aligned: "
+                "setting its tolerance failed: %s\n", strerror(errno));
+    }
+    g_eye_coid = coid;
+    if (pthread_create(&g_eye_thread, NULL, eye_thread, NULL) != 0) {
+        fprintf(stderr, "source: creating the eye sample thread failed\n");
+        g_eye_coid = -1;
+        return -1;
+    }
+    g_eye_started = 1;
+    printf("source: eye samples every %.3f ms while the laser is asked for, "
+           "priority %d, %s\n",
+           (double)EYE_SAMPLE_NS / 1e6, SIGNAL_PRIO_URGENT,
+           g_eye_precise ? "high resolution (tolerance 0.100 ms)"
+                         : "aligned to the tick");
+    fflush(stdout);
+    return 0;
+}
+
+/* A command may have started or ended the laser request. */
+static void eye_samples_check(void)
+{
+    if (g_eye_coid != -1 &&
+        MsgSendPulse(g_eye_coid, SIGNAL_PRIO_URGENT, PULSE_EYE_CHECK, 0) == -1) {
+        fprintf(stderr, "source: waking the eye sample thread failed: %s\n",
+                strerror(errno));
+    }
 }
 
 static pthread_t g_flood_thread;
@@ -1532,6 +1718,13 @@ static int end_live(int failed)
         }
         g_flood_started = 0;
     }
+    if (g_eye_started) {
+        eye_samples_check();
+        if (join_thread(g_eye_thread, "eye sample") != 0) {
+            failed = 1;
+        }
+        g_eye_started = 0;
+    }
     if (g_close_started) {
         if (join_thread(g_close_thread, "close") != 0) {
             failed = 1;
@@ -1608,6 +1801,8 @@ static int end_live(int failed)
     printf("source: URGENT issue gaps: longest %.1f ms, over %.0f ms %u\n",
            (double)g_urgent_gap_max_ns / 1e6, (double)URGENT_GAP_WIDE_NS / 1e6,
            g_urgent_gaps_wide);
+    printf("source: eye samples %lu every %.3f ms in %lu laser requests, not issued %lu\n",
+           g_eye_samples, (double)EYE_SAMPLE_NS / 1e6, g_eye_runs, g_eye_not_issued);
     pthread_mutex_unlock(&g_issue_lock);
     fflush(stdout);
     return failed ? EXIT_FAILURE : EXIT_SUCCESS;
@@ -1812,6 +2007,10 @@ static int run_live(int argc, char **argv)
         return EXIT_FAILURE;
     }
     g_watch_started = 1;
+    if (start_eye_samples() != 0) {
+        name_close(coid);
+        return EXIT_FAILURE;
+    }
     start_plan();
 
     /* Init is done: switch to the run security type. The policy keeps it

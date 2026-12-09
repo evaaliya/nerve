@@ -47,6 +47,15 @@ enum signal_verdict {
  * offset from where it was at "laser start".
  */
 #define SIGNAL_ARM_EYE 16u
+/*
+ * While the laser is asked for, the source also issues an URGENT with
+ * SIGNAL_ARM_EYE this often, on its own timer, so the sink knows where
+ * the eye is between the scheduled URGENT. The eye moves fast in a
+ * saccade; the sink aims by the newest two of these.
+ */
+#ifndef EYE_SAMPLE_NS
+#define EYE_SAMPLE_NS 2000000LL
+#endif
 
 struct signal_arm {
     uint32_t flags;
