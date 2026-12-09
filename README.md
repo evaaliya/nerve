@@ -219,6 +219,7 @@ From one build on the working image, 2026-12-03 23:16 – 2026-12-04 00:21 (+06)
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
 - Both ends of the network are simulated.
+- Occasionally a calm laser run fails on shutter closures during the pattern that no guest stop over 5 ms seen by the stall probe explains (1 of 4 calm runs on 2026-12-09: 16 closures, the shutter timer itself up to 7.813 ms late). Every URGENT still arrived in time, and in that run the laser was never allowed to fire longer than 1.8 ms after the eye moved. The cause is not known; the log does not keep each URGENT's issue and arrival time. See [QNX_EVIDENCE.md](QNX_EVIDENCE.md).
 - Tested only on macOS with QEMU. Linux, Windows (WSL2) and real boards are described in [PLATFORMS.md](PLATFORMS.md) and not tested; no times were measured on hardware.
 
 ## Repository layout

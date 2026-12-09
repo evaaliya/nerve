@@ -2902,3 +2902,45 @@ In kill run 3 the 13 closes all fell inside the marked fault, which lasts from t
 ### The same rule elsewhere on the guest
 
 `make run`: exit 0. `series.sh 5 scenarios`: 4 of 5. S1 of run 1 failed on "state left NORMAL": URGENT 42 came 2.4 ms late inside a 15 ms guest stall, which late-check excused (`S1 late-check: late URGENT 42 inside a guest stall of 15 ms ...`), but the network went to SAFE on it, and the S1 state row does not excuse stalls. The same row failed twice the day before for the same reason.
+
+## 2026-12-09 00:51 – 01:02 +06 · a calm laser run with shutter closures that no guest stop explains
+
+Every millisecond in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+Why the runs were made: to check that a guest address given in the variables (`QNX_SSH_HOST`, see PLATFORMS.md) reaches ssh. One calm laser run used the default address and three set `127.0.0.1` explicitly. The programs on the guest are the same in all four; the address is used on the host only, and the guest does not see it.
+
+Each folder holds one calm run, as `make run-laser LASER_N=1 LASER_MODES=calm` writes it: `build/laser/runs/<start>/calm-01.log`. All in ms, limit 31 ms. "Timer late" is how long after its time the shutter timer fired, at most; "newest URGENT" is the age of the newest URGENT at a timer close, at most; "stalls" are the stall probe's stops over 5 ms; "gaps over 25" are the source's own gaps between two URGENTs it took for issue.
+
+| Start | Address | Full | Cut | Allowed after the move | Closes during the pattern | unexcused | Timer late | Newest URGENT | Stalls | Worst stall | URGENT on time | Gaps over 25 (longest) | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 00:51:58 | default | 25 | 0 | 1.8 | 0 | 0 | 1.581 | 30.6 | 0 | 0 | 168 of 168 | 1 (26.6) | PASS |
+| 00:58:06 | 127.0.0.1 | 25 | 0 | 1.8 | 16 | 16 | 7.813 | 36.8 | 3 | 37.852 | 164 of 164 | 33 (37.0) | FAIL |
+| 01:02:03 | 127.0.0.1 | 25 | 0 | 1.4 | 0 | 0 | 0.844 | 29.8 | 0 | 0 | 161 of 161 | 1 (25.9) | PASS |
+| 01:02:32 | 127.0.0.1 | 24 | 1 | 2.2 | 0 | 0 | 0.628 | 29.6 | 0 | 0 | 171 of 171 | 0 (21.6) | PASS |
+
+3 of 4 pass. The address reached ssh in all four: every run has its full log from the guest.
+
+The failed run (`build/laser/runs/20261209-005806`), from its log:
+
+- The shutter timer closed the shutter 16 times during the laser pattern (closures 7–22 of 27). None of them fell inside a guest stop the stall probe saw: the probe counted 3 stops over 5 ms in the run, the worst 37.852 ms, and the check found all 16 closes outside them and outside any fault.
+- At those 16 closes the newest URGENT was 29.2–31.8 ms old, so each silence lasted 9.2–11.8 ms past one URGENT period (20 ms).
+- The shutter timer fired at most 7.813 ms after its time; in the three runs that passed, at most 1.581, 0.844 and 0.628 ms.
+- The source had 33 gaps over 25 ms between URGENTs it took for issue, the longest 37.0 ms; in the passed runs 1, 1 and 0.
+- Every URGENT arrived in time: 164 received, 164 on time, none late, lost or dropped.
+- `unaccounted 0`; the laser stayed allowed 1.8 ms after the eye moved; 25 spots full, 0 cut.
+- No spot was fired twice, and none while the eye moved.
+
+```text
+sink: summary URGENT received 164, on time 164, late 0, lost 0, dropped 0
+sink: shutter timer: lead 2.000 ms, closed the shutter 27 times (6 before the laser pattern, silent_during 16, silent_after 5), at most 7.813 ms after its time, the newest URGENT at most 36.8 ms old (limit 31 ms), stale 3, re-arm failures 0
+late-check: stall probe from 26809279 ms, stalls over 5 ms 3, worst 37852000 ns
+laser-closes: FAIL silence close 9 NOT inside a guest stall or a fault of this check (9.2 ms past one URGENT period; on its way 26811588 ms to 26811617 ms)
+laser-closes: FAIL silence close 21 NOT inside a guest stall or a fault of this check (11.8 ms past one URGENT period; on its way 26812668 ms to 26812700 ms)
+laser-closes: silence closes during the laser pattern 16: inside guest stalls 0, inside faults 0, outside 16
+laser: FAIL every silence close during the laser pattern inside a guest stall or a fault of this run (16 during, 16 outside)
+laser-run: mode calm run 1 full 25 cut 0 exposure_ms 0.0 allowed_after_ms 1.8 urgent_delay_ms 1.2 silent_during 16 silent_unexcused 16 silent_after 5 unaccounted 0 eye_ms 1112 result FAIL
+```
+
+Closures during the pattern with no stop over 5 ms were seen once before, in calm run 4 of the 2026-12-07 22:34 series ("how long the laser stayed allowed to fire after the eye moved"), whose cause was found then: the URGENT schedule sat half a tick off the source's tick grid, which the next entry fixed.
+
+The cause here is not known. One guess, not confirmed: the guest got little processor time through the whole run in short stops under 5 ms, which the probe does not count; that even the shutter timer came up to 7.813 ms late points that way. Checking it needs each URGENT's issue and arrival time, and the log does not keep them: it keeps the issue time only of the newest URGENT at each close, and no arrival times.
