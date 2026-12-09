@@ -677,6 +677,99 @@ int main(void)
         source_schedule_start(NULL, origin);
     }
 
+    /* The simulated eye: "eye drift", "eye jump", and the URGENT that carries it. */
+    {
+        struct source_control ctl;
+        struct signal_arm arm;
+        static const char *bad_drift[] = {
+            "eye drift", "eye drift 300", "eye drift -1 0", "eye drift abc 0",
+            "eye drift 300 0 7", "eye drift 1e9 0", "eye drift nan 0",
+            "eye drift 300 inf"
+        };
+        static const char *bad_jump[] = {
+            "eye jump", "eye jump 0", "eye jump 1.5 0", "eye jump 20000 0",
+            "eye jump 0 -20000", "eye jump x y", "eye jump 1 2 3",
+            "eye jump 99999999999 0"
+        };
+        char name[96];
+        size_t i;
+
+        source_ctl_init(&ctl, 1);
+        expect_int("eye drift 300 90", source_ctl_apply(&ctl, "eye drift 300 90"), 0);
+        expect_int("eye drift: the speed is kept", ctl.eye.drift_um_s == 300.0, 1);
+        expect_int("eye drift: the angle is kept", ctl.eye.angle_deg == 90.0, 1);
+        expect_u32("eye drift wakes nothing", ctl.wake, 0);
+        for (i = 0; i < sizeof bad_drift / sizeof bad_drift[0]; i++) {
+            snprintf(name, sizeof name, "\"%s\" is rejected", bad_drift[i]);
+            expect_int(name, source_ctl_apply(&ctl, bad_drift[i]), -1);
+            snprintf(name, sizeof name, "\"%s\" says why", bad_drift[i]);
+            expect_text(name, ctl.error,
+                        "eye drift needs <um_per_s 0..100000> <angle_deg>");
+        }
+        expect_int("a rejected drift leaves the speed",
+                   ctl.eye.drift_um_s == 300.0 && ctl.eye.angle_deg == 90.0, 1);
+        expect_int("eye jump 600 -800", source_ctl_apply(&ctl, "eye jump 600 -800"), 0);
+        expect_text("a good eye command clears the error", ctl.error, "");
+        expect_int("eye jump: the vector waits for eye moved",
+                   ctl.eye.next_dx_um == 600 && ctl.eye.next_dy_um == -800 &&
+                   ctl.eye.jump_start_ns == -1, 1);
+        for (i = 0; i < sizeof bad_jump / sizeof bad_jump[0]; i++) {
+            snprintf(name, sizeof name, "\"%s\" is rejected", bad_jump[i]);
+            expect_int(name, source_ctl_apply(&ctl, bad_jump[i]), -1);
+            snprintf(name, sizeof name, "\"%s\" says why", bad_jump[i]);
+            expect_text(name, ctl.error, "eye jump needs <dx_um> <dy_um>, each within 10000");
+        }
+        expect_int("a rejected jump leaves the vector",
+                   ctl.eye.next_dx_um == 600 && ctl.eye.next_dy_um == -800, 1);
+
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        expect_u32("URGENT before the laser carries no eye", arm.flags & SIGNAL_ARM_EYE, 0);
+        source_ctl_stamp_eye(&ctl.eye, 1000000000LL, &arm);
+        expect_int("no eye flag, no eye position",
+                   arm.eye_um[0] == 0 && arm.eye_um[1] == 0, 1);
+
+        (void)source_ctl_apply(&ctl, "arm treat");
+        expect_int("laser start", source_ctl_apply_at(&ctl, "laser start", 1000000000LL), 0);
+        expect_int("laser start is the eye's origin",
+                   ctl.eye.started && ctl.eye.start_ns == 1000000000LL, 1);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        expect_u32("URGENT during the laser carries the eye", arm.flags & SIGNAL_ARM_EYE,
+                   SIGNAL_ARM_EYE);
+        source_ctl_stamp_eye(&ctl.eye, 1500000000LL, &arm);
+        expect_int("0.5 s of drift at 300 um/s, 90 degrees: x 0", arm.eye_um[0], 0);
+        expect_int("0.5 s of drift at 300 um/s, 90 degrees: y 150", arm.eye_um[1], 150);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_COMMAND, &arm);
+        expect_u32("COMMAND carries no eye", arm.flags & SIGNAL_ARM_EYE, 0);
+
+        expect_int("eye moved", source_ctl_apply_at(&ctl, "eye moved", 1200000000LL), 0);
+        expect_int("eye moved begins the jump",
+                   ctl.eye.jump_start_ns == 1200000000LL && ctl.eye.jump_dx_um == 600 &&
+                   ctl.eye.jump_dy_um == -800, 1);
+        expect_int("the jump vector is used up",
+                   ctl.eye.next_dx_um == 0 && ctl.eye.next_dy_um == 0, 1);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        expect_u32("the eye moved URGENT carries the eye and the zone",
+                   arm.flags & (SIGNAL_ARM_EYE | SIGNAL_ARM_PERSON_IN),
+                   SIGNAL_ARM_EYE | SIGNAL_ARM_PERSON_IN);
+        source_ctl_stamp_eye(&ctl.eye, 1350000000LL, &arm);
+        expect_int("half the jump plus the drift: x 300", arm.eye_um[0], 300);
+        expect_int("half the jump plus the drift: y 105 - 400", arm.eye_um[1], -295);
+        expect_int("eye steady", source_ctl_apply_at(&ctl, "eye steady", 1500000000LL), 0);
+        expect_int("eye moved again with no vector",
+                   source_ctl_apply_at(&ctl, "eye moved", 1600000000LL), 0);
+        expect_int("no vector, no new jump", ctl.eye.jump_start_ns == 1200000000LL, 1);
+
+        expect_int("arm home", source_ctl_apply(&ctl, "arm home"), 0);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        expect_u32("URGENT after the laser carries no eye", arm.flags & SIGNAL_ARM_EYE, 0);
+
+        source_ctl_init(&ctl, 0);
+        expect_int("the counted burst ignores eye drift",
+                   source_ctl_apply(&ctl, "eye drift 300 0"), -1);
+        expect_int("the counted burst ignores eye jump",
+                   source_ctl_apply(&ctl, "eye jump 1 1"), -1);
+    }
+
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

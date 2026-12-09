@@ -78,7 +78,58 @@ struct sim {
     int timer_on;
     /* Added to the next step only: a step that comes late. */
     int64_t late;
+    /*
+     * 1: URGENT carry the eye (SIGNAL_ARM_EYE). The eye moves in straight
+     * pieces: from eye_tb[k] it is at eye_x[k],eye_y[k] and moves at
+     * eye_vx[k],eye_vy[k] um/s, until the next piece begins. Before any
+     * piece it is at 0,0.
+     */
+    int eye_on;
+    int eye_n;
+    int64_t eye_tb[8];
+    double eye_x[8];
+    double eye_y[8];
+    double eye_vx[8];
+    double eye_vy[8];
 };
+
+static void eye_at(const struct sim *s, int64_t t, double *x, double *y)
+{
+    int k = s->eye_n - 1;
+    double dt;
+
+    while (k >= 0 && s->eye_tb[k] > t) {
+        k--;
+    }
+    if (k < 0) {
+        *x = 0.0;
+        *y = 0.0;
+        return;
+    }
+    dt = (double)(t - s->eye_tb[k]) / 1e9;
+    *x = s->eye_x[k] + s->eye_vx[k] * dt;
+    *y = s->eye_y[k] + s->eye_vy[k] * dt;
+}
+
+/* From t on the eye moves at vx,vy um/s; its place does not jump. */
+static void eye_speed(struct sim *s, int64_t t, double vx, double vy)
+{
+    int k = s->eye_n;
+
+    if (k >= 8) {
+        return;
+    }
+    eye_at(s, t, &s->eye_x[k], &s->eye_y[k]);
+    s->eye_tb[k] = t;
+    s->eye_vx[k] = vx;
+    s->eye_vy[k] = vy;
+    s->eye_n++;
+}
+
+static int32_t um(double v)
+{
+    return (int32_t)(v < 0.0 ? v - 0.5 : v + 0.5);
+}
 
 static int32_t mrad(double rad)
 {
@@ -113,6 +164,15 @@ static void send_urgent(struct sim *s, int64_t issued, int64_t now_ns)
     sig.issued_ns = issued;
     sig.arm.flags = s->moved ? SIGNAL_ARM_PERSON_IN : 0u;
     sig.arm.event_ns = s->moved_event;
+    if (s->eye_on) {
+        double x;
+        double y;
+
+        eye_at(s, issued, &x, &y);
+        sig.arm.flags |= SIGNAL_ARM_EYE;
+        sig.arm.eye_um[0] = um(x);
+        sig.arm.eye_um[1] = um(y);
+    }
     (void)arm_link_on_urgent(&s->link, &sig, now_ns);
 }
 
@@ -865,6 +925,189 @@ static void test_allowed_line(void)
                laser_allowed_line(&lp, line, 64), -1);
 }
 
+/*
+ * Largest distance between a pulse's aim and the eye at its start and
+ * end (the eye moves in straight pieces, none begins inside a pulse in
+ * these tests); with at_start only at its start.
+ */
+static double aim_error(const struct sim *s, int full_only, int at_start)
+{
+    double worst = 0.0;
+    int i;
+
+    for (i = 0; i < LASER_SPOTS; i++) {
+        int64_t t[2];
+        int k;
+
+        if (s->lp.pulses[i] == 0 ||
+            (full_only && s->lp.spot_state[i] != LASER_SPOT_FULL)) {
+            continue;
+        }
+        t[0] = s->lp.spot_start_ns[i];
+        t[1] = s->lp.spot_end_ns[i];
+        for (k = 0; k < (at_start ? 1 : 2); k++) {
+            double x;
+            double y;
+            double d;
+
+            eye_at(s, t[k], &x, &y);
+            d = hypot(s->lp.aim_x_um[i] - x, s->lp.aim_y_um[i] - y);
+            if (d > worst) {
+                worst = d;
+            }
+        }
+    }
+    return worst;
+}
+
+/* (o) The eye drifts at 300 um/s: each pulse is aimed where the eye is. */
+static void test_aim_drift(void)
+{
+    static struct sim s;
+    char line[4096];
+    double x;
+    double y;
+    int64_t t0;
+    int n;
+
+    setup(&s);
+    t0 = s.t;
+    s.eye_on = 1;
+    eye_speed(&s, t0, 180.0, -240.0);
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 3000 * MS);
+    expect_protocol("drift", &s, LASER_SPOTS, 0);
+    expect_int("drift: the speed never closed the shutter", s.lp.fast_closes, 0);
+    expect_int("drift: no pulse while too fast", s.lp.while_fast, 0);
+    /* Rounding to whole um: the speed is off by at most 2 um over 20 ms. */
+    expect_near("drift: aim within 2 um of the eye at each pulse start (um)",
+                aim_error(&s, 0, 1), 0.0, 2.0);
+    /* The aim holds for the pulse while the eye drifts 300 um/s x 20 ms = 6 um. */
+    expect_near("drift: aim within 6 + 2 um of the eye over each pulse (um)",
+                aim_error(&s, 0, 0), 0.0, 8.0);
+    eye_at(&s, s.lp.spot_start_ns[LASER_SPOTS - 1], &x, &y);
+    expect_int("drift: the last aim followed the eye, not 0",
+               hypot(x, y) > 100.0 && hypot(s.lp.aim_x_um[LASER_SPOTS - 1] - x,
+                                         s.lp.aim_y_um[LASER_SPOTS - 1] - y) <= 2.0, 1);
+    n = laser_aim_line(&s.lp, line, sizeof line);
+    expect_int("drift: aim line fits", n > 0, 1);
+    expect_int("drift: aim line starts", strncmp(line, "sink: laser aim 01:", 19), 0);
+    expect_int("drift: aim line ends in a newline", n > 0 && line[n - 1] == '\n', 1);
+    expect_int("drift: aim line too small a buffer is refused",
+               laser_aim_line(&s.lp, line, 40), -1);
+}
+
+/* (p) The eye goes too fast during a pulse: that spot is cut, never fired again. */
+static void test_fast_cut(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int64_t t_fast;
+    int fast;
+    int resumed;
+    int cut_spot;
+    int i;
+
+    setup(&s);
+    t0 = s.t;
+    s.eye_on = 1;
+    eye_speed(&s, t0, 300.0, 0.0);
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 300 * MS);
+    while (!s.lp.pulse_on) {
+        step(&s);
+    }
+    cut_spot = s.lp.next + 1;
+    t_fast = s.t;
+    eye_speed(&s, t_fast, 0.0, 5000.0);
+    step(&s);
+    send_urgent(&s, s.t, s.t);
+    step(&s);
+    send_urgent(&s, s.t, s.t);
+    step(&s);
+    run_until(&s, t_fast + 60 * MS);
+    eye_speed(&s, s.t, 300.0, 0.0);
+    run_until(&s, t0 + 4000 * MS);
+    fast = find(&s, LASER_EV_FAST, 0);
+    expect_int("fast: one speed closure", s.lp.fast_closes, 1);
+    expect_int("fast: the event came", fast >= 0, 1);
+    if (fast >= 0) {
+        expect_int("fast: it cut the pulse", s.ev[fast].cut, 1);
+        expect_int("fast: of the spot that was on", s.ev[fast].spot, cut_spot);
+        expect_int("fast: the speed it closed at is over 2000 um/s",
+                   s.ev[fast].speed_um_s > LASER_TRACK_MAX_UM_S, 1);
+        expect_int("fast: the shutter closed when a fast position arrived",
+                   s.ev[fast].close_ns > t_fast && s.ev[fast].close_ns <= t_fast + 2 * STEP,
+                   1);
+        expect_int("fast: the cut spot ended at that close",
+                   s.lp.spot_end_ns[cut_spot - 1] == s.ev[fast].close_ns, 1);
+        laser_event_line(&s.lp, &s.ev[fast], line, sizeof line);
+        expect_int("fast: event line",
+                   strncmp(line, "sink: laser shutter closed during spot ", 39) == 0 &&
+                   strstr(line, ": eye moving fast, ") != NULL &&
+                   strstr(line, " um/s (limit 2000 um/s)\n"
+                                "sink: laser held: eye moving fast\n") != NULL, 1);
+    }
+    expect_int("fast: the cut spot is CUT", s.lp.spot_state[cut_spot - 1], LASER_SPOT_CUT);
+    resumed = find(&s, LASER_EV_RESUMED, fast >= 0 ? fast : 0);
+    expect_int("fast: resumed at the next spot",
+               resumed >= 0 && s.ev[resumed].spot == cut_spot + 1, 1);
+    for (i = 0; i < s.pulses; i++) {
+        if (s.pulse_s[i] > t_fast && s.pulse_s[i] < t_fast + 60 * MS) {
+            break;
+        }
+    }
+    expect_int("fast: no pulse began while the eye was fast", i, s.pulses);
+    expect_int("fast: no pulse counted while too fast", s.lp.while_fast, 0);
+    expect_protocol("fast", &s, LASER_SPOTS - 1, 1);
+    expect_near("fast: every full pulse within 6 + 2 um of the eye (um)",
+                aim_error(&s, 1, 0), 0.0, 8.0);
+    {
+        struct laser_event ev;
+
+        memset(&ev, 0, sizeof ev);
+        ev.kind = LASER_EV_FAST;
+        ev.spot = 7;
+        ev.speed_um_s = 2500;
+        laser_event_line(&s.lp, &ev, line, sizeof line);
+        expect_text("fast: held line", line,
+                    "sink: laser held before spot 07: eye moving fast, 2500 um/s "
+                    "(limit 2000 um/s)\n");
+    }
+}
+
+/* (q) URGENT carry the eye, and it stays at 0: everything as without it. */
+static void test_eye_still(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t t0;
+    int i;
+    int zero = 1;
+
+    setup(&s);
+    t0 = s.t;
+    s.eye_on = 1;
+    command_treat(&s, 1, t0);
+    run_until(&s, t0 + 3000 * MS);
+    expect_protocol("still eye", &s, LASER_SPOTS, 0);
+    for (i = 0; i < LASER_SPOTS; i++) {
+        zero = zero && s.lp.aim_x_um[i] == 0 && s.lp.aim_y_um[i] == 0;
+    }
+    expect_int("still eye: every aim 0,0", zero, 1);
+    expect_int("still eye: no speed closure", s.lp.fast_closes, 0);
+    expect_near("still eye: 25 x 20 + 24 x 30 ms from first pulse to done (ms)",
+                (double)(s.lp.done_ns - s.first_pulse_ns) / MS,
+                (double)(LASER_SPOTS * LASER_PULSE_NS +
+                         (LASER_SPOTS - 1) * LASER_GAP_NS) / MS,
+                (double)STEP / MS);
+    laser_event_line(&s.lp, &s.ev[find(&s, LASER_EV_DONE, 0)], line, sizeof line);
+    expect_text("still eye: the same done line", line,
+                "sink: laser done: 25 spots, 25 full, 0 cut, none twice, "
+                "none while the eye moved; no eye movement reached the sink\n");
+}
+
 int main(void)
 {
     test_pattern();
@@ -882,6 +1125,9 @@ int main(void)
     test_eye_quick_signal();
     test_eye_lost_signal();
     test_allowed_line();
+    test_aim_drift();
+    test_fast_cut();
+    test_eye_still();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

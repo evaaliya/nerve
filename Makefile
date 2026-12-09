@@ -129,6 +129,8 @@ test: build/latency-report
 	mkdir -p build/replay
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/replay/arm-replay-pose \
 		scripts/arm-replay-pose.c src/common/arm_model.c -lm
+	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-eye \
+		tests/test_eye.c src/common/eye_model.c src/common/eye_track.c -lm
 	cc -std=c11 -Wall -Wextra -Werror -I src/common -o build/test-sched \
 		tests/test_sched.c
 	./build/test-deadline
@@ -147,6 +149,7 @@ test: build/latency-report
 	./build/test-drop-notes
 	./build/test-arm
 	./build/test-laser
+	./build/test-eye
 	./build/test-sched
 	sh tests/test_late_check.sh
 	bash tests/test_series_watchdog.sh
