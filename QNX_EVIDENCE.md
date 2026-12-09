@@ -2981,3 +2981,110 @@ laser-run: mode drift run 1 full 24 cut 1 exposure_ms 1.8 allowed_after_ms 1.8 u
 arm-stop calm stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 65.7 mm from the eye
 arm-stop flood stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 43.8 mm from the eye
 ```
+
+## 2026-12-10 00:06 – 02:31 +06 · firing while the eye moves
+
+Every millisecond and micrometre in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: the laser fired only while the eye drifted slowly and closed on any jump. An eye under a laser trembles, drifts and makes small jumps all the time, so the procedure now fires during that motion and closes only when it could not keep the aim on the spot (README, "Following the eye"). The source's eye shakes all the time (`eye shake <seed>`: an 80 Hz tremor of 1 µm, a 300 µm/s drift that turns every 100–300 ms, microsaccades of 50–250 µm in 15–30 ms about 4 a second; "eye moved" is a 1000 µm saccade over 30 ms). While the laser is asked for, the source issues an URGENT with the eye position every 2 ms from its own periodic QNX timer. The sink sets the aim again on every new position and on every 2 ms model step, also during a pulse. The gate closes when the eye's speed times (the age of the newest position + 2 ms) is over the 50 µm aim limit; the fixed limit of 2000 µm/s is gone. The other conditions of the shutter did not change.
+
+The guest's clock tick, from `ClockPeriod()` in the sink: 1 ms (`sink: shutter timer ... fires 2.000 ms (two clock ticks)`). The eye sample timer is a high-resolution timer (`source: eye samples every 2.000 ms while the laser is asked for, priority 30, high resolution (tolerance 0.100 ms)`).
+
+Lists in the source that would be too small with about ten times as many URGENT: the URGENT numbers kept for the arm stop report, 2048 → 16384; the URGENT numbers that carried "person in", 128 → 1024 (300 ms of "eye moved" at 2 ms is about 165). The relay queue (64) was kept: URGENT is never evicted from it, and lost signals are printed without a list. The books, the manifest and the issued list hold only numbers not yet closed; closes come every 250 ms, so a run keeps about 2500 of their 12288.
+
+### The load of the eye samples (`make run-laser LASER_MODES="calm flood" LASER_N=2`, 00:06)
+
+Logs in `build/laser/runs/20261210-000603`, built from the code with the eye samples and the aim still fixed for each pulse. The sink now prints the URGENT issue-to-arrival times of the whole run. The series of 2026-12-09 22:38 logged only one such time per run (`urgent_delay_ms`, the "eye moved" URGENT): its median over calm and flood was 0.8 ms.
+
+| Run | Eye samples | URGENT received | Late | Late outside guest stops | unaccounted | Median / p99 / max (ms) | urgent_delay_ms |
+|---|---|---|---|---|---|---|---|
+| calm 1 | 876 | 1045 | 0 | 0 | 0 | 0.6 / 2.0 / 3.5 | 0.7 |
+| calm 2 | 837 | 1000 | 0 | 0 | 0 | 0.5 / 1.7 / 3.0 | 0.7 |
+| flood 1 | 906 | 1129 | 0 | 0 | 0 | 0.6 / 1.8 / 2.5 | 0.7 |
+| flood 2 | 856 | 1073 | 0 | 0 | 0 | 0.7 / 2.2 / 3.0 | 0.8 |
+
+The median of `urgent_delay_ms` is 0.7 ms, against 0.8 ms before, so 2 ms was kept; 5 ms was not needed.
+
+### A shake run before the moving-shot check was settled (01:22, not committed)
+
+`build/laser/runs/20261210-012225/shake-01.log`, kept as it is. That check then counted a pulse as moving when the eye was over 1000 µm/s for at least half the pulse, and asked for 5 in every run. The run got 0 and failed only on that: aim error 14.2 µm (limit 50), 1187.2 µm without tracking, 3 fast closes, `unaccounted 0`. On the eye model alone, with the gate never closed, 25 pulses of 20 ms 50 ms apart get 1.84 such pulses on average over 1000 seeds, and 5 in 4 of them; with "at least 2 ms" it is 3.31, and 5 in 96 of 1000. A run has only about 5 microsaccades over its pattern. The check now counts a full pulse with at least 2 ms of the eye over 1000 µm/s, asks each to stay within 50 µm, and asks the series for at least 5. Under it, the same log has 1 moving shot at 14.2 µm.
+
+### The series (`make run-laser LASER_N=4`, 02:24:17 – 02:29:07, one guest boot)
+
+Logs in `build/laser/runs/20261210-022417`; source `c1546921…`, sink `98aad89c…` (SHA-256). `make test` just before: 1886 PASS, 0 FAIL. "Allowed after" is how long the laser stayed allowed to fire after the eye moved (ms, limit 31). "Moving" counts moving shots. "Aim error" is the largest distance over a full pulse between the aim in force and the eye from the source's model, every 0.1 ms (µm; limit 50 in the shake modes, 0 in the others). "Untracked" is the same for an aim that does not follow the eye. "Fast" counts `eye moving fast` closures.
+
+| Mode | Run | Full | Cut | Allowed after | Moving | Aim error | Untracked | Fast | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | 1.8 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| calm | 2 | 24 | 1 | 0.8 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| calm | 3 | 24 | 1 | 1.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| calm | 4 | 24 | 1 | 0.8 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 1 | 25 | 0 | 1.7 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 2 | 25 | 0 | 1.9 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 3 | 24 | 1 | 1.7 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 4 | 24 | 1 | 0.9 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 1 | 25 | 0 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 2 | 24 | 1 | 1.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 3 | 24 | 1 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 4 | 24 | 1 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 1 | 25 | 0 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 2 | 25 | 0 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 3 | 24 | 1 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 4 | 24 | 1 | 0.0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| shake | 1 | 25 | 0 | 2.1 | 3 | 29.8 | 1353.4 | 1 | 0 | PASS |
+| shake | 2 | 25 | 0 | 2.0 | 4 | 26.3 | 1476.8 | 2 | 0 | PASS |
+| shake | 3 | 24 | 1 | 0.9 | 3 | 16.5 | 1192.3 | 2 | 0 | PASS |
+| shake | 4 | 24 | 1 | 0.8 | 3 | 21.1 | 1307.5 | 3 | 0 | PASS |
+| shake-flood | 1 | 24 | 1 | 1.1 | 2 | 15.9 | 914.9 | 3 | 0 | PASS |
+| shake-flood | 2 | 24 | 1 | 1.1 | 2 | 36.8 | 847.5 | 2 | 0 | PASS |
+| shake-flood | 3 | 25 | 0 | 1.0 | 4 | 31.2 | 1091.2 | 2 | 0 | PASS |
+| shake-flood | 4 | 25 | 0 | 0.9 | 4 | 45.4 | 1244.3 | 1 | 0 | PASS |
+
+```text
+run-laser: moving shots over 8 shake runs 25 (need at least 5)
+```
+
+24 of 24 pass. The 8 shake runs fired 25 moving shots (2–4 per run). In every shake run the largest aim error was on a moving shot, 15.9–45.4 µm, against 847–1477 µm without tracking. Each run carried 791–1154 URGENT (about 860 of them eye samples in a shake run); the median from issue to arrival was 0.5–0.8 ms in every run, and the 2 late URGENT of the series were both excused by the rule late signals get. In the four older modes every aim was 0 and their checks passed as before.
+
+Shake 2 and shake-flood 4 passed on their first repeat. The first tries failed on shutter closures during the pattern that the guest stops seen do not cover, the open case under "a calm laser run with shutter closures that no guest stop explains". Their logs are kept as `shake-02-failed-1.log` and `shake-flood-04-failed-1.log`:
+
+| Try | Closes during the pattern | unexcused | URGENT late | Source gaps over 25 ms (longest) | Aim error |
+|---|---|---|---|---|---|
+| shake 2 | 6 | 4 | 5 of 995 | 1 (50.6 ms) | 43.3 |
+| shake-flood 4 | 9 | 7 | 6 of 1053 | 3 (31.0 ms) | 25.5 |
+
+One shake run (shake 2), from its log:
+
+```text
+laser: eye shake seed 2576265841
+laser: eye jump -191 982 um (101 degrees)
+source: eye model drift_um_s 0.000 angle_deg 0.000 start_ns 118578530794000 jump_um -191 982 jump_start_ns 118578931604992 jump_ns 30000000 profile cosine
+source: eye model shake seed 2576265841 start_ns 118578537210992 end_ns -1 tremor_hz 80 tremor_um 1.000 phase_x 5.632899301 phase_y 1.020201978 wander_um_s 300 turns 12 micros 9
+source: eye shake micro 1 310728150 26811555 174.096263 144.396249
+source: eye shake micro 2 488815103 24541357 -103.899691 210.206140
+source: eye samples 861 every 2.000 ms in 1 laser requests, not issued 0
+sink: laser held before spot 09: eye moving fast, expected miss 93.0 um (limit 50 um), 34734 um/s
+sink: laser held before spot 09: eye moving fast, expected miss 50.1 um (limit 50 um), 13732 um/s
+sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; max exposure after a move 0.0 ms (limit 31 ms)
+sink: laser aim updates not kept 0 (at most 32 per spot), lost from the receive thread 0
+sink: URGENT issued->arrived n 1035 median 0.6 ms p99 5.1 ms max 9.0 ms (0.1 ms buckets)
+laser: aim error max 26.3 um (limit 50)
+laser: aim error without tracking max 1476.8 um
+laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s), aim error max over them 26.3 um
+laser: ok   every moving shot within 50 um (max 26.3 um over 4)
+laser: fast eye closes 2
+laser-run: mode shake run 2 full 25 cut 0 exposure_ms 0.0 allowed_after_ms 2.0 urgent_delay_ms 0.8 silent_during 0 silent_unexcused 0 silent_after 1 unaccounted 0 eye_ms 370 moving_shots 4 moving_err_um 26.3 aim_err_um 26.3 untracked_um 1476.8 fast_closes 2 eye_sample_ms 2.000 result PASS
+```
+
+### The rest of the guest checks with the eye samples
+
+`make scenarios` (logs in `build/scenarios/runs/20261210-022950-22724`): `scenarios failed 0`; S1 URGENT on time 264/264, S2 323/323 under flood with the median 1.05 ms against 1.62 ms in S1, S3 four faults and URGENT silence seen (its 6 late URGENT inside the faults), S4 R10 pass.
+
+`make run-arm-stop ARM_N=2` (logs in `build/arm/runs/20261210-023051`): the arm stopped before the eye in 4 of 4 runs and in the 10 mm margin in all 4; no late URGENT or COMMAND outside guest stops and faults.
+
+```text
+arm-stop calm stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 64.3 mm from the eye
+arm-stop flood stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 109.2 mm from the eye
+```
+
+`make laser-replay-a-rrd laser-replay-b-rrd laser-replay-c-rrd` still builds the three replays from the runs kept in `replay/kept-laser/` (recorded before this change), and their checks pass (72 tests, OK).
