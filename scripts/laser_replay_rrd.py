@@ -127,15 +127,17 @@ SHOT_RADIUS_UM = 16.0
 CROSS_HALF_UM = 22.0
 CROSS_COLOR = [190, 192, 200, 110]
 # The velocity arrow is the eye's speed times this (s) long.
-ARROW_S = 0.2
+ARROW_S = 0.12
 ARROW_COLOR = [150, 200, 255]
 AXIS_COLOR = [90, 94, 104]
 TICK_UM = 500
 # The legend right of the frame; its labels are centred on their points.
 LEGEND_GAP_UM = 200
 LEGEND_STEP_UM = 260
-LEGEND_TEXT_UM = 900
-LEGEND_WIDTH_UM = 2000
+LEGEND_TEXT_UM = 1500
+# A label is drawn below its point: the text points sit this much higher.
+LEGEND_TEXT_UP_UM = 110
+LEGEND_WIDTH_UM = 3050
 
 
 def treat_pose(pose_bin):
@@ -772,7 +774,8 @@ def log_retina_static(take, bounds):
          [scr(c[0] - h, c[1] + h), scr(c[0] + h, c[1] - h)]],
         radii=[4.0], colors=[CROSS_COLOR] * 2), static=True)
     rr.log(RETINA + "/legend/text", rr.Points2D(
-        [scr(lx + LEGEND_TEXT_UM, ly - k * step) for k in range(3)], radii=[0.1] * 3,
+        [scr(lx + LEGEND_TEXT_UM, ly - k * step + LEGEND_TEXT_UP_UM) for k in range(3)],
+        radii=[0.1] * 3,
         colors=[[200, 202, 210]] * 3,
         labels=["spot on the retina, %d µm ring (aim limit)" % int(r),
                 "shot, where the laser was aimed",
@@ -797,6 +800,9 @@ def log_retina(take):
         shot[n] = (x + ax - ex, y + ay - ey)
         cross[n] = (x - ex, y - ey)
     h = CROSS_HALF_UM
+    x0, x1, y0, y1 = retina_bounds(take)
+    speed_at = scr(x1 + LEGEND_GAP_UM + LEGEND_TEXT_UM,
+                   y1 - 150 - 3 * LEGEND_STEP_UM + LEGEND_TEXT_UP_UM)
     for t in retina_frames(take):
         at(take, t)
         ex, ey = take.eye(t)
@@ -806,9 +812,12 @@ def log_retina(take):
         rr.log(RETINA + "/velocity", rr.Arrows2D(
             origins=[scr(ex, ey)] if v > 0 else [],
             vectors=[scr(vx * ARROW_S, vy * ARROW_S)] if v > 0 else [],
-            radii=[7.0], colors=[ALERT_COLOR if v > fast else ARROW_COLOR],
-            labels=["eye %.0f µm/s" % v] if v > 0 else [], show_labels=True,
-            draw_order=40.0))
+            radii=[7.0], colors=[ALERT_COLOR if v > fast else ARROW_COLOR], draw_order=40.0))
+        # The speed as text in the legend, not on the rings.
+        rr.log(RETINA + "/speed", rr.Points2D(
+            [speed_at], radii=[0.1], colors=[ALERT_COLOR if v > fast else ARROW_COLOR],
+            labels=["arrow: eye speed %.0f µm/s (model)%s"
+                    % (v, ", over %d" % fast if v > fast else "")], show_labels=True))
         if t not in changes:
             continue
         rr.log(RETINA + "/eye/rings", rr.LineStrips2D(
@@ -864,13 +873,13 @@ def blueprint(take, eye, toward):
         retina = rrb.Spatial2DView(
             name="retina, µm (laser head's view)", origin="/" + RETINA,
             visual_bounds=rrb.VisualBounds2D(x_range=[x0 - 250, x1 + LEGEND_WIDTH_UM],
-                                             y_range=[-y1 - 120, -y0 + 330]),
+                                             y_range=[-y1 - 120, -y0 + 430]),
             background=[14, 15, 19])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
             rrb.Horizontal(retina, main, column_shares=[3, 2]),
             rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
-            row_shares=[3, 12, 1.4], name="close-up")
+            row_shares=[4.8, 11, 1.4], name="close-up")
     else:
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),

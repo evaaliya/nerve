@@ -900,9 +900,15 @@ class Recording(unittest.TestCase):
                 continue
             fast = v > self.log["fast_holds"][0]["limit_um_s"]
             self.assertEqual(d["Arrows2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
-            self.assertEqual(d["Arrows2D:labels"], ["eye %.0f µm/s" % v], t)
             red += fast
         self.assertGreater(red, 100)
+        limit = self.log["fast_holds"][0]["limit_um_s"]
+        for t, _, d in self.rows["/retina/speed"]:
+            v = math.hypot(*lm.eye_velocity(self.log, t + self.zero))
+            fast = v > limit
+            self.assertEqual(d["Points2D:labels"], ["arrow: eye speed %.0f µm/s (model)%s"
+                                                    % (v, ", over %d" % limit if fast else "")], t)
+            self.assertEqual(d["Points2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
 
 
 if __name__ == "__main__":
