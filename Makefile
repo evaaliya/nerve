@@ -35,7 +35,7 @@ endif
 # rule in this file.
 .DEFAULT_GOAL := default
 
-.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view
+.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view laser-replay-c-rrd laser-replay-c-view
 
 build/latency-report: src/latency-report/latency_report.c \
 		src/common/latency_stats.c src/common/latency_stats.h
@@ -445,7 +445,7 @@ replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 replay-view: replay-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(REPLAY_RRD)
 
-# Replays of two real laser procedure runs from replay/kept-laser/, both
+# Replays of three real laser procedure runs from replay/kept-laser/, all
 # slowed down 15 times. Each target fails if the run log breaks one of the
 # replay's checks, then reads the recording back and checks it.
 # Scene A: the eye moves while a spot is being fired; the shutter closes,
@@ -454,6 +454,9 @@ LASER_REPLAY_A_RRD := build/replay/laser-eye-moved.rrd
 # Scene B: relay B is killed, the shutter timer closes, the eye moves
 # while relay B is dead, relay B is restarted and the pattern goes on.
 LASER_REPLAY_B_RRD := build/replay/laser-kill-move.rrd
+# Scene C: the eye drifts and the aim follows it; the eye jumps, the
+# shutter closes on fast motion, the pattern goes on at the new place.
+LASER_REPLAY_C_RRD := build/replay/laser-drift.rrd
 
 laser-replay-a-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene eye-moved \
@@ -470,6 +473,13 @@ laser-replay-b-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_B_RRD) \
 		replay/kept-laser/kill-move-01.txt
 
+laser-replay-c-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
+	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene drift \
+		--log replay/kept-laser/drift-01.txt \
+		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_C_RRD)
+	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_C_RRD) \
+		replay/kept-laser/drift-01.txt
+
 # Each opens its replay in a Rerun window (127.0.0.1 only), paused at the
 # start of the take, 0.1 s of real time before laser start; Space plays.
 laser-replay-a-view: laser-replay-a-rrd
@@ -478,4 +488,8 @@ laser-replay-a-view: laser-replay-a-rrd
 
 laser-replay-b-view: laser-replay-b-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_B_RRD) \
+		--at-video-s=-1.5 --paused
+
+laser-replay-c-view: laser-replay-c-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_C_RRD) \
 		--at-video-s=-1.5 --paused
