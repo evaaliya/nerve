@@ -16,6 +16,21 @@
 
 #include <stdint.h>
 
+/*
+ * Aim updates the receive thread makes: on each new eye position it sets
+ * the scanner at once to where the eye is predicted to be then
+ * (eye_track_predict at the arrival). A ring with one writer (the
+ * receive thread) and one reader (the model thread, which files them
+ * with their pulses); a full ring drops the update and counts it.
+ */
+#define ARM_AIM_RING 128
+
+struct arm_aim {
+    int64_t t_ns;
+    int32_t x_um;
+    int32_t y_um;
+};
+
 struct arm_link {
     /* Zone, written by the receive thread only. */
     int person_in;
@@ -57,6 +72,11 @@ struct arm_link {
     uint32_t eye_seq;
     struct eye_track eye;
     int64_t eye_arrived_ns;
+    /* Aim updates of the receive thread; head written by it, tail by the reader. */
+    struct arm_aim aim[ARM_AIM_RING];
+    uint32_t aim_head;
+    uint32_t aim_tail;
+    uint32_t aim_lost;
 };
 
 struct arm_link_view {
@@ -119,6 +139,12 @@ int arm_link_on_shutter_timer(struct arm_link *link, int64_t now_ns,
 int64_t arm_link_shutter_due(int64_t issued_ns, int64_t lead_ns);
 
 void arm_link_read(const struct arm_link *link, struct arm_link_view *view);
+
+/*
+ * The model thread takes the aim updates the receive thread made since
+ * the last call, oldest first, at most cap. Returns how many.
+ */
+int arm_link_take_aim(struct arm_link *link, struct arm_aim *out, int cap);
 
 /* One stop after "person in", printed by the sink once the arm rests. */
 struct arm_stop_report {

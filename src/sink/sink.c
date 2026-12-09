@@ -706,12 +706,28 @@ static void write_laser(const struct laser_event *ev, int n)
                 (void)write(STDOUT_FILENO,
                             "sink: laser allowed line did not fit\n", 37);
             }
-            w = laser_aim_line(&g_laser, pulses, sizeof pulses);
-            if (w > 0) {
+            {
+                int spot;
+                uint32_t lost = __atomic_load_n(&g_arm_link.aim_lost, __ATOMIC_RELAXED);
+
+                for (spot = 1; spot <= LASER_SPOTS; spot++) {
+                    w = laser_aim_line(&g_laser, spot, pulses, sizeof pulses);
+                    if (w > 0) {
+                        (void)write(STDOUT_FILENO, pulses, (size_t)w);
+                    } else if (w < 0) {
+                        w = snprintf(pulses, sizeof pulses,
+                                     "sink: laser aim line of spot %02d did not fit\n",
+                                     spot);
+                        (void)write(STDOUT_FILENO, pulses, (size_t)w);
+                    }
+                }
+                /* Both must be 0, or the aim check outside the sink has gaps. */
+                w = snprintf(pulses, sizeof pulses,
+                             "sink: laser aim updates not kept %d (at most %d per "
+                             "spot), lost from the receive thread %lu\n",
+                             g_laser.aim_overflow, LASER_AIM_UPDATES_MAX,
+                             (unsigned long)lost);
                 (void)write(STDOUT_FILENO, pulses, (size_t)w);
-            } else {
-                (void)write(STDOUT_FILENO,
-                            "sink: laser aim line did not fit\n", 33);
             }
         }
     }
@@ -812,6 +828,16 @@ static void *arm_thread(void *arg)
         __atomic_store_n(&g_arm_busy, 1, __ATOMIC_RELAXED);
         t0 = monotonic_ns();
         arm_link_read(&g_arm_link, &view);
+        /* The aim updates the receive thread made, filed with their pulse. */
+        {
+            struct arm_aim aim[ARM_AIM_RING];
+            int k;
+            int got = arm_link_take_aim(&g_arm_link, aim, ARM_AIM_RING);
+
+            for (k = 0; k < got; k++) {
+                (void)laser_aim_note(&g_laser, aim[k].t_ns, aim[k].x_um, aim[k].y_um);
+            }
+        }
         done = arm_drive_update(&g_drive, &view, t0, &report);
         laser_n = laser_update(&g_laser, &view, &g_drive.arm, t0, laser_ev,
                                LASER_EVENTS_MAX);

@@ -5,9 +5,10 @@
  * A retinal laser procedure on a fixed pattern. The arm holds the laser
  * head still at the treatment pose; a scanner inside the head places
  * the spots, so the arm does not move between them. The scanner follows
- * the eye: each pulse is aimed at its spot plus where the eye is
- * predicted to be when the pulse begins (eye_track), and the aim holds
- * for the pulse. The shutter opens only while the gate is open, and
+ * the eye all the time, also during a pulse: the aim is the spot plus
+ * where the eye is predicted to be (eye_track), set again on every new
+ * eye position (by the receive thread, at once) and on every model step;
+ * the scanner holds the last aim until the next update. The shutter opens only while the gate is open, and
  * closes when the eye moves, when the eye moves faster than the
  * tracking may follow, when no URGENT has told the eye was steady
  * within the URGENT deadline, or when the network leaves the states
@@ -101,6 +102,13 @@ struct laser_event {
 
 #define LASER_EVENTS_MAX 8
 
+/*
+ * Aim updates kept per spot during its pulse, for the check outside the
+ * sink. A 20 ms pulse gets one at its start, one per 2 ms model step and
+ * one per eye position (every 2 ms): about 21.
+ */
+#define LASER_AIM_UPDATES_MAX 32
+
 /* Intervals the laser was allowed to fire, kept for the check outside the sink. */
 #define LASER_ALLOWED_MAX 64
 
@@ -126,6 +134,16 @@ struct laser_proc {
      */
     int32_t aim_x_um[LASER_SPOTS];
     int32_t aim_y_um[LASER_SPOTS];
+    /*
+     * Every aim update during each spot's pulse (the first is the one at
+     * its start): when, and the predicted eye offset in um. Updates that
+     * did not fit are counted in aim_overflow.
+     */
+    int aim_n[LASER_SPOTS];
+    int64_t aim_t_ns[LASER_SPOTS][LASER_AIM_UPDATES_MAX];
+    int32_t aim_ux_um[LASER_SPOTS][LASER_AIM_UPDATES_MAX];
+    int32_t aim_uy_um[LASER_SPOTS][LASER_AIM_UPDATES_MAX];
+    int aim_overflow;
     /* The eye positions as last read whole, and when the newest arrived. */
     struct eye_track eye;
     int64_t eye_arrived_ns;
@@ -230,12 +248,22 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
 int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap);
 
 /*
- * Where each pulse was aimed, on the model clock, for a check outside
- * the sink: "sink: laser aim NN:START-END:X,Y ...", X,Y the predicted
- * eye offset in um (without the spot's own place), ending in a newline.
- * -1 if it does not fit.
+ * An aim update at t_ns: the scanner was set to the spot plus x,y (the
+ * predicted eye offset). Kept with the pulse that was on at t_ns (the
+ * one open now, or the last one that ended); 0 when kept, 1 when no
+ * pulse was on then, -1 when that spot has no room (aim_overflow).
  */
-int laser_aim_line(const struct laser_proc *lp, char *buf, size_t cap);
+int laser_aim_note(struct laser_proc *lp, int64_t t_ns, int32_t x_um,
+                   int32_t y_um);
+
+/*
+ * The aim updates of spot n (1..25) during its pulse, in time order, on
+ * the model clock, for a check outside the sink:
+ * "sink: laser aim NN: T1:X1,Y1 T2:X2,Y2 ...", X,Y the predicted eye
+ * offset in um (without the spot's own place), ending in a newline.
+ * 0 for a spot without a pulse, -1 if it does not fit.
+ */
+int laser_aim_line(const struct laser_proc *lp, int n, char *buf, size_t cap);
 
 /*
  * How long the laser was allowed to fire between from_ns and to_ns,

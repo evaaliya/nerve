@@ -1,5 +1,6 @@
 #include "arm_drive.h"
 
+#include <stdint.h>
 #include <string.h>
 
 void arm_link_init(struct arm_link *link)
@@ -28,6 +29,58 @@ static void eye_store(struct arm_link *link, const struct eye_track *tr,
     __atomic_store_n(&link->eye_seq, seq + 2, __ATOMIC_RELEASE);
 }
 
+static int32_t aim_um(double um)
+{
+    if (um >= 2147483647.0) {
+        return INT32_MAX;
+    }
+    if (um <= -2147483648.0) {
+        return INT32_MIN;
+    }
+    return (int32_t)(um < 0.0 ? um - 0.5 : um + 0.5);
+}
+
+/* The receive thread sets the scanner: one update into the ring. */
+static void aim_push(struct arm_link *link, const struct eye_track *tr,
+                     int64_t now_ns)
+{
+    uint32_t head = link->aim_head;
+    uint32_t tail = __atomic_load_n(&link->aim_tail, __ATOMIC_ACQUIRE);
+    struct arm_aim *a;
+    double x;
+    double y;
+
+    if (head - tail >= ARM_AIM_RING) {
+        __atomic_store_n(&link->aim_lost, link->aim_lost + 1, __ATOMIC_RELAXED);
+        return;
+    }
+    eye_track_predict(tr, now_ns, &x, &y);
+    a = &link->aim[head % ARM_AIM_RING];
+    a->t_ns = now_ns;
+    a->x_um = aim_um(x);
+    a->y_um = aim_um(y);
+    __atomic_store_n(&link->aim_head, head + 1, __ATOMIC_RELEASE);
+}
+
+int arm_link_take_aim(struct arm_link *link, struct arm_aim *out, int cap)
+{
+    uint32_t tail;
+    uint32_t head;
+    int n = 0;
+
+    if (link == NULL || out == NULL) {
+        return 0;
+    }
+    tail = link->aim_tail;
+    head = __atomic_load_n(&link->aim_head, __ATOMIC_ACQUIRE);
+    while (tail != head && n < cap) {
+        out[n++] = link->aim[tail % ARM_AIM_RING];
+        tail++;
+    }
+    __atomic_store_n(&link->aim_tail, tail, __ATOMIC_RELEASE);
+    return n;
+}
+
 /* The receive thread is the only writer, so it reads its own copy plainly. */
 static void eye_on_urgent(struct arm_link *link, const struct signal *sig,
                           int64_t now_ns)
@@ -38,6 +91,8 @@ static void eye_on_urgent(struct arm_link *link, const struct signal *sig,
         if (eye_track_add(&tr, sig->arm.eye_um[0], sig->arm.eye_um[1],
                           sig->issued_ns)) {
             eye_store(link, &tr, now_ns);
+            /* The aim follows this position at once, not at the next model step. */
+            aim_push(link, &tr, now_ns);
         }
     } else if (tr.n > 0 && sig->issued_ns > tr.issued_ns[0]) {
         eye_track_init(&tr);

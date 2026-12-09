@@ -161,6 +161,50 @@ int64_t laser_allowed_between(const struct laser_proc *lp, int64_t from_ns,
     return sum;
 }
 
+static int aim_keep(struct laser_proc *lp, int i, int64_t t_ns, int32_t x,
+                    int32_t y)
+{
+    int k = lp->aim_n[i];
+
+    if (k >= LASER_AIM_UPDATES_MAX) {
+        lp->aim_overflow++;
+        return -1;
+    }
+    lp->aim_t_ns[i][k] = t_ns;
+    lp->aim_ux_um[i][k] = x;
+    lp->aim_uy_um[i][k] = y;
+    lp->aim_n[i] = k + 1;
+    return 0;
+}
+
+int laser_aim_note(struct laser_proc *lp, int64_t t_ns, int32_t x_um,
+                   int32_t y_um)
+{
+    if (lp == NULL || lp->phase == LASER_IDLE) {
+        return 1;
+    }
+    if (lp->pulse_on && t_ns >= lp->pulse_start_ns &&
+        t_ns < lp->pulse_start_ns + LASER_PULSE_NS) {
+        return aim_keep(lp, lp->next, t_ns, x_um, y_um);
+    }
+    /* An update the model thread took after its pulse had ended. */
+    if (lp->have_last && lp->next > 0 && t_ns >= lp->last_start_ns &&
+        t_ns < lp->last_end_ns) {
+        return aim_keep(lp, lp->next - 1, t_ns, x_um, y_um);
+    }
+    return 1;
+}
+
+/* The model step sets the aim again: the spot plus the eye predicted now. */
+static void aim_step(struct laser_proc *lp, int64_t now_ns)
+{
+    double ax;
+    double ay;
+
+    eye_track_predict(&lp->eye, now_ns, &ax, &ay);
+    (void)aim_keep(lp, lp->next, now_ns, round_um(ax), round_um(ay));
+}
+
 /* The open pulse ends at end_ns; full when it ran its whole length. */
 static void end_pulse(struct laser_proc *lp, int64_t end_ns, int full)
 {
@@ -388,6 +432,10 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
+    /* A pulse that goes on gets the aim of this step. */
+    if (lp->pulse_on && lp->pulse_start_ns < now_ns) {
+        aim_step(lp, now_ns);
+    }
     if (!lp->pulse_on && lp->next < LASER_SPOTS && laser_gate(lp, view, arm, now_ns) &&
         room_for_a_step(lp, view, now_ns) &&
         (!lp->have_last || now_ns - lp->last_end_ns >= LASER_GAP_NS)) {
@@ -401,6 +449,7 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         eye_track_predict(&lp->eye, now_ns, &ax, &ay);
         lp->aim_x_um[i] = round_um(ax);
         lp->aim_y_um[i] = round_um(ay);
+        (void)aim_keep(lp, i, now_ns, lp->aim_x_um[i], lp->aim_y_um[i]);
         lp->pulses[i]++;
         if (lp->pulses[i] > 1) {
             lp->twice++;
@@ -476,27 +525,43 @@ int laser_pulse_line(const struct laser_proc *lp, char *buf, size_t cap)
     return (int)used;
 }
 
-int laser_aim_line(const struct laser_proc *lp, char *buf, size_t cap)
+int laser_aim_line(const struct laser_proc *lp, int n, char *buf, size_t cap)
 {
+    int order[LASER_AIM_UPDATES_MAX];
     size_t used;
-    int w;
     int i;
+    int k;
+    int w;
 
-    if (lp == NULL || buf == NULL || cap == 0) {
+    if (lp == NULL || buf == NULL || cap == 0 || n < 1 || n > LASER_SPOTS) {
         return -1;
     }
-    w = snprintf(buf, cap, "sink: laser aim");
+    i = n - 1;
+    if (lp->pulses[i] == 0) {
+        buf[0] = '\0';
+        return 0;
+    }
+    /* Two threads make updates; the step function needs them in time order. */
+    for (k = 0; k < lp->aim_n[i]; k++) {
+        int j = k;
+
+        while (j > 0 && lp->aim_t_ns[i][order[j - 1]] > lp->aim_t_ns[i][k]) {
+            order[j] = order[j - 1];
+            j--;
+        }
+        order[j] = k;
+    }
+    w = snprintf(buf, cap, "sink: laser aim %02d:", n);
     if (w < 0 || (size_t)w >= cap) {
         return -1;
     }
     used = (size_t)w;
-    for (i = 0; i < LASER_SPOTS; i++) {
-        if (lp->pulses[i] == 0) {
-            continue;
-        }
-        w = snprintf(buf + used, cap - used, " %02d:%lld-%lld:%ld,%ld", i + 1,
-                     (long long)lp->spot_start_ns[i], (long long)lp->spot_end_ns[i],
-                     (long)lp->aim_x_um[i], (long)lp->aim_y_um[i]);
+    for (k = 0; k < lp->aim_n[i]; k++) {
+        int j = order[k];
+
+        w = snprintf(buf + used, cap - used, " %lld:%ld,%ld",
+                     (long long)lp->aim_t_ns[i][j], (long)lp->aim_ux_um[i][j],
+                     (long)lp->aim_uy_um[i][j]);
         if (w < 0 || (size_t)w >= cap - used) {
             return -1;
         }

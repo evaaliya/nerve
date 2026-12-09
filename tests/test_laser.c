@@ -989,12 +989,12 @@ static void test_aim_drift(void)
     expect_int("drift: the last aim followed the eye, not 0",
                hypot(x, y) > 100.0 && hypot(s.lp.aim_x_um[LASER_SPOTS - 1] - x,
                                          s.lp.aim_y_um[LASER_SPOTS - 1] - y) <= 2.0, 1);
-    n = laser_aim_line(&s.lp, line, sizeof line);
+    n = laser_aim_line(&s.lp, 1, line, sizeof line);
     expect_int("drift: aim line fits", n > 0, 1);
-    expect_int("drift: aim line starts", strncmp(line, "sink: laser aim 01:", 19), 0);
+    expect_int("drift: aim line starts", strncmp(line, "sink: laser aim 01: ", 20), 0);
     expect_int("drift: aim line ends in a newline", n > 0 && line[n - 1] == '\n', 1);
     expect_int("drift: aim line too small a buffer is refused",
-               laser_aim_line(&s.lp, line, 40), -1);
+               laser_aim_line(&s.lp, 1, line, 40), -1);
 }
 
 /* (p) The eye goes too fast during a pulse: that spot is cut, never fired again. */
