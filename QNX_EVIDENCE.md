@@ -2901,3 +2901,83 @@ laser-run: mode calm run 1 full 25 cut 0 exposure_ms 0.0 allowed_after_ms 1.8 ur
 Closures during the pattern with no stop over 5 ms were seen once before, in calm run 4 of the 2026-12-07 22:34 series ("how long the laser stayed allowed to fire after the eye moved"), whose cause was found then: the URGENT schedule sat half a tick off the source's tick grid, which the next entry fixed.
 
 The cause here is not known. One guess, not confirmed: the guest got little processor time through the whole run in short stops under 5 ms, which the probe does not count; that even the shutter timer came up to 7.813 ms late points that way. Checking it needs each URGENT's issue and arrival time, and the log does not keep them: it keeps the issue time only of the newest URGENT at each close, and no arrival times.
+
+## 2026-12-09 22:38 – 22:45 +06 · following the drifting eye
+
+Every millisecond and micrometre in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: the laser could only stop. An eye in fixation drifts slowly all the time and jumps only now and then, so the procedure now follows the drift and stops only on fast motion (README, "Following the eye"). The source simulates the eye (`eye drift`, `eye jump`); while the laser is asked for, every URGENT carries the eye position at its issue time (`SIGNAL_ARM_EYE`, `eye_um`). The sink keeps the two newest positions, aims each pulse at its spot plus the eye predicted for the pulse start, holds the aim for the pulse, and closes the shutter above 2000 µm/s. The aim must stay within 50 µm of the eye. The other conditions of the shutter did not change. Shared memory holds the nodes' books and the approach time, not `struct signal`, so the larger signal needs no change there.
+
+The programs: source `640d8a1f…`, sink `6850a231…` (SHA-256), built from the code of this entry. `make test`: 0 FAIL.
+
+### The series (`make run-laser LASER_N=4`, 22:38:06 – 22:42:24, one guest boot)
+
+Logs in `build/laser/runs/20261209-223806`. "Allowed after" is how long the laser stayed allowed to fire after the eye moved (ms, limit 31). "Aim error" is the largest distance between a full pulse's aim and the eye from the source's model over the pulse (µm; limit 50 in the drift modes, 0 in the others). "Untracked" is the same for an aim that does not follow the eye. "Fast closes" counts `eye moving fast` closures.
+
+| Mode | Run | Full | Cut | Allowed after | Aim error | Untracked | Fast closes | Result |
+|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 24 | 1 | 1.2 | 0.0 | 0.0 | 0 | PASS |
+| calm | 2 | 24 | 1 | 1.6 | 0.0 | 0.0 | 0 | PASS |
+| calm | 3 | 25 | 0 | 3.0 | 0.0 | 0.0 | 0 | PASS |
+| calm | 4 | 25 | 0 | 1.9 | 0.0 | 0.0 | 0 | PASS |
+| flood | 1 | 25 | 0 | 0.9 | 0.0 | 0.0 | 0 | PASS |
+| flood | 2 | 24 | 1 | 0.9 | 0.0 | 0.0 | 0 | PASS |
+| flood | 3 | 24 | 1 | 0.9 | 0.0 | 0.0 | 0 | PASS |
+| flood | 4 | 25 | 0 | 0.8 | 0.0 | 0.0 | 0 | PASS |
+| kill | 1 | 25 | 0 | 1.4 | 0.0 | 0.0 | 0 | PASS |
+| kill | 2 | 23 | 2 | 1.1 | 0.0 | 0.0 | 0 | PASS |
+| kill | 3 | 24 | 1 | 2.5 | 0.0 | 0.0 | 0 | PASS |
+| kill | 4 | 25 | 0 | 2.3 | 0.0 | 0.0 | 0 | PASS |
+| kill-move | 1 | 24 | 1 | 0.0 | 0.0 | 0.0 | 0 | PASS |
+| kill-move | 2 | 25 | 0 | 0.0 | 0.0 | 0.0 | 0 | PASS |
+| kill-move | 3 | 25 | 0 | 0.0 | 0.0 | 0.0 | 0 | PASS |
+| kill-move | 4 | 25 | 0 | 0.0 | 0.0 | 0.0 | 0 | PASS |
+| drift | 1 | 24 | 1 | 1.8 | 7.4 | 1463.2 | 1 | PASS |
+| drift | 2 | 24 | 1 | 1.2 | 7.3 | 877.1 | 1 | PASS |
+| drift | 3 | 24 | 1 | 1.7 | 7.4 | 656.0 | 1 | PASS |
+| drift | 4 | 25 | 0 | 2.1 | 6.5 | 628.1 | 1 | PASS |
+| drift-flood | 1 | 25 | 0 | 0.8 | 7.2 | 883.6 | 1 | PASS |
+| drift-flood | 2 | 24 | 1 | 1.1 | 7.0 | 872.9 | 1 | PASS |
+| drift-flood | 3 | 25 | 0 | 1.0 | 7.5 | 812.3 | 1 | PASS |
+| drift-flood | 4 | 25 | 0 | 1.0 | 7.4 | 1231.9 | 1 | PASS |
+
+24 of 24 pass. In the drift modes the aim stayed within 6.5–7.5 µm of the eye, against 628–1463 µm without tracking; about 6 µm of it is the drift during one pulse while the aim holds still (300 µm/s × 20 ms). Every drift run had one `eye moving fast` closure during the jump, and no pulse began while the model's eye moved faster than 2000 µm/s. In the four older modes every aim was 0, and their checks passed as before.
+
+Drift run 3 passed on its second repeat. The first try and the first repeat failed on shutter closures during the pattern that no guest stop explains, the open case under "a calm laser run with shutter closures that no guest stop explains". Their logs are kept as `drift-03-failed-1.log` and `drift-03-failed-2.log`:
+
+| Try | Closes during the pattern | unexcused | Past one URGENT period (unexcused) | URGENT on time | Source gaps over 25 ms (longest) | Stalls over 5 ms (worst) | Aim error |
+|---|---|---|---|---|---|---|---|
+| first | 12 | 11 | 9.7–10.3 ms | 173 of 173 | 23 (73.7 ms) | 4 (43.3 ms) | 7.6 |
+| repeat 1 | 2 | 1 | 10.1 ms | 175 of 175 | 9 (54.0 ms) | 2 (19.7 ms) | 7.5 |
+
+The unexcused closes do not fall at the new commands: `eye drift` is written right after "laser start" and `eye jump` with "eye moved" (921 and 216 ms after the start), while the closes lie 611–1634 ms and 1462 ms after the start. The source built the same way issued URGENTs with 0–3 gaps over 25 ms in the 16 runs of the older modes, where URGENTs carry the eye position too.
+
+One drift run (drift 1), from its log:
+
+```text
+laser: eye drift 300 um/s at 41 degrees
+laser: eye jump 707 707 um (45 degrees)
+source: eye model drift_um_s 300.000 angle_deg 41.000 start_ns 104948337032992 jump_um 707 707 jump_start_ns 104948759928000
+sink: laser shutter closed during spot 09: eye moved, exposure after the move 1.8 ms (limit 31 ms)
+sink: laser eye moved: URGENT issued→arrived 1.3 ms, shutter forbidden 1.8 ms after the move (limit 31 ms)
+sink: laser held before spot 10: eye moving fast, 3646 um/s (limit 2000 um/s)
+sink: laser resumed at spot 10
+sink: laser done: 25 spots, 24 full, 1 cut, none twice, none while the eye moved; max exposure after a move 1.8 ms (limit 31 ms)
+laser: aim error max 7.4 um (limit 50)
+laser: aim error without tracking max 1463.2 um
+laser: ok   aim error of every full pulse within 50 um (7.4 um over 24 full pulses)
+laser: ok   no pulse began while the model eye moved faster than 2000 um/s (0)
+laser: fast eye closes 1
+laser-run: mode drift run 1 full 24 cut 1 exposure_ms 1.8 allowed_after_ms 1.8 urgent_delay_ms 1.3 silent_during 0 silent_unexcused 0 silent_after 1 unaccounted 0 eye_ms 394 aim_err_um 7.4 untracked_um 1463.2 fast_closes 1 result PASS
+```
+
+### The rest of the guest checks with the larger URGENT
+
+`make scenarios` (logs in `build/scenarios/runs/20261209-224253-85900`): `scenarios failed 0`; S1 URGENT on time 264/264, S2 322/327 with the 5 late ones each inside a guest stall, S3 four faults and URGENT silence seen, S4 R10 pass.
+
+`make run-arm-stop ARM_N=2` (logs in `build/arm/runs/20261209-224355`): the arm stopped before the eye in 4 of 4 runs and in the 10 mm margin in all 4; the URGENT took at most 2.431 ms (calm) and 0.991 ms (flood) from issue to arrival.
+
+```text
+arm-stop calm stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 65.7 mm from the eye
+arm-stop flood stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst run rests 43.8 mm from the eye
+```
