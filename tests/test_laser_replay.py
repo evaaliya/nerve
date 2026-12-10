@@ -1228,7 +1228,7 @@ class Recording(unittest.TestCase):
 
     def test_c_the_caption_keeps_two_lines(self):
         self.c_only()
-        # "Replay of a recorded run ..." is in README.md; the ×5 note is in
+        # "Replay of a recorded run ..." is in LASER.md; the ×5 note is in
         # the spots view's title (test_c_one_panel_layouts).
         for _, _, d in self.rows["/caption"]:
             self.assertNotIn("Replay of a recorded run", d["TextDocument:text"][0])

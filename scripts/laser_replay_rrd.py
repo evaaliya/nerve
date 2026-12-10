@@ -438,7 +438,7 @@ class Shake(Take):
     scene = "shake"
     title = "the eye shakes the whole procedure (shake run 1, 2026-12-10), no fault injected"
     # The caption keeps two lines: the line "Replay of a recorded run ..."
-    # is in README.md, the ×5 note in the spots view's title.
+    # is in LASER.md, the ×5 note in the spots view's title.
     head = False
 
     def __init__(self, log, pose):
