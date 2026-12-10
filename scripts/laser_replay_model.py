@@ -22,6 +22,9 @@ the aim the sink held then (its aim lines, one per spot, every update).
 The largest miss, the largest miss without tracking, the number of
 moving shots and the largest miss over them must agree with the laser
 script's "laser:" lines (to 0.1 um, the count exactly).
+In the shake-kill mode the miss of the first 3 full pulses from the first
+pulse after the silence close must agree with the script's line
+"after the restart, first 3 shots off by max" (after_restart).
 scripts/laser_replay_rrd.py turns the result into a .rrd.
 
 Time: integer ns of the guest's CLOCK_MONOTONIC as the journal prints
@@ -229,6 +232,27 @@ def parse_lines(lines):
         log["aim_error"] = {"max_um": m.group(1), "limit_um": int(m.group(2)),
                             "untracked_um": u.group(1), "moving_shots": int(v.group(1)),
                             "moving_um": v.group(2)}
+
+    # Mode shake-kill: the first pulse after the silence close, and the
+    # miss of the first 3 full pulses from it.
+    log["after_silence"] = None
+    found = [m for m in (re.match(
+        r"^laser: silence close and the first pulse after it \(close_ns, newest URGENT "
+        r"issued_ns, pulse_ns, eye sample issued_ns, arrived_ns, pulses between\): "
+        r"(\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", l) for l in laser) if m]
+    if len(found) > 1:
+        raise LaserReplayError("%d lines of 'silence close and the first pulse after it', "
+                               "need at most 1" % len(found))
+    if found:
+        g = [int(x) for x in found[0].groups()]
+        log["after_silence"] = {"close_ns": g[0], "urgent_ns": g[1], "pulse_ns": g[2],
+                                "sample_issued_ns": g[3], "sample_arrived_ns": g[4],
+                                "between": g[5]}
+    found = [m for m in (re.match(r"^laser: after the restart, first 3 shots off by max "
+                                  r"([0-9.]+|none) um$", l) for l in laser) if m]
+    if len(found) > 1:
+        raise LaserReplayError("%d lines of 'after the restart', need at most 1" % len(found))
+    log["after_restart_um"] = found[0].group(1) if found else None
 
     kills = [int(m.group(1)) for m in
              (re.match(r"^laser: killed relay-b at_ms (\d+)$", l) for l in top) if m]
@@ -685,6 +709,60 @@ def silence_close(log):
         raise LaserReplayError("the silence was closed by the %s" % s["by"])
     s["close_ns"], s["newest_urgent_ns"] = inside[0]
     return s
+
+
+AFTER_RESTART_SHOTS = 3
+
+
+def after_restart(log, aim):
+    """The laser script's rule (scripts/qnx-laser.sh): the first 3 full
+    pulses from the first pulse after the silence close, and the largest
+    miss over them, computed again from aim (aim_check). Returns (spots,
+    miss); agrees with the line "after the restart, first 3 shots off by
+    max X um" to 0.1 um, or raises."""
+    if log["after_restart_um"] in (None, "none"):
+        raise LaserReplayError("no 'laser: after the restart, first 3 shots off by max' line")
+    s = log["after_silence"]
+    if s is None:
+        raise LaserReplayError("no 'laser: silence close and the first pulse after it' line")
+    spots = [n for n, a, _ in log["pulses"] if a >= s["pulse_ns"] and n in aim["pulses"]]
+    spots = spots[:AFTER_RESTART_SHOTS]
+    if len(spots) != AFTER_RESTART_SHOTS:
+        raise LaserReplayError("%d full pulses after the restart, need %d"
+                               % (len(spots), AFTER_RESTART_SHOTS))
+    miss = max(aim["pulses"][n]["miss"] for n in spots)
+    if abs(miss - float(log["after_restart_um"])) > AIM_TOLERANCE_UM:
+        raise LaserReplayError("the first 3 shots after the restart miss by %.2f um from the "
+                               "model, the log says %s um" % (miss, log["after_restart_um"]))
+    return spots, miss
+
+
+def held_in_gaps(log):
+    """Mode shake-kill: when each "eye moving fast" close happened, from the
+    sink's allowed intervals, not from the model eye. A hold before spot N
+    is the gap between two allowed intervals that ends where pulse N
+    starts; the gap that begins at the silence close holds the hold made
+    while the shutter was already closed (its line has no time). Returns
+    [{"spot", "miss_um", "um_s", "limit_um", "close_ns", "open_ns",
+    "in_silence"}] in guest ns."""
+    starts = dict((n, a) for n, a, _ in log["pulses"])
+    allowed = log["allowed"]
+    gaps = [(allowed[i][1], allowed[i + 1][0]) for i in range(len(allowed) - 1)]
+    silence = silence_close(log)["close_ns"]
+    out = []
+    for h in log["fast_holds"]:
+        if h["cut"]:
+            raise LaserReplayError("an eye-fast close cut spot %02d; scene shake-kill draws holds "
+                                   "between pulses only" % h["spot"])
+        at = [g for g in gaps if g[1] == starts[h["spot"]]]
+        if len(at) != 1:
+            raise LaserReplayError("the hold before spot %02d: no gap in the allowed intervals "
+                                   "ends where its pulse starts" % h["spot"])
+        close, open_ = at[0]
+        out.append({"spot": h["spot"], "miss_um": h["miss_um"], "um_s": h["um_s"],
+                    "limit_um": h["limit_um"], "close_ns": close, "open_ns": open_,
+                    "in_silence": close == silence})
+    return out
 
 
 def check_one_speed(frames, slowdown):

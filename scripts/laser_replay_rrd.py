@@ -1,4 +1,4 @@
-"""Replay of one real laser procedure run as a Rerun recording; three scenes.
+"""Replay of one real laser procedure run as a Rerun recording; four scenes.
 
     build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene eye-moved \\
         --log replay/kept-laser/calm-02.txt \\
@@ -10,6 +10,10 @@
     build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene shake \\
         --log replay/kept-laser/shake-01.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-shake.rrd
+    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene shake-kill \\
+        --log replay/kept-laser/shake-kill-01.txt \\
+        --faults replay/kept-laser/shake-kill-01-faults.txt \\
+        --pose build/replay/arm-replay-pose --out build/replay/laser-shake-kill.rrd
 
 Scene "eye-moved" (calm run 2 of 2026-12-08 02:50): the arm holds the
 laser head at the treatment pose; 25 spots are fired one by one; the eye
@@ -38,6 +42,15 @@ laser head, the eye turned by the model, and the signal path under it.
 Each side also opens alone, full size (scripts/replay_view.py --panel
 retina or spots): the retina's visible area has the shape of its panel
 on a full screen.
+
+Scene "shake-kill" (shake-kill run 1 of 2026-12-11 00:48): the eye shakes
+as in scene "shake"; relay B dies and the QNX shutter timer closes the
+laser; the eye makes a large saccade the sink never hears ("sink is
+blind" in the legend while relay B is dead); relay B is restarted, the
+network goes SAFE, RECOVERING, NORMAL, and the first 3 shots after the
+restart carry how far off target they were. The layout is scene
+"shake"'s. Its closes for the expected miss are the gaps between the
+sink's allowed intervals (lm.held_in_gaps), not placed on the model.
 
 All runs are on the emulated QNX guest (replay/kept-laser/README.md).
 Everything drawn comes from the run log (scripts/laser_replay_model.py),
@@ -191,6 +204,10 @@ TICK_UM = 500
 LEGEND_TEXT_UP_PX = 30
 
 
+# Scenes with the retina panel and the eye turned by the model.
+SHAKE_SCENES = ("shake", "shake-kill")
+
+
 def treat_pose(pose_bin):
     """The arm at the treatment pose from the sink's model."""
     out = subprocess.run([pose_bin, "treat"], check=True, stdout=subprocess.PIPE,
@@ -252,8 +269,7 @@ class Take:
         self.states = [(s, rel(t)) for s, t in log["states"] if rel(t) >= -LEAD_NS]
         self.state_before = [s for s, t in log["states"] if rel(t) < -LEAD_NS][-1]
         resumed = log["resumed"]
-        if len(resumed) != 1:
-            raise lm.LaserReplayError("laser resumed %d times, need 1" % len(resumed))
+        self.check_resumed(resumed)
         self.resumed_spot = resumed[0]
         self.resumed = dict((n, a) for n, a, _ in self.pulses)[self.resumed_spot]
         self.done = rel(log["laser_done_ns"])
@@ -264,6 +280,10 @@ class Take:
 
     def rel(self, ns):
         return int(ns) - self.zero
+
+    def check_resumed(self, resumed):
+        if len(resumed) != 1:
+            raise lm.LaserReplayError("laser resumed %d times, need 1" % len(resumed))
 
     @staticmethod
     def check_order(order):
@@ -356,15 +376,13 @@ class EyeMoved(Take):
         return [(self.close, self.steady, "waiting for the eye to be steady")]
 
 
-class KillMove(Take):
-    """relay B killed; the shutter timer closes; the eye moves unheard;
-    relay B restarted; the pattern goes on."""
+class RelayB:
+    """relay B killed on the signal path and restarted by the supervisor;
+    the sink's shutter timer closes the laser when no word from the eye
+    tracker came for the URGENT deadline; the eye's move is never heard.
+    Scenes kill-move and shake-kill."""
 
-    scene = "kill-move"
-    title = "relay B killed during the procedure (kill-move run 1, 2026-12-08)"
-
-    def __init__(self, log, pose, faults):
-        super().__init__(log, pose)
+    def setup_relay_b(self, log, faults):
         rel = self.rel
         # relay B is drawn dead from the time read right after the kill
         # (dead by then); the fault mark read just before the kill is the
@@ -375,6 +393,7 @@ class KillMove(Take):
         if "kill-relay-b" not in faults:
             raise lm.LaserReplayError("no kill-relay-b fault mark")
         self.kill_after = rel(faults["kill-relay-b"][0])
+        self.fault_end = rel(faults["kill-relay-b"][1])
         if not 0 < self.kill_after <= self.killed:
             raise lm.LaserReplayError("fault mark %d ns, kill read %d ns after laser start"
                                       % (self.kill_after, self.killed))
@@ -384,9 +403,6 @@ class KillMove(Take):
         self.close = rel(self.silence["close_ns"])
         if log["eye_cuts"]:
             raise lm.LaserReplayError("the eye's move cut a spot: %s" % log["eye_cuts"])
-        self.check_order([("kill", self.killed), ("close", self.close), ("moved", self.moved),
-                          ("steady", self.steady), ("restart", self.restart),
-                          ("resumed", self.resumed), ("done", self.done)])
         if not self.killed <= self.close <= self.killed + log["limit_ns"]:
             raise lm.LaserReplayError("the timer closed %.1f ms after the kill"
                                       % ((self.close - self.killed) / 1e6))
@@ -395,6 +411,31 @@ class KillMove(Take):
                                       % log["done"]["text"])
         if self.allowed[1][0] < self.restart:
             raise lm.LaserReplayError("the laser was allowed again before relay B was back")
+
+    def events(self):
+        return [(t, "relay B killed: dead by %+.1f ms, killed after %+.1f ms (guest clock "
+                 "read before and after the kill, whole ms)"
+                 % (self.killed / 1e6, self.kill_after / 1e6), "WARN")
+                if (t, text) == (self.killed, "relay B killed") else (t, text, level)
+                for t, text, level in super().events()]
+
+    def standing(self):
+        return [(self.killed, self.restart, "relay B down: the laser waits for the network")]
+
+
+class KillMove(RelayB, Take):
+    """relay B killed; the shutter timer closes; the eye moves unheard;
+    relay B restarted; the pattern goes on."""
+
+    scene = "kill-move"
+    title = "relay B killed during the procedure (kill-move run 1, 2026-12-08)"
+
+    def __init__(self, log, pose, faults):
+        super().__init__(log, pose)
+        self.setup_relay_b(log, faults)
+        self.check_order([("kill", self.killed), ("close", self.close), ("moved", self.moved),
+                          ("steady", self.steady), ("restart", self.restart),
+                          ("resumed", self.resumed), ("done", self.done)])
 
     def captions(self):
         s = self.silence
@@ -418,16 +459,6 @@ class KillMove(Take):
                 if self.killed < t and t != self.restart]
         return sorted(out, key=lambda c: c[0])
 
-    def standing(self):
-        return [(self.killed, self.restart, "relay B down: the laser waits for the network")]
-
-    def events(self):
-        return [(t, "relay B killed: dead by %+.1f ms, killed after %+.1f ms (guest clock "
-                 "read before and after the kill, whole ms)"
-                 % (self.killed / 1e6, self.kill_after / 1e6), "WARN")
-                if (t, text) == (self.killed, "relay B killed") else (t, text, level)
-                for t, text, level in super().events()]
-
 
 class Shake(Take):
     """The eye shakes the whole procedure (tremor, wandering drift,
@@ -444,25 +475,15 @@ class Shake(Take):
     def __init__(self, log, pose):
         # The scene's own conditions first, so a wrong log is refused with
         # the reason, not with the first general check it fails.
-        if log.get("shake") is None:
-            raise lm.LaserReplayError("scene shake needs the source's shake ('source: eye model "
-                                      "shake'); this run has none")
-        if not (log["aim_error"] or {}).get("moving_shots"):
-            raise lm.LaserReplayError("scene shake needs a moving shot (a full pulse with at "
-                                      "least 2 ms of the eye over 1000 um/s); the log has 0")
-        if log["silences"]:
-            raise lm.LaserReplayError("scene shake: a silence closed the shutter: %s"
-                                      % log["silences"])
+        self.scene_checks(log)
         super().__init__(log, pose)
         rel = self.rel
-        if self.states:
-            raise lm.LaserReplayError("scene shake: the network state changed during the take: "
-                                      "%s" % self.states)
+        self.network_checks()
         # lm.check() has compared these with the laser script's lines.
         self.aim = lm.aim_check(log)
         self.moving = [n for n in sorted(self.aim["pulses"]) if self.aim["pulses"][n]["moving"]]
         self.closes = [dict(c, close=rel(c["close_ns"]), open=rel(c["open_ns"]))
-                       for c in lm.fast_closes(log)]
+                       for c in self.placed_closes(log)]
         model = log["eye_model"]
         self.eye_start = rel(model["start_ns"])
         self.jump_start = rel(model["jump_start_ns"])
@@ -478,6 +499,27 @@ class Shake(Take):
         self.check_order([("moved", self.moved), ("saccade end", self.jump_end),
                           ("steady", self.steady), ("resumed", self.resumed),
                           ("done", self.done)])
+
+    def scene_checks(self, log):
+        if log.get("shake") is None:
+            raise lm.LaserReplayError("scene %s needs the source's shake ('source: eye model "
+                                      "shake'); this run has none" % self.scene)
+        if not (log["aim_error"] or {}).get("moving_shots"):
+            raise lm.LaserReplayError("scene %s needs a moving shot (a full pulse with at "
+                                      "least 2 ms of the eye over 1000 um/s); the log has 0"
+                                      % self.scene)
+        if log["silences"]:
+            raise lm.LaserReplayError("scene shake: a silence closed the shutter: %s"
+                                      % log["silences"])
+
+    def network_checks(self):
+        if self.states:
+            raise lm.LaserReplayError("scene shake: the network state changed during the take: "
+                                      "%s" % self.states)
+
+    def placed_closes(self, log):
+        """The "eye moving fast" closes, placed on the model eye."""
+        return lm.fast_closes(log)
 
     def eye(self, t):
         """The model eye at replay time t, um (x, y)."""
@@ -509,6 +551,14 @@ class Shake(Take):
         return ("done: %d spots, %d full, %d cut, none during the large saccade"
                 % (d["spots"], d["full"], d["cut"]))
 
+    def retina_labels(self):
+        """{spot: label} beside a ring on the retina, from its pulse on."""
+        return {n: "miss %.1f µm" % self.aim["pulses"][n]["miss"] for n in self.moving}
+
+    def blind(self, t):
+        """Scene shake-kill: the sink hears nothing (relay B dead)."""
+        return False
+
     def moving_caption(self, n):
         p = self.aim["pulses"][n]
         return ("spot %02d fired while the eye moved %.0f µm/s: miss %.1f µm (limit %d)"
@@ -536,6 +586,139 @@ class Shake(Take):
 
     def standing(self):
         return [(self.moved, self.steady, "waiting for the eye to be steady")]
+
+
+class ShakeKill(RelayB, Shake):
+    """The eye shakes the whole procedure, as in scene shake; relay B dies,
+    the QNX shutter timer closes the laser; the eye makes a large saccade
+    the sink never hears; relay B is restarted, the network goes SAFE,
+    RECOVERING, NORMAL, and the first shots after the restart hit the eye
+    where it is now."""
+
+    scene = "shake-kill"
+    title = "the eye shakes and relay B dies (shake-kill run 1, 2026-12-11)"
+    head = False
+
+    def __init__(self, log, pose, faults):
+        self.faults = faults
+        super().__init__(log, pose)
+        self.setup_relay_b(log, faults)
+        if not self.kill_after <= self.close <= self.fault_end:
+            raise lm.LaserReplayError("the silence close at %.1f ms is outside the fault mark "
+                                      "%.1f..%.1f ms" % (self.close / 1e6, self.kill_after / 1e6,
+                                                         self.fault_end / 1e6))
+        self.check_order([("kill", self.killed), ("close", self.close), ("moved", self.moved),
+                          ("saccade end", self.jump_end), ("steady", self.steady),
+                          ("restart", self.restart), ("resumed", self.resumed),
+                          ("done", self.done)])
+        # No pulse from the silence close to the first new eye sample; the
+        # first pulse after it is the pulse the pattern resumed at.
+        s = log["after_silence"]
+        if s is None:
+            raise lm.LaserReplayError("no 'laser: silence close and the first pulse after it' line")
+        if self.rel(s["close_ns"]) != self.close:
+            raise lm.LaserReplayError("the laser script's silence close %d, the sink's %d"
+                                      % (s["close_ns"], self.close + self.zero))
+        arrived = self.rel(s["sample_arrived_ns"])
+        early = [n for n, a, _ in self.pulses if self.close < a <= arrived]
+        if early or s["between"] != 0:
+            raise lm.LaserReplayError("pulses %s between the silence close and the first new eye "
+                                      "sample (the line says %d)" % (early, s["between"]))
+        after = [(n, a) for n, a, _ in self.pulses if a > self.close]
+        if not after or self.rel(s["pulse_ns"]) != after[0][1] or \
+                after[0][0] != self.resumed_spot or arrived > after[0][1]:
+            raise lm.LaserReplayError("the first pulse after the silence close %s, the line says "
+                                      "%d, resumed at spot %02d"
+                                      % (after[:1], s["pulse_ns"], self.resumed_spot))
+        self.after_spots, self.after_miss = lm.after_restart(log, self.aim)
+        ends = dict((n, b) for n, _, b in self.pulses)
+        self.after_end = ends[self.after_spots[-1]]
+        # The holds for the eye moving fast that fell inside the silence
+        # close: the shutter was closed already; named in the event log.
+        self.silent_holds = [h for h in self.holds if h["in_silence"]]
+        for c in self.closes:
+            if not any(lm.eye_speed(log, t + self.zero) > lm.MOVING_UM_S
+                       for t in range(c["close"] - 2_000_000, c["close"] + 1, lm.AIM_STEP_NS)):
+                raise lm.LaserReplayError("the hold before spot %02d at %.1f ms: the model eye "
+                                          "was not moving fast" % (c["spot"], c["close"] / 1e6))
+
+    def scene_checks(self, log):
+        Shake.scene_checks(self, dict(log, silences=[]))
+        if len(log["silences"]) != 1 or log["silences"][0]["by"] != "shutter timer":
+            raise lm.LaserReplayError("scene shake-kill needs one silence close by the QNX "
+                                      "shutter timer; the log has %s" % log["silences"])
+        if log["restarted"] != 1:
+            raise lm.LaserReplayError("scene shake-kill needs relay B restarted once "
+                                      "('supervisor: restarted relay-b'); the log has %d"
+                                      % log["restarted"])
+        if log["after_restart_um"] in (None, "none"):
+            raise lm.LaserReplayError("scene shake-kill needs the line 'laser: after the restart, "
+                                      "first 3 shots off by max …'; this run has none")
+
+    def network_checks(self):
+        # The network goes SAFE and back: drawn from the log (log_chain).
+        pass
+
+    def check_resumed(self, resumed):
+        # Once after the silence, and once after each hold for the eye
+        # moving fast that is not inside the silence close.
+        holds = [h["spot"] for h in self.log_holds]
+        if len(resumed) != len(set(resumed)) or not resumed or \
+                sorted(resumed) != sorted(set([resumed[0]] + holds)):
+            raise lm.LaserReplayError("laser resumed at spots %s; the holds before spots %s"
+                                      % (resumed, holds))
+
+    def placed_closes(self, log):
+        """The holds from the sink's allowed intervals (lm.held_in_gaps);
+        only those outside the silence close are drawn."""
+        self.holds = [dict(h, close=self.rel(h["close_ns"]), open=self.rel(h["open_ns"]))
+                      for h in lm.held_in_gaps(log)]
+        return [h for h in lm.held_in_gaps(log) if not h["in_silence"]]
+
+    @property
+    def log_holds(self):
+        return self.log["fast_holds"]
+
+    def blind(self, t):
+        """The sink hears nothing from the eye tracker: relay B dead."""
+        return self.killed <= t < self.restart
+
+    def retina_labels(self):
+        labels = Shake.retina_labels(self)
+        for n in self.after_spots:
+            labels[n] = "%.1f µm off target" % self.aim["pulses"][n]["miss"]
+        return labels
+
+    def captions(self):
+        e = self.log["aim_error"]
+        sample = "%g" % float(self.log["eye_sample_ms"])
+        out = [
+            self.lead_caption(),
+            (0, "the eye shakes all the time: tremor, drift, microsaccades; eye position every "
+             "%s ms; the aim follows every sample" % sample),
+            (self.killed, "relay B killed"),
+            (self.close, "no word from the eye tracker for %s ms: the QNX timer closed the "
+             "shutter" % self.silence["age_ms"]),
+            (self.moved, "saccade %d µm while the sink is blind" % self.jump_um()),
+            (self.restart, "relay B restarted"),
+            (self.after_end, "first shots after the restart: off by max %s µm (limit %d)"
+             % (self.log["after_restart_um"], e["limit_um"])),
+            (self.done, "%s · moving shots %d, off by max %s µm"
+             % (self.done_caption(), e["moving_shots"], e["moving_um"])),
+        ]
+        starts = dict((n, a) for n, a, _ in self.pulses)
+        out += [(starts[n], self.moving_caption(n)) for n in self.moving]
+        out += [(c["close"], "eye too fast: expected miss %s µm over %d, shutter closed"
+                 % (c["miss_um"], c["limit_um"])) for c in self.closes]
+        return sorted(out, key=lambda c: c[0])
+
+    def events(self):
+        ev = super().events()
+        ev += [(self.restart, "sink: held before spot %02d for the eye moving fast (expected miss "
+                "%s µm, %s µm/s) while the shutter was closed for the silence; the line has no "
+                "time" % (h["spot"], h["miss_um"], h["um_s"]), "INFO")
+               for h in self.silent_holds]
+        return sorted(ev, key=lambda e: e[0])
 
 
 # Every (replay, video) pair logged, for lm.check_one_speed().
@@ -861,6 +1044,8 @@ def retina_frames(take):
     out |= {t for t in (take.eye_start, take.jump_start, take.jump_end)
             if take.start <= t <= take.end}
     out |= {c["close"] for c in take.closes} | {c["open"] for c in take.closes}
+    if take.killed is not None:
+        out |= {take.killed, take.restart}
     return sorted(t for t in out | {take.end} if take.start <= t <= take.end)
 
 
@@ -950,6 +1135,12 @@ def trail(take, n):
 LEGEND = ("target (circle = allowed miss %d µm)", "laser burn: where the beam hit",
           "× without tracking: where it would hit",
           "blue: fired during a fast twitch, still on target")
+
+
+# Scene shake-kill: the legend line while relay B is dead, two rows below
+# the speed line (that line has two lines while the gate is closed).
+BLIND_TEXT = "sink is blind: relay B dead"
+BLIND_ROW = 2
 
 
 def legend_row(take, k, layout):
@@ -1054,6 +1245,9 @@ def log_retina(take):
     trails = {n: trail(take, n) for n, _, _ in take.pulses}
     h = CROSS_HALF_UM
     speed_at = {layout: legend_at(take, len(LEGEND), layout) for layout in RETINA_PANEL_PX}
+    # Scene shake-kill: one more line, below the speed line's two.
+    blind_at = {layout: legend_at(take, len(LEGEND) + BLIND_ROW, layout)
+                for layout in RETINA_PANEL_PX}
     for t in retina_frames(take):
         at(take, t)
         ex, ey = take.eye(t)
@@ -1063,6 +1257,12 @@ def log_retina(take):
             rr.log("%s/%s/speed" % (RETINA, layout), rr.Points2D(
                 [p], radii=[0.1], colors=[ALERT_COLOR if red else SPEED_COLOR],
                 labels=[text], show_labels=True))
+        if take.scene == "shake-kill":
+            blind = take.blind(t)
+            for layout, p in blind_at.items():
+                rr.log("%s/%s/blind" % (RETINA, layout), rr.Points2D(
+                    [p] if blind else [], radii=[0.1], colors=[ALERT_COLOR],
+                    labels=[BLIND_TEXT] if blind else [], show_labels=True))
         for n, a, b in take.pulses:
             if a <= t <= b:
                 pts = [scr(*p) for s, p in trails[n] if s <= t]
@@ -1079,12 +1279,14 @@ def log_retina(take):
             colors=[spot_color(take, n, t) for n in range(1, lm.SPOTS + 1)],
             draw_order=10.0))
         on = [n for n, a, _ in take.pulses if a <= t]
-        shown = [n for n in take.moving if n in on]
+        labels = take.retina_labels()
+        shown = [n for n in sorted(labels) if n in on]
         rr.log(RETINA + "/eye/moving", rr.Points2D(
             # Between two rows of rings, under its own (a label hangs below its point).
             [scr(spot_um(take, n)[0], spot_um(take, n)[1] - r - 5) for n in shown],
-            radii=[0.1] * len(shown), colors=[MOVING_COLOR] * len(shown),
-            labels=["miss %.1f µm" % take.aim["pulses"][n]["miss"] for n in shown],
+            radii=[0.1] * len(shown),
+            colors=[MOVING_COLOR if n in take.moving else SPOT_FULL for n in shown],
+            labels=[labels[n] for n in shown],
             show_labels=True, draw_order=40.0))
         strips = []
         for n in on:
@@ -1120,8 +1322,9 @@ def blueprint(take, eye, toward, panel="both"):
     """The layout. Scene "shake" also has one-panel layouts (panel
     "retina", or "spots": the spots view with the signal path under it)
     alone between the caption and the clock, for a full-screen take."""
-    if panel != "both" and take.scene != "shake":
-        raise lm.LaserReplayError("only scene shake has one-panel layouts, not %s" % take.scene)
+    if panel != "both" and take.scene not in SHAKE_SCENES:
+        raise lm.LaserReplayError("only scenes shake and shake-kill have one-panel layouts, "
+                                  "not %s" % take.scene)
     _, _, b = eye_axes(toward)
     spots_cam = rrb.EyeControls3D(
         kind=rrb.Eye3DKind.Orbital, position=spots_camera(eye, toward)[0].tolist(),
@@ -1130,8 +1333,8 @@ def blueprint(take, eye, toward, panel="both"):
         name="laser head and eye", origin="/" + ROOT,
         eye_controls=rrb.EyeControls3D(tracking_entity="/%s/camera" % ROOT),
         background=[14, 15, 19], line_grid=False)
-    if take.scene == "shake":
-        # Scene C draws its contours (log_shake_eye) for this view.
+    if take.scene in SHAKE_SCENES:
+        # Scenes C and D draw their contours (log_shake_eye) for this view.
         name = "%s (%s)" % (SPOTS_NAME, SPOTS_NOTE)
         contents = ["$origin/eye/**", "$origin/beam", "$origin/contour",
                     "$origin/contour_label"]
@@ -1145,7 +1348,7 @@ def blueprint(take, eye, toward, panel="both"):
         name="signal path", origin="/chain",
         visual_bounds=rrb.VisualBounds2D(x_range=[-1.6, 11.2], y_range=[-0.9, 1.9]),
         background=[14, 15, 19])
-    if take.scene == "shake":
+    if take.scene in SHAKE_SCENES:
         layout = "full" if panel == "retina" else "both"
         vx0, vx1, vy0, vy1 = retina_layout(take, layout)["view"]
         retina = rrb.Spatial2DView(
@@ -1192,15 +1395,19 @@ def make_take(scene, log, pose, faults_path):
     if scene == "shake":
         return Shake(log, pose)
     if not faults_path:
-        raise lm.LaserReplayError("scene kill-move needs --faults")
+        raise lm.LaserReplayError("scene %s needs --faults" % scene)
+    if scene == "shake-kill":
+        return ShakeKill(log, pose, lm.parse_faults(faults_path))
     return KillMove(log, pose, lm.parse_faults(faults_path))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--scene", required=True, choices=("eye-moved", "kill-move", "shake"))
+    ap.add_argument("--scene", required=True,
+                    choices=("eye-moved", "kill-move", "shake", "shake-kill"))
     ap.add_argument("--log", required=True)
-    ap.add_argument("--faults", help="the run's fault marks (kill-move: late-faults.txt)")
+    ap.add_argument("--faults", help="the run's fault marks (kill-move, shake-kill: "
+                    "late-faults.txt)")
     ap.add_argument("--pose", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
@@ -1220,7 +1427,7 @@ def main(argv=None):
     rr.init(APP_ID, spawn=False)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     bp = blueprint(take, eye, toward)
-    if take.scene == "shake":
+    if take.scene in SHAKE_SCENES:
         # The viewer keeps a layout stored inside the .rrd over a .rbl
         # opened with it, so scene C's .rrd carries none: its layouts are
         # the .rbl files, and scripts/replay_view.py --panel opens one.
@@ -1244,7 +1451,7 @@ def main(argv=None):
 
     side = shift_side(toward)
     spots = spot_points(take, eye, toward)
-    if take.scene == "shake":
+    if take.scene in SHAKE_SCENES:
         log_spots(take, spots, tip, side, beam=False)
         log_shake_eye(take, spots, tip, toward, eye)
     else:
@@ -1252,7 +1459,7 @@ def main(argv=None):
         log_eye_move(take, toward, eye, close, side)
     log_shutter(take, pts, close)
     log_chain(take)
-    if take.scene == "shake":
+    if take.scene in SHAKE_SCENES:
         log_retina_static(take)
         log_retina(take)
     log_text(take)
