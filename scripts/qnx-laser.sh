@@ -61,6 +61,10 @@
 # the pattern, so at least 5 moving shots are asked of the whole series
 # (make run-laser), not of one run. fast_closes counts the gate closing
 # because the expected miss went over the aim limit.
+# LASER_TRACE=1: the QNX kernel trace (tracelogger, wide events, ring
+# mode, no kernel call events) is recorded from just before "laser start"
+# until "laser done" into /tmp/laser-trace.kev, at most 20 MB and 25 s;
+# read it with traceprinter. Without it the run is the same as before.
 #   qnx-laser.sh calm|flood|kill|kill-move|shake|shake-flood|shake-kill [run-number]
 set -eu
 
@@ -114,8 +118,49 @@ dump() {
     cat /tmp/sink.out 2>/dev/null || true
 }
 
+# The kernel trace of this run (LASER_TRACE=1).
+TRACE_FILE=/tmp/laser-trace.kev
+trace=${LASER_TRACE:-0}
+tracer=
+
+trace_start() {
+    [ "$trace" = 1 ] || return 0
+    # Only one tracelogger at a time: a logger left by a cut-off run goes.
+    slay -Q -f -s SIGINT tracelogger >/dev/null 2>&1 || true
+    rm -f "$TRACE_FILE" /tmp/laser-trace.out
+    # -w: wide events (a thread's priority with every state change).
+    # -r: ring mode, the events stay in the kernel's buffers and the file
+    # is written only when the logger stops, so the trace writes nothing
+    # to the guest's disk during the procedure. -k 384: 384 buffers of
+    # 16 KB per CPU hold the whole procedure. -F1: no kernel call events;
+    # with them the kernel dropped the events of one CPU for 100 ms in a
+    # trial run. Thread, message, pulse, timer and interrupt events stay.
+    # -s 25: a stray logger stops by itself; -S 20M: the file stays under
+    # 20 MB of /tmp.
+    tracelogger -w -r -k 384 -F1 -s 25 -S 20M -f "$TRACE_FILE" > /tmp/laser-trace.out 2>&1 &
+    tracer=$!
+    # The logger needs a moment to attach to the kernel's trace buffers.
+    sleep 0.3
+    echo "laser: kernel trace on, tracelogger pid $tracer"
+}
+
+trace_stop() {
+    [ -n "$tracer" ] || return 0
+    # SIGINT: tracelogger writes what it holds and exits.
+    kill -INT "$tracer" >/dev/null 2>&1 || true
+    wait "$tracer" || true
+    tracer=
+    cat /tmp/laser-trace.out 2>/dev/null || true
+    if [ -s "$TRACE_FILE" ]; then
+        echo "laser: kernel trace $TRACE_FILE $(wc -c < "$TRACE_FILE" | tr -d ' ') bytes"
+    else
+        echo "laser: kernel trace missing or empty"
+    fi
+}
+
 fail() {
     echo "laser: FAIL $1" >&2
+    trace_stop
     stop_all
     dump
     exit 1
@@ -173,6 +218,9 @@ if [ "$flood" -eq 1 ]; then
     # The flood fills the relay queues before the procedure starts.
     sleep 1
 fi
+
+# Before the kill timer below, so the trace start does not shift the kill.
+trace_start
 
 # 100..1200 ms after the start (kill-move, shake-kill: 650..1200 ms), from
 # two bytes of /dev/urandom.
@@ -240,6 +288,7 @@ fi
 # The procedure ends: 20 s at most.
 done_ok=1
 wait_line 100 '^sink: laser done' /tmp/sink.out || done_ok=0
+trace_stop
 if [ "$kills" -eq 1 ]; then
     wait_line 50 '^supervisor: restarted relay-b' /tmp/supervisor.out || true
     "$LATE" fault-end kill-relay-b

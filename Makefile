@@ -78,6 +78,10 @@ LASER_N ?= 1
 LASER_LIMIT_S ?= 120
 LASER_MODES ?= calm flood kill kill-move shake shake-flood shake-kill
 LASER_DIR := build/laser/runs/$(RUN_STAMP)
+# LASER_TRACE=1: each laser run records the QNX kernel trace of the
+# procedure on the guest and the run folder gets it as <mode>-NN.kev.
+LASER_TRACE ?=
+LASER_TRACE_ENV := $(if $(filter 1,$(LASER_TRACE)),LASER_TRACE=1 ,)
 
 default:
 	mkdir -p build
@@ -154,6 +158,7 @@ test: build/latency-report
 	sh tests/test_late_check.sh
 	bash tests/test_series_watchdog.sh
 	bash tests/test_guest_address.sh
+	bash tests/test_laser_trace.sh
 	/usr/bin/ruby tests/test_panel.rb
 	/usr/bin/ruby tests/test_arm_report.rb
 	/usr/bin/python3 tests/test_replay.py
@@ -392,9 +397,9 @@ run-laser: upload
 	  while [ "$$i" -le "$$n" ]; do \
 	    log=$$(printf '$(LASER_DIR)/%s-%02d.log' "$$mode" "$$i"); \
 	    set +e; \
-	    bash scripts/watchdog.sh $(LASER_LIMIT_S) $$mode-$$i $(LASER_DIR) $(SSH) $(GUEST) "/tmp/qnx-laser.sh $$mode $$i" > "$$log" 2>&1; \
+	    bash scripts/watchdog.sh $(LASER_LIMIT_S) $$mode-$$i $(LASER_DIR) $(SSH) $(GUEST) "$(LASER_TRACE_ENV)/tmp/qnx-laser.sh $$mode $$i" > "$$log" 2>&1; \
 	    status=$$?; \
-	    set -e; \
+	    set -e;$(if $(LASER_TRACE_ENV), kev=$$(printf '$(LASER_DIR)/%s-%02d.kev' "$$mode" "$$i"); $(SCP) $(GUEST):/tmp/laser-trace.kev "$$kev" || echo "run-laser: no kernel trace for $$mode $$i" >&2;) \
 	    grep -h '^laser-run: ' "$$log" || true; \
 	    if [ "$$status" -ne 0 ]; then \
 	      echo "run-laser: $$mode $$i exited $$status" >&2; \
