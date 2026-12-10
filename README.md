@@ -4,7 +4,7 @@ A laser fires 25 spots onto the retina while the eye never stays still: it tremb
 
 What the runs on QNX 8.0 show (emulated guest in QEMU):
 
-- **Firing on a moving eye.** 25 shots were fired while the eye was in mid-twitch, every one within 50 µm of its spot (the worst 45.4 µm). Without tracking, the same shots would have missed by up to 1.5 mm.
+- **Firing on a moving eye.** 25 shots were fired while the eye was in mid-twitch, every one within 50 µm of its spot (the worst 45.4 µm). Without tracking, the same pattern would have missed by up to 1.5 mm.
 - **A dead node does not blind the laser to danger.** A relay on the path is killed during the procedure and the eye moves while it is dead. The sink notices the silence and a kernel timer closes the shutter; no spot is fired on a moved eye.
 - **No signal disappears silently.** Every signal ends as on time, late, lost or dropped, and the books balance (`unaccounted 0`) in every run.
 
