@@ -1,0 +1,2637 @@
+guest: QNX qnx-a64 8.0.0 2026/06/05-16:21:14EDT QEMU_virt aarch64le
+laser: mode shake-kill run 1 bindir /tmp
+laser: arm treat
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+laser: eye moved planned 874 ms after laser start
+laser: laser start
+laser: eye shake seed 211017896
+laser: killed relay-b pid 1200153 600 ms after laser start
+laser: killed relay-b at_ms 36400
+laser: eye jump 995 -105 um (354 degrees)
+laser: eye moved
+laser: eye steady
+--- supervisor ---
+supervisor: watching with COIDDEATH, K=3
+supervisor: node telemetry pid=1200150
+supervisor: node sink pid=1200152
+supervisor: node relay-b pid=1200153
+supervisor: node relay-a pid=1200154
+supervisor: node source pid=1200155
+supervisor: death pulse relay-b coid=1073741826
+supervisor: relay-b pulse pid=1200153 exit=0 signal=9
+supervisor: relay-b streak=1 limit=3
+supervisor: holding restart of relay-b for 2000 ms
+supervisor: restarted relay-b pid=1589273
+supervisor: death pulse sink coid=1073741825
+supervisor: sink pulse pid=1200152 exit=0 signal=0
+supervisor: source wait pid=1200155 exit=0 signal=0
+supervisor: relay-b stop pid=1589273 exit=0 signal=9
+supervisor: relay-a stop pid=1200154 exit=0 signal=9
+supervisor: telemetry pid=1200150 exit=0 signal=9
+--- source ---
+source: SCHED_FIFO ceiling 253, live signals to signal-relay-a, build ours
+source: path /dev/signal-source
+source: timer pulse every 10000000 ns, URGENT 20000000 ns, COMMAND 800000000 ns, BACKGROUND 500000000 ns
+source: flood every 50000000 ns, first 72, burst 72, cap 72
+source: eye samples every 2.000 ms while the laser is asked for, priority 30, high resolution (tolerance 0.100 ms)
+source: closed 17 signals 1..17, waiting 101
+source: closed 13 signals 18..30, waiting 230
+source: closing signals 31..43 failed: Resource temporarily unavailable; keeping them and trying again
+source: closes are coming back again
+source: closed 942 signals 31..972, waiting 576
+source: closed 165 signals 973..1137, waiting 558
+source: closed 144 signals 1138..1281, waiting 561
+source: closed 147 signals 1282..1428, waiting 553
+source: closed 141 signals 1429..1569, waiting 425
+source: closed 146 signals 1570..1715, waiting 293
+source: sent manifest of 293 signals
+source: sent 2008 signals
+source: issued URGENT 1987 COMMAND 10 BACKGROUND 11
+source: person-in event_ns 36695334992 URGENT 566
+source: person-out event_ns 37015794000 URGENT 743
+source: person-in URGENT 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587 588 589 590 591 592 593 594 595 596 597 598 599 600 601 602 603 604 605 606 607 608 609 610 611 612 613 614 615 616 617 618 619 620 621 622 623 624 625 626 627 628 629 630 631 632 633 634 635 636 637 638 639 640 641 642 643 644 645 646 647 648 649 650 651 652 653 654 655 656 657 658 659 660 661 662 663 664 665 666 667 668 669 670 671 672 673 674 675 676 677 678 679 680 681 682 683 684 685 686 687 688 689 690 691 692 693 694 695 696 697 698 699 700 701 702 703 704 705 706 707 708 709 710 711 712 713 714 715 716 717 718 719 720 721 722 723 724 725 726 727 728 729 730 731 732 733 734 735 736 737 738 739 740 741 742
+source: stop at_ns 39772984992
+source: eye model drift_um_s 0.000 angle_deg 0.000 start_ns 35790992000 jump_um 995 -105 jump_start_ns 36695334992 jump_ns 30000000 profile cosine
+source: eye model shake seed 211017896 start_ns 35795390000 end_ns -1 tremor_hz 80 tremor_um 1.000 phase_x 0.021822816 phase_y 1.683453737 wander_um_s 300 turns 21 micros 16
+source: eye shake turn 1 0 0.000000 0.000000 294.270132 -58.353143
+source: eye shake turn 2 255321159 75.133391 -14.898792 -292.824074 65.223169
+source: eye shake turn 3 381189285 38.276174 -6.689274 -81.182095 288.806973
+source: eye shake turn 4 594364601 20.970155 54.877244 -57.916556 294.356370
+source: eye shake turn 5 723908910 13.467395 93.009436 295.418273 52.230683
+source: eye shake turn 6 916636257 70.402575 103.075717 -133.481918 268.668155
+source: eye shake turn 7 1185257996 34.546430 175.245824 48.243755 296.095492
+source: eye shake turn 8 1446138462 47.132283 252.491354 -1.419215 299.996643
+source: eye shake turn 9 1597366242 46.917658 297.859180 -298.018852 -34.420400
+source: eye shake turn 10 1811280593 -16.832851 290.496163 270.903148 -128.885547
+source: eye shake turn 11 1981563982 29.297455 268.549095 273.632838 122.984024
+source: eye shake turn 12 2203755875 90.096453 295.875148 -272.225656 -126.068204
+source: eye shake turn 13 2405327623 35.223452 270.463360 272.242757 126.031271
+source: eye shake turn 14 2543414019 72.816473 287.866564 62.333193 -293.452846
+source: eye shake turn 15 2757236358 86.144702 225.119790 256.490758 155.603634
+source: eye shake turn 16 2911535211 125.720932 249.129252 -273.403279 123.493511
+source: eye shake turn 17 3033012808 92.508559 264.130947 198.729572 -224.736639
+source: eye shake turn 18 3212107847 128.100039 223.881730 -72.853597 -291.019507
+source: eye shake turn 19 3347251708 118.254323 184.552230 144.017331 -263.171063
+source: eye shake turn 20 3629122681 158.848628 110.371946 -298.185393 32.946495
+source: eye shake turn 21 3898047499 78.659176 119.232077 -257.867973 153.310497
+source: eye shake micro 1 249206095 27373566 41.960664 133.151195
+source: eye shake micro 2 460946295 19702357 43.778692 -183.512038
+source: eye shake micro 3 726899014 29719868 -32.537766 43.940033
+source: eye shake micro 4 946373887 20795551 50.705794 233.744292
+source: eye shake micro 5 1281694890 24346847 -69.343715 49.197579
+source: eye shake micro 6 1539433499 19852111 161.358897 -49.434734
+source: eye shake micro 7 1864954182 15191903 -128.448059 40.206374
+source: eye shake micro 8 2169065913 22347245 110.461665 -12.319252
+source: eye shake micro 9 2413051461 21779358 -65.346123 -27.226183
+source: eye shake micro 10 2703141101 23059337 -190.503441 107.260783
+source: eye shake micro 11 2977368394 17693304 -123.517924 -123.207671
+source: eye shake micro 12 3246788827 20532389 -75.487371 -39.879108
+source: eye shake micro 13 3403098389 15044174 16.627266 -70.515049
+source: eye shake micro 14 3553832878 26940104 230.848557 50.503421
+source: eye shake micro 15 3759642718 26945586 224.346497 -22.995315
+source: eye shake micro 16 3914286684 28805642 145.720808 -8.839681
+source: urgent-issued 0 1 4 5 6 7 8 9 10 11 13 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 57 59 60 61 62 63 64 65 67 68 69 70 71 72
+source: urgent-issued 64 73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100 101 102 103 104 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 120 121 122 123 124 125 126 127 128 129 130 131 132 133 134 135 136
+source: urgent-issued 128 137 138 139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154 155 156 157 158 159 160 161 162 163 164 165 166 167 168 169 170 171 172 173 174 175 176 177 178 179 180 181 182 183 184 185 186 187 188 189 190 191 192 193 194 195 196 197 198 199 200
+source: urgent-issued 192 201 202 203 204 205 206 207 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255 256 257 258 259 260 261 262 263 265
+source: urgent-issued 256 266 267 268 269 270 271 272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287 288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319 320 321 322 323 324 325 326 327 328 329
+source: urgent-issued 320 330 331 332 333 334 335 336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351 352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367 368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383 384 385 386 387 388 389 390 391 392 393
+source: urgent-issued 384 394 395 396 397 398 399 400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415 416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431 432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447 448 449 450 451 452 453 454 455 456 457
+source: urgent-issued 448 458 459 460 461 462 463 464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479 480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495 496 497 498 499 500 501 502 503 504 505 506 507 509 510 511 512 513 514 515 516 517 518 519 520 521 522
+source: urgent-issued 512 523 524 525 526 527 528 529 530 531 532 533 534 535 536 537 538 539 540 542 543 544 545 546 547 548 549 550 551 552 553 554 555 556 557 558 559 560 561 562 563 564 565 566 567 568 569 570 571 572 573 574 575 576 577 578 579 580 581 582 583 584 585 586 587
+source: urgent-issued 576 588 589 590 591 592 593 594 595 596 597 598 599 600 601 602 603 604 605 606 607 608 609 610 611 612 613 614 615 616 617 618 619 620 621 622 623 624 625 626 627 628 629 630 631 632 633 634 635 636 637 638 639 640 641 642 643 644 645 646 647 648 649 650 651
+source: urgent-issued 640 652 653 654 655 656 657 658 659 660 661 662 663 664 665 666 667 668 669 670 671 672 673 674 675 676 677 678 679 680 681 682 683 684 685 686 687 688 689 690 691 692 693 694 695 696 697 698 699 700 701 702 703 704 705 706 707 708 709 710 711 712 713 714 715
+source: urgent-issued 704 716 717 718 719 720 721 722 723 724 725 726 727 728 729 730 731 732 733 734 735 736 737 738 739 740 741 742 743 744 745 746 747 748 749 750 751 752 753 754 755 756 757 758 759 760 761 762 763 764 765 766 767 768 769 770 771 772 773 774 775 776 777 778 779
+source: urgent-issued 768 780 781 782 783 784 785 786 787 788 789 790 791 792 793 794 795 796 797 798 799 800 801 802 803 804 805 806 807 808 809 810 811 812 813 814 815 816 817 818 820 821 822 823 824 825 826 827 828 829 830 831 832 833 834 835 836 837 838 839 840 841 842 843 844
+source: urgent-issued 832 845 846 847 848 849 850 851 852 853 854 855 856 857 858 859 860 861 862 863 864 865 866 867 868 869 870 871 872 873 874 875 876 877 878 879 880 881 882 883 884 885 886 887 888 889 890 891 892 893 894 895 896 897 898 899 900 901 902 903 904 905 906 907 908
+source: urgent-issued 896 909 910 911 912 913 914 915 916 917 918 919 920 921 922 923 924 925 926 927 928 929 930 931 932 933 934 935 936 937 938 939 940 941 942 943 944 945 946 947 948 949 950 951 953 954 955 956 957 958 959 960 961 962 963 964 965 966 967 968 969 970 971 972 973
+source: urgent-issued 960 974 975 976 977 978 979 980 981 982 983 984 985 986 987 988 989 990 991 992 993 994 995 996 997 998 999 1000 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012 1013 1014 1015 1016 1017 1018 1019 1020 1021 1022 1023 1024 1025 1026 1027 1028 1029 1030 1031 1032 1033 1034 1035 1036 1037
+source: urgent-issued 1024 1038 1039 1040 1041 1042 1043 1044 1045 1046 1047 1048 1049 1050 1051 1052 1053 1054 1055 1056 1057 1058 1059 1060 1061 1062 1063 1064 1065 1066 1067 1068 1069 1070 1071 1072 1073 1074 1075 1076 1077 1078 1079 1080 1081 1082 1083 1084 1085 1086 1087 1088 1089 1090 1091 1092 1093 1094 1095 1097 1098 1099 1100 1101 1102
+source: urgent-issued 1088 1103 1104 1105 1106 1107 1108 1109 1110 1111 1112 1113 1114 1115 1116 1117 1118 1119 1120 1121 1122 1123 1124 1125 1126 1127 1128 1129 1130 1131 1132 1133 1134 1135 1136 1137 1138 1139 1140 1141 1142 1143 1144 1145 1146 1147 1148 1149 1150 1151 1152 1153 1154 1155 1156 1157 1158 1159 1160 1161 1162 1163 1164 1165 1166
+source: urgent-issued 1152 1167 1168 1169 1170 1171 1172 1173 1174 1175 1176 1177 1178 1179 1180 1181 1182 1183 1184 1185 1186 1187 1188 1189 1190 1191 1192 1193 1194 1195 1196 1197 1198 1199 1200 1201 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 1214 1215 1216 1217 1218 1219 1220 1221 1222 1223 1224 1225 1226 1227 1228 1229 1230
+source: urgent-issued 1216 1231 1232 1233 1234 1235 1236 1237 1238 1239 1240 1241 1242 1243 1244 1245 1246 1247 1248 1249 1250 1251 1252 1253 1254 1255 1256 1257 1258 1259 1260 1261 1262 1263 1264 1265 1266 1267 1268 1269 1270 1271 1272 1273 1274 1275 1276 1277 1278 1279 1280 1281 1282 1283 1284 1285 1286 1287 1288 1289 1290 1291 1292 1293 1294
+source: urgent-issued 1280 1295 1296 1297 1298 1299 1300 1301 1302 1303 1304 1305 1306 1307 1308 1309 1310 1311 1312 1313 1314 1315 1316 1317 1318 1319 1320 1321 1322 1323 1324 1325 1326 1327 1328 1329 1330 1331 1332 1333 1334 1335 1336 1337 1338 1339 1340 1341 1342 1343 1344 1345 1346 1347 1348 1349 1350 1351 1352 1353 1354 1355 1356 1357 1358
+source: urgent-issued 1344 1359 1360 1361 1362 1363 1364 1365 1366 1367 1368 1369 1370 1371 1373 1374 1375 1376 1377 1378 1379 1380 1381 1382 1383 1384 1385 1386 1387 1388 1389 1390 1391 1392 1393 1394 1395 1397 1398 1399 1400 1401 1402 1403 1404 1405 1406 1407 1408 1409 1410 1411 1412 1413 1414 1415 1416 1417 1418 1419 1420 1421 1422 1423 1424
+source: urgent-issued 1408 1425 1426 1427 1428 1429 1430 1431 1432 1433 1434 1435 1436 1437 1438 1439 1440 1441 1442 1443 1444 1445 1446 1447 1448 1449 1450 1451 1452 1453 1454 1455 1456 1457 1458 1459 1460 1461 1462 1463 1464 1465 1466 1467 1468 1469 1470 1471 1472 1473 1474 1475 1476 1477 1478 1479 1480 1481 1482 1483 1484 1485 1486 1487 1488
+source: urgent-issued 1472 1489 1490 1491 1492 1493 1494 1495 1496 1497 1498 1499 1500 1501 1502 1503 1504 1505 1506 1507 1508 1509 1510 1511 1512 1513 1514 1515 1516 1517 1518 1519 1520 1521 1522 1523 1524 1525 1526 1527 1528 1529 1530 1531 1532 1533 1534 1535 1536 1537 1538 1539 1540 1541 1542 1543 1544 1545 1546 1547 1548 1549 1550 1551 1552
+source: urgent-issued 1536 1553 1554 1555 1556 1557 1558 1559 1560 1561 1562 1563 1564 1565 1566 1567 1568 1569 1570 1571 1572 1573 1574 1575 1576 1577 1578 1579 1580 1581 1582 1583 1584 1585 1586 1587 1588 1589 1590 1591 1592 1593 1594 1595 1596 1597 1598 1599 1600 1601 1602 1603 1604 1605 1606 1607 1608 1609 1610 1611 1612 1613 1614 1615 1616
+source: urgent-issued 1600 1617 1618 1619 1620 1621 1622 1623 1624 1625 1626 1627 1628 1629 1630 1631 1632 1633 1634 1635 1636 1637 1638 1639 1640 1641 1642 1643 1644 1645 1646 1647 1648 1650 1651 1652 1653 1654 1655 1656 1657 1658 1659 1660 1661 1662 1663 1664 1665 1666 1667 1668 1669 1670 1671 1672 1673 1674 1675 1676 1677 1678 1679 1680 1681
+source: urgent-issued 1664 1682 1683 1684 1685 1686 1687 1688 1689 1690 1691 1692 1693 1694 1695 1696 1697 1698 1699 1700 1701 1702 1703 1704 1705 1706 1707 1708 1709 1710 1711 1712 1713 1714 1715 1716 1717 1718 1719 1720 1721 1722 1723 1724 1725 1726 1727 1728 1729 1730 1731 1732 1733 1734 1735 1736 1737 1738 1739 1740 1741 1742 1743 1744 1745
+source: urgent-issued 1728 1746 1747 1748 1749 1750 1751 1752 1753 1754 1755 1756 1757 1758 1759 1760 1761 1762 1763 1764 1765 1766 1767 1768 1769 1770 1771 1772 1773 1774 1775 1776 1777 1778 1779 1780 1781 1782 1783 1784 1785 1786 1787 1788 1789 1790 1791 1792 1793 1794 1795 1796 1797 1798 1799 1800 1801 1802 1803 1804 1805 1806 1807 1808 1809
+source: urgent-issued 1792 1810 1811 1812 1813 1814 1815 1816 1817 1818 1819 1820 1821 1822 1823 1824 1825 1826 1827 1828 1829 1830 1831 1832 1833 1834 1835 1836 1838 1839 1840 1841 1842 1843 1844 1845 1846 1847 1848 1849 1850 1851 1852 1853 1854 1855 1856 1857 1858 1859 1860 1861 1862 1863 1864 1865 1866 1867 1868 1869 1870 1871 1872 1873 1874
+source: urgent-issued 1856 1875 1876 1877 1878 1879 1880 1881 1882 1883 1884 1885 1886 1887 1888 1889 1890 1891 1892 1893 1894 1895 1896 1897 1898 1899 1900 1901 1902 1903 1904 1905 1906 1907 1908 1909 1910 1911 1912 1913 1914 1915 1916 1917 1918 1919 1920 1921 1922 1923 1924 1925 1926 1928 1929 1930 1931 1932 1933 1934 1935 1936 1937 1938 1939
+source: urgent-issued 1920 1940 1941 1942 1943 1944 1945 1946 1947 1948 1949 1950 1951 1952 1953 1954 1955 1956 1957 1958 1959 1960 1961 1962 1963 1964 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 1978 1979 1980 1982 1983 1984 1985 1986 1987 1988 1989 1990 1991 1992 1993 1994 1995 1996 1997 1998 1999 2000 2001 2003 2004 2005
+source: urgent-issued 1984 2006 2007 2008
+source: urgent-issued count 1987 not listed 0
+source: URGENT issue gaps: longest 25.1 ms, over 25 ms 1
+source: eye samples 1728 every 2.000 ms in 1 laser requests, not issued 0
+--- relay A ---
+relay signal-relay-a: SCHED_FIFO ceiling 253, own 10, BACKGROUND 12, COMMAND 20, URGENT 30
+relay signal-relay-a: build ours, queue 64
+relay signal-relay-a: passed close of 17 signals 1..17, marked dropped 0
+relay signal-relay-a: passed close of 13 signals 18..30, marked dropped 0
+relarelay signal-relay-a: link down signal-relay-b coid 1073741826
+y signal-relay-a: sendrelay signal-relay-a: lost signal 393 class URGENT
+ing signal 392 torelay signal-relay-a: lost signal 394 class URGENT
+ signal-relay-b relay signal-relay-a: lost signal 395 class URGENT
+failed: No such process
+relay signal-relay-a: lost signal 392 class URGENT
+relay signal-relay-a: lost signal 396 class URGENT
+relay signal-relay-a: lost signal 397 class URGENT
+relay signal-relay-a: lost signal 398 class URGENT
+relay signal-relay-a: lost signal 399 class URGENT
+relay signal-relay-a: lost signal 400 class URGENT
+relay signal-relay-a: lost signal 401 class URGENT
+relay signal-relay-a: lost signal 402 class URGENT
+relay signal-relay-a: lost signal 403 class URGENT
+relay signal-relay-a: lost signal 404 class URGENT
+relay signal-relay-a: lost signal 405 class URGENT
+relay signal-relay-a: lost signal 406 class URGENT
+relay signal-relay-a: lost signal 407 class URGENT
+relay signal-relay-a: lost signal 408 class URGENT
+relay signal-relay-a: lost signal 409 class URGENT
+relay signal-relay-a: lost signal 410 class URGENT
+relay signal-relay-a: lost signal 411 class URGENT
+relay signal-relay-a: lost signal 412 class URGENT
+relay signal-relay-a: lost signal 413 class URGENT
+relay signal-relay-a: lost signal 414 class URGENT
+relay signal-relay-a: lost signal 415 class URGENT
+relay signal-relay-a: lost signal 416 class URGENT
+relay signal-relay-a: lost signal 417 class URGENT
+relay signal-relay-a: lost signal 418 class URGENT
+relay signal-relay-a: lost signal 419 class URGENT
+relay signal-relay-a: lost signal 420 class URGENT
+relay signal-relay-a: lost signal 421 class URGENT
+relay signal-relay-a: lost signal 422 class URGENT
+relay signal-relay-a: lost signal 423 class URGENT
+relay signal-relay-a: lost signal 424 class URGENT
+relay signal-relay-a: lost signal 425 class URGENT
+relay signal-relay-a: lost signal 426 class URGENT
+relay signal-relay-a: lost signal 427 class URGENT
+relay signal-relay-a: lost signal 428 class URGENT
+relay signal-relay-a: lost signal 429 class URGENT
+relay signal-relay-a: lost signal 430 class URGENT
+relay signal-relay-a: lost signal 431 class URGENT
+relay signal-relay-a: lost signal 432 class URGENT
+relay signal-relay-a: lost signal 433 class URGENT
+relay signal-relay-a: lost signal 434 class URGENT
+relay signal-relay-a: lost signal 435 class URGENT
+relay signal-relay-a: lost signal 436 class URGENT
+relay signal-relay-a: lost signal 437 class URGENT
+relay signal-relay-a: lost signal 438 class URGENT
+relay signal-relay-a: lost signal 439 class URGENT
+relay signal-relay-a: lost signal 440 class URGENT
+relay signal-relay-a: lost signal 441 class URGENT
+relay signal-relay-a: lost signal 442 class URGENT
+relay signal-relay-a: lost signal 443 class URGENT
+relay signal-relay-a: lost signal 444 class URGENT
+relay signal-relay-a: lost signal 445 class URGENT
+relay signal-relay-a: lost signal 446 class URGENT
+relay signal-relay-a: lost signal 447 class URGENT
+relay signal-relay-a: lost signal 448 class URGENT
+relay signal-relay-a: lost signal 449 class URGENT
+relay signal-relay-a: lost signal 450 class URGENT
+relay signal-relay-a: lost signal 451 class URGENT
+relay signal-relay-a: lost signal 452 class URGENT
+relay signal-relay-a: lost signal 453 class URGENT
+relay signal-relay-a: lost signal 454 class URGENT
+relay signal-relay-a: lost signal 455 class URGENT
+relay signal-relay-a: lost signal 456 class URGENT
+relay signal-relay-a: lost signal 457 class URGENT
+relay signal-relay-a: lost signal 458 class URGENT
+relay signal-relay-a: lost signal 459 class URGENT
+relay signal-relay-a: lost signal 460 class URGENT
+relay signal-relay-a: lost signal 461 class URGENT
+relay signal-relay-a: lost signal 462 class URGENT
+relay signal-relay-a: lost signal 463 class URGENT
+relay signal-relay-a: lost signal 464 class URGENT
+relay signal-relay-a: lost signal 465 class URGENT
+relay signal-relay-a: lost signal 466 class URGENT
+relay signal-relay-a: lost signal 467 class URGENT
+relay signal-relay-a: lost signal 468 class URGENT
+relay signal-relay-a: lost signal 469 class URGENT
+relay signal-relay-a: lost signal 470 class URGENT
+relay signal-relay-a: lost signal 471 class URGENT
+relay signal-relay-a: lost signal 472 class URGENT
+relay signal-relay-a: lost signal 473 class URGENT
+relay signal-relay-a: lost signal 474 class URGENT
+relay signal-relay-a: lost signal 475 class URGENT
+relay signal-relay-a: lost signal 476 class URGENT
+relay signal-relay-a: lost signal 477 class URGENT
+relay signal-relay-a: lost signal 478 class URGENT
+relay signal-relay-a: lost signal 479 class URGENT
+relay signal-relay-a: lost signal 480 class URGENT
+relay signal-relay-a: lost signal 481 class URGENT
+relay signal-relay-a: lost signal 482 class URGENT
+relay signal-relay-a: lost signal 483 class URGENT
+relay signal-relay-a: lost signal 484 class URGENT
+relay signal-relay-a: lost signal 485 class URGENT
+relay signal-relay-a: lost signal 486 class URGENT
+relay signal-relay-a: lost signal 487 class URGENT
+relay signal-relay-a: lost signal 488 class URGENT
+relay signal-relay-a: lost signal 489 class URGENT
+relay signal-relay-a: lost signal 490 class URGENT
+relay signal-relay-a: lost signal 491 class URGENT
+relay signal-relay-a: lost signal 492 class URGENT
+relay signal-relay-a: lost signal 493 class URGENT
+relay signal-relay-a: lost signal 494 class URGENT
+relay signal-relay-a: lost signal 495 class URGENT
+relay signal-relay-a: lost signal 496 class URGENT
+relay signal-relay-a: lost signal 497 class URGENT
+relay signal-relay-a: lost signal 498 class URGENT
+relay signal-relay-a: lost signal 499 class URGENT
+relay signal-relay-a: lost signal 500 class URGENT
+relay signal-relay-a: lost signal 501 class URGENT
+relay signal-relay-a: lost signal 502 class URGENT
+relay signal-relay-a: lost signal 503 class URGENT
+relay signal-relay-a: lost signal 504 class URGENT
+relay signal-relay-a: lost signal 505 class URGENT
+relay signal-relay-a: lost signal 506 class URGENT
+relay signal-relay-a: lost signal 507 class URGENT
+relay signal-relay-a: lost signal 508 class COMMAND
+relay signal-relay-a: lost signal 509 class URGENT
+relay signal-relay-a: lost signal 510 class URGENT
+relay signal-relay-a: lost signal 511 class URGENT
+relay signal-relay-a: lost signal 512 class URGENT
+relay signal-relay-a: lost signal 513 class URGENT
+relay signal-relay-a: lost signal 514 class URGENT
+relay signal-relay-a: lost signal 515 class URGENT
+relay signal-relay-a: lost signal 516 class URGENT
+relay signal-relay-a: lost signal 517 class URGENT
+relay signal-relay-a: lost signal 518 class URGENT
+relay signal-relay-a: lost signal 519 class URGENT
+relay signal-relay-a: lost signal 520 class URGENT
+relay signal-relay-a: lost signal 521 class URGENT
+relay signal-relay-a: lost signal 522 class URGENT
+relay signal-relay-a: lost signal 523 class URGENT
+relay signal-relay-a: lost signal 524 class URGENT
+relay signal-relay-a: lost signal 525 class URGENT
+relay signal-relay-a: lost signal 526 class URGENT
+relay signal-relay-a: lost signal 527 class URGENT
+relay signal-relay-a: lost signal 528 class URGENT
+relay signal-relay-a: lost signal 529 class URGENT
+relay signal-relay-a: lost signal 530 class URGENT
+relay signal-relay-a: lost signal 531 class URGENT
+relay signal-relay-a: lost signal 532 class URGENT
+relay signal-relay-a: lost signal 533 class URGENT
+relay signal-relay-a: lost signal 534 class URGENT
+relay signal-relay-a: lost signal 535 class URGENT
+relay signal-relay-a: lost signal 536 class URGENT
+relay signal-relay-a: lost signal 537 class URGENT
+relay signal-relay-a: lost signal 538 class URGENT
+relay signal-relay-a: lost signal 539 class URGENT
+relay signal-relay-a: lost signal 540 class URGENT
+relay signal-relay-a: lost signal 541 class BACKGROUND
+relay signal-relay-a: lost signal 542 class URGENT
+relay signal-relay-a: lost signal 543 class URGENT
+relay signal-relay-a: lost signal 544 class URGENT
+relay signal-relay-a: lost signal 545 class URGENT
+relay signal-relay-a: lost signal 546 class URGENT
+relay signal-relay-a: lost signal 547 class URGENT
+relay signal-relay-a: lost signal 548 class URGENT
+relay signal-relay-a: lost signal 549 class URGENT
+relay signal-relay-a: lost signal 550 class URGENT
+relay signal-relay-a: lost signal 551 class URGENT
+relay signal-relay-a: lost signal 552 class URGENT
+relay signal-relay-a: lost signal 553 class URGENT
+relay signal-relay-a: lost signal 554 class URGENT
+relay signal-relay-a: lost signal 555 class URGENT
+relay signal-relay-a: lost signal 556 class URGENT
+relay signal-relay-a: lost signal 557 class URGENT
+relay signal-relay-a: lost signal 558 class URGENT
+relay signal-relay-a: lost signal 559 class URGENT
+relay signal-relay-a: lost signal 560 class URGENT
+relay signal-relay-a: lost signal 561 class URGENT
+relay signal-relay-a: lost signal 562 class URGENT
+relay signal-relay-a: lost signal 563 class URGENT
+relay signal-relay-a: lost signal 564 class URGENT
+relay signal-relay-a: lost signal 565 class URGENT
+relay signal-relay-a: lost signal 566 class URGENT
+relay signal-relay-a: lost signal 567 class URGENT
+relay signal-relay-a: lost signal 568 class URGENT
+relay signal-relay-a: lost signal 569 class URGENT
+relay signal-relay-a: lost signal 570 class URGENT
+relay signal-relay-a: lost signal 571 class URGENT
+relay signal-relay-a: lost signal 572 class URGENT
+relay signal-relay-a: lost signal 573 class URGENT
+relay signal-relay-a: lost signal 574 class URGENT
+relay signal-relay-a: lost signal 575 class URGENT
+relay signal-relay-a: lost signal 576 class URGENT
+relay signal-relay-a: lost signal 577 class URGENT
+relay signal-relay-a: lost signal 578 class URGENT
+relay signal-relay-a: lost signal 579 class URGENT
+relay signal-relay-a: lost signal 580 class URGENT
+relay signal-relay-a: lost signal 581 class URGENT
+relay signal-relay-a: lost signal 582 class URGENT
+relay signal-relay-a: lost signal 583 class URGENT
+relay signal-relay-a: lost signal 584 class URGENT
+relay signal-relay-a: lost signal 585 class URGENT
+relay signal-relay-a: lost signal 586 class URGENT
+relay signal-relay-a: lost signal 587 class URGENT
+relay signal-relay-a: lost signal 588 class URGENT
+relay signal-relay-a: lost signal 589 class URGENT
+relay signal-relay-a: lost signal 590 class URGENT
+relay signal-relay-a: lost signal 591 class URGENT
+relay signal-relay-a: lost signal 592 class URGENT
+relay signal-relay-a: lost signal 593 class URGENT
+relay signal-relay-a: lost signal 594 class URGENT
+relay signal-relay-a: lost signal 595 class URGENT
+relay signal-relay-a: lost signal 596 class URGENT
+relay signal-relay-a: lost signal 597 class URGENT
+relay signal-relay-a: lost signal 598 class URGENT
+relay signal-relay-a: lost signal 599 class URGENT
+relay signal-relay-a: lost signal 600 class URGENT
+relay signal-relay-a: lost signal 601 class URGENT
+relay signal-relay-a: lost signal 602 class URGENT
+relay signal-relay-a: lost signal 603 class URGENT
+relay signal-relay-a: lost signal 604 class URGENT
+relay signal-relay-a: lost signal 605 class URGENT
+relay signal-relay-a: lost signal 606 class URGENT
+relay signal-relay-a: lost signal 607 class URGENT
+relay signal-relay-a: lost signal 608 class URGENT
+relay signal-relay-a: lost signal 609 class URGENT
+relay signal-relay-a: lost signal 610 class URGENT
+relay signal-relay-a: lost signal 611 class URGENT
+relay signal-relay-a: lost signal 612 class URGENT
+relay signal-relay-a: lost signal 613 class URGENT
+relay signal-relay-a: lost signal 614 class URGENT
+relay signal-relay-a: lost signal 615 class URGENT
+relay signal-relay-a: lost signal 616 class URGENT
+relay signal-relay-a: lost signal 617 class URGENT
+relay signal-relay-a: lost signal 618 class URGENT
+relay signal-relay-a: lost signal 619 class URGENT
+relay signal-relay-a: lost signal 620 class URGENT
+relay signal-relay-a: lost signal 621 class URGENT
+relay signal-relay-a: lost signal 622 class URGENT
+relay signal-relay-a: lost signal 623 class URGENT
+relay signal-relay-a: lost signal 624 class URGENT
+relay signal-relay-a: lost signal 625 class URGENT
+relay signal-relay-a: lost signal 626 class URGENT
+relay signal-relay-a: lost signal 627 class URGENT
+relay signal-relay-a: lost signal 628 class URGENT
+relay signal-relay-a: lost signal 629 class URGENT
+relay signal-relay-a: lost signal 630 class URGENT
+relay signal-relay-a: lost signal 631 class URGENT
+relay signal-relay-a: lost signal 632 class URGENT
+relay signal-relay-a: lost signal 633 class URGENT
+relay signal-relay-a: lost signal 634 class URGENT
+relay signal-relay-a: lost signal 635 class URGENT
+relay signal-relay-a: lost signal 636 class URGENT
+relay signal-relay-a: lost signal 637 class URGENT
+relay signal-relay-a: lost signal 638 class URGENT
+relay signal-relay-a: lost signal 639 class URGENT
+relay signal-relay-a: lost signal 640 class URGENT
+relay signal-relay-a: lost signal 641 class URGENT
+relay signal-relay-a: lost signal 642 class URGENT
+relay signal-relay-a: lost signal 643 class URGENT
+relay signal-relay-a: lost signal 644 class URGENT
+relay signal-relay-a: lost signal 645 class URGENT
+relay signal-relay-a: lost signal 646 class URGENT
+relay signal-relay-a: lost signal 647 class URGENT
+relay signal-relay-a: lost signal 648 class URGENT
+relay signal-relay-a: lost signal 649 class URGENT
+relay signal-relay-a: lost signal 650 class URGENT
+relay signal-relay-a: lost signal 651 class URGENT
+relay signal-relay-a: lost signal 652 class URGENT
+relay signal-relay-a: lost signal 653 class URGENT
+relay signal-relay-a: lost signal 654 class URGENT
+relay signal-relay-a: lost signal 655 class URGENT
+relay signal-relay-a: lost signal 656 class URGENT
+relay signal-relay-a: lost signal 657 class URGENT
+relay signal-relay-a: lost signal 658 class URGENT
+relay signal-relay-a: lost signal 659 class URGENT
+relay signal-relay-a: lost signal 660 class URGENT
+relay signal-relay-a: lost signal 661 class URGENT
+relay signal-relay-a: lost signal 662 class URGENT
+relay signal-relay-a: lost signal 663 class URGENT
+relay signal-relay-a: lost signal 664 class URGENT
+relay signal-relay-a: lost signal 665 class URGENT
+relay signal-relay-a: lost signal 666 class URGENT
+relay signal-relay-a: lost signal 667 class URGENT
+relay signal-relay-a: lost signal 668 class URGENT
+relay signal-relay-a: lost signal 669 class URGENT
+relay signal-relay-a: lost signal 670 class URGENT
+relay signal-relay-a: lost signal 671 class URGENT
+relay signal-relay-a: lost signal 672 class URGENT
+relay signal-relay-a: lost signal 673 class URGENT
+relay signal-relay-a: lost signal 674 class URGENT
+relay signal-relay-a: lost signal 675 class URGENT
+relay signal-relay-a: lost signal 676 class URGENT
+relay signal-relay-a: lost signal 677 class URGENT
+relay signal-relay-a: lost signal 678 class URGENT
+relay signal-relay-a: lost signal 679 class URGENT
+relay signal-relay-a: lost signal 680 class URGENT
+relay signal-relay-a: lost signal 681 class URGENT
+relay signal-relay-a: lost signal 682 class URGENT
+relay signal-relay-a: lost signal 683 class URGENT
+relay signal-relay-a: lost signal 684 class URGENT
+relay signal-relay-a: lost signal 685 class URGENT
+relay signal-relay-a: lost signal 686 class URGENT
+relay signal-relay-a: lost signal 687 class URGENT
+relay signal-relay-a: lost signal 688 class URGENT
+relay signal-relay-a: lost signal 689 class URGENT
+relay signal-relay-a: lost signal 690 class URGENT
+relay signal-relay-a: lost signal 691 class URGENT
+relay signal-relay-a: lost signal 692 class URGENT
+relay signal-relay-a: lost signal 693 class URGENT
+relay signal-relay-a: lost signal 694 class URGENT
+relay signal-relay-a: lost signal 695 class URGENT
+relay signal-relay-a: lost signal 696 class URGENT
+relay signal-relay-a: lost signal 697 class URGENT
+relay signal-relay-a: lost signal 698 class URGENT
+relay signal-relay-a: lost signal 699 class URGENT
+relay signal-relay-a: lost signal 700 class URGENT
+relay signal-relay-a: lost signal 701 class URGENT
+relay signal-relay-a: lost signal 702 class URGENT
+relay signal-relay-a: lost signal 703 class URGENT
+relay signal-relay-a: lost signal 704 class URGENT
+relay signal-relay-a: lost signal 705 class URGENT
+relay signal-relay-a: lost signal 706 class URGENT
+relay signal-relay-a: lost signal 707 class URGENT
+relay signal-relay-a: lost signal 708 class URGENT
+relay signal-relay-a: lost signal 709 class URGENT
+relay signal-relay-a: lost signal 710 class URGENT
+relay signal-relay-a: lost signal 711 class URGENT
+relay signal-relay-a: lost signal 712 class URGENT
+relay signal-relay-a: lost signal 713 class URGENT
+relay signal-relay-a: lost signal 714 class URGENT
+relay signal-relay-a: lost signal 715 class URGENT
+relay signal-relay-a: lost signal 716 class URGENT
+relay signal-relay-a: lost signal 717 class URGENT
+relay signal-relay-a: lost signal 718 class URGENT
+relay signal-relay-a: lost signal 719 class URGENT
+relay signal-relay-a: lost signal 720 class URGENT
+relay signal-relay-a: lost signal 721 class URGENT
+relay signal-relay-a: lost signal 722 class URGENT
+relay signal-relay-a: lost signal 723 class URGENT
+relay signal-relay-a: lost signal 724 class URGENT
+relay signal-relay-a: lost signal 725 class URGENT
+relay signal-relay-a: lost signal 726 class URGENT
+relay signal-relay-a: lost signal 727 class URGENT
+relay signal-relay-a: lost signal 728 class URGENT
+relay signal-relay-a: lost signal 729 class URGENT
+relay signal-relay-a: lost signal 730 class URGENT
+relay signal-relay-a: lost signal 731 class URGENT
+relay signal-relay-a: lost signal 732 class URGENT
+relay signal-relay-a: lost signal 733 class URGENT
+relay signal-relay-a: lost signal 734 class URGENT
+relay signal-relay-a: lost signal 735 class URGENT
+relay signal-relay-a: lost signal 736 class URGENT
+relay signal-relay-a: lost signal 737 class URGENT
+relay signal-relay-a: lost signal 738 class URGENT
+relay signal-relay-a: lost signal 739 class URGENT
+relay signal-relay-a: lost signal 740 class URGENT
+relay signal-relay-a: lost signal 741 class URGENT
+relay signal-relay-a: lost signal 742 class URGENT
+relay signal-relay-a: lost signal 743 class URGENT
+relay signal-relay-a: lost signal 744 class URGENT
+relay signal-relay-a: lost signal 745 class URGENT
+relay signal-relay-a: lost signal 746 class URGENT
+relay signal-relay-a: lost signal 747 class URGENT
+relay signal-relay-a: lost signal 748 class URGENT
+relay signal-relay-a: lost signal 749 class URGENT
+relay signal-relay-a: lost signal 750 class URGENT
+relay signal-relay-a: lost signal 751 class URGENT
+relay signal-relay-a: lost signal 752 class URGENT
+relay signal-relay-a: lost signal 753 class URGENT
+relay signal-relay-a: lost signal 754 class URGENT
+relay signal-relay-a: lost signal 755 class URGENT
+relay signal-relay-a: lost signal 756 class URGENT
+relay signal-relay-a: lost signal 757 class URGENT
+relay signal-relay-a: lost signal 758 class URGENT
+relay signal-relay-a: lost signal 759 class URGENT
+relay signal-relay-a: lost signal 760 class URGENT
+relay signal-relay-a: lost signal 761 class URGENT
+relay signal-relay-a: lost signal 762 class URGENT
+relay signal-relay-a: lost signal 763 class URGENT
+relay signal-relay-a: lost signal 764 class URGENT
+relay signal-relay-a: lost signal 765 class URGENT
+relay signal-relay-a: lost signal 766 class URGENT
+relay signal-relay-a: lost signal 767 class URGENT
+relay signal-relay-a: lost signal 768 class URGENT
+relay signal-relay-a: lost signal 769 class URGENT
+relay signal-relay-a: lost signal 770 class URGENT
+relay signal-relay-a: lost signal 771 class URGENT
+relay signal-relay-a: lost signal 772 class URGENT
+relay signal-relay-a: lost signal 773 class URGENT
+relay signal-relay-a: lost signal 774 class URGENT
+relay signal-relay-a: lost signal 775 class URGENT
+relay signal-relay-a: lost signal 776 class URGENT
+relay signal-relay-a: lost signal 777 class URGENT
+relay signal-relay-a: lost signal 778 class URGENT
+relay signal-relay-a: lost signal 779 class URGENT
+relay signal-relay-a: lost signal 780 class URGENT
+relay signal-relay-a: lost signal 781 class URGENT
+relay signal-relay-a: lost signal 782 class URGENT
+relay signal-relay-a: lost signal 783 class URGENT
+relay signal-relay-a: lost signal 784 class URGENT
+relay signal-relay-a: lost signal 785 class URGENT
+relay signal-relay-a: lost signal 786 class URGENT
+relay signal-relay-a: lost signal 787 class URGENT
+relay signal-relay-a: lost signal 788 class URGENT
+relay signal-relay-a: lost signal 789 class URGENT
+relay signal-relay-a: lost signal 790 class URGENT
+relay signal-relay-a: lost signal 791 class URGENT
+relay signal-relay-a: lost signal 792 class URGENT
+relay signal-relay-a: lost signal 793 class URGENT
+relay signal-relay-a: lost signal 794 class URGENT
+relay signal-relay-a: lost signal 795 class URGENT
+relay signal-relay-a: lost signal 796 class URGENT
+relay signal-relay-a: lost signal 797 class URGENT
+relay signal-relay-a: lost signal 798 class URGENT
+relay signal-relay-a: lost signal 799 class URGENT
+relay signal-relay-a: lost signal 800 class URGENT
+relay signal-relay-a: lost signal 801 class URGENT
+relay signal-relay-a: lost signal 802 class URGENT
+relay signal-relay-a: lost signal 803 class URGENT
+relay signal-relay-a: lost signal 804 class URGENT
+relay signal-relay-a: lost signal 805 class URGENT
+relay signal-relay-a: lost signal 806 class URGENT
+relay signal-relay-a: lost signal 807 class URGENT
+relay signal-relay-a: lost signal 808 class URGENT
+relay signal-relay-a: lost signal 809 class URGENT
+relay signal-relay-a: lost signal 810 class URGENT
+relay signal-relay-a: lost signal 811 class URGENT
+relay signal-relay-a: lost signal 812 class URGENT
+relay signal-relay-a: lost signal 813 class URGENT
+relay signal-relay-a: lost signal 814 class URGENT
+relay signal-relay-a: lost signal 815 class URGENT
+relay signal-relay-a: lost signal 816 class URGENT
+relay signal-relay-a: lost signal 817 class URGENT
+relay signal-relay-a: lost signal 818 class URGENT
+relay signal-relay-a: lost signal 819 class BACKGROUND
+relay signal-relay-a: lost signal 820 class URGENT
+relay signal-relay-a: lost signal 821 class URGENT
+relay signal-relay-a: lost signal 822 class URGENT
+relay signal-relay-a: lost signal 823 class URGENT
+relay signal-relay-a: lost signal 824 class URGENT
+relay signal-relay-a: lost signal 825 class URGENT
+relay signal-relay-a: lost signal 826 class URGENT
+relay signal-relay-a: lost signal 827 class URGENT
+relay signal-relay-a: lost signal 828 class URGENT
+relay signal-relay-a: lost signal 829 class URGENT
+relay signal-relay-a: lost signal 830 class URGENT
+relay signal-relay-a: lost signal 831 class URGENT
+relay signal-relay-a: lost signal 832 class URGENT
+relay signal-relay-a: lost signal 833 class URGENT
+relay signal-relay-a: lost signal 834 class URGENT
+relay signal-relay-a: lost signal 835 class URGENT
+relay signal-relay-a: lost signal 836 class URGENT
+relay signal-relay-a: lost signal 837 class URGENT
+relay signal-relay-a: lost signal 838 class URGENT
+relay signal-relay-a: lost signal 839 class URGENT
+relay signal-relay-a: lost signal 840 class URGENT
+relay signal-relay-a: lost signal 841 class URGENT
+relay signal-relay-a: lost signal 842 class URGENT
+relay signal-relay-a: lost signal 843 class URGENT
+relay signal-relay-a: lost signal 844 class URGENT
+relay signal-relay-a: lost signal 845 class URGENT
+relay signal-relay-a: lost signal 846 class URGENT
+relay signal-relay-a: lost signal 847 class URGENT
+relay signal-relay-a: lost signal 848 class URGENT
+relay signal-relay-a: lost signal 849 class URGENT
+relay signal-relay-a: lost signal 850 class URGENT
+relay signal-relay-a: lost signal 851 class URGENT
+relay signal-relay-a: lost signal 852 class URGENT
+relay signal-relay-a: lost signal 853 class URGENT
+relay signal-relay-a: lost signal 854 class URGENT
+relay signal-relay-a: lost signal 855 class URGENT
+relay signal-relay-a: lost signal 856 class URGENT
+relay signal-relay-a: lost signal 857 class URGENT
+relay signal-relay-a: lost signal 858 class URGENT
+relay signal-relay-a: lost signal 859 class URGENT
+relay signal-relay-a: lost signal 860 class URGENT
+relay signal-relay-a: lost signal 861 class URGENT
+relay signal-relay-a: lost signal 862 class URGENT
+relay signal-relay-a: lost signal 863 class URGENT
+relay signal-relay-a: lost signal 864 class URGENT
+relay signal-relay-a: lost signal 865 class URGENT
+relay signal-relay-a: lost signal 866 class URGENT
+relay signal-relay-a: lost signal 867 class URGENT
+relay signal-relay-a: lost signal 868 class URGENT
+relay signal-relay-a: lost signal 869 class URGENT
+relay signal-relay-a: lost signal 870 class URGENT
+relay signal-relay-a: lost signal 871 class URGENT
+relay signal-relay-a: lost signal 872 class URGENT
+relay signal-relay-a: lost signal 873 class URGENT
+relay signal-relay-a: lost signal 874 class URGENT
+relay signal-relay-a: lost signal 875 class URGENT
+relay signal-relay-a: lost signal 876 class URGENT
+relay signal-relay-a: lost signal 877 class URGENT
+relay signal-relay-a: lost signal 878 class URGENT
+relay signal-relay-a: lost signal 879 class URGENT
+relay signal-relay-a: lost signal 880 class URGENT
+relay signal-relay-a: lost signal 881 class URGENT
+relay signal-relay-a: lost signal 882 class URGENT
+relay signal-relay-a: lost signal 883 class URGENT
+relay signal-relay-a: lost signal 884 class URGENT
+relay signal-relay-a: lost signal 885 class URGENT
+relay signal-relay-a: lost signal 886 class URGENT
+relay signal-relay-a: lost signal 887 class URGENT
+relay signal-relay-a: lost signal 888 class URGENT
+relay signal-relay-a: lost signal 889 class URGENT
+relay signal-relay-a: lost signal 890 class URGENT
+relay signal-relay-a: lost signal 891 class URGENT
+relay signal-relay-a: lost signal 892 class URGENT
+relay signal-relay-a: lost signal 893 class URGENT
+relay signal-relay-a: lost signal 894 class URGENT
+relay signal-relay-a: lost signal 895 class URGENT
+relay signal-relay-a: lost signal 896 class URGENT
+relay signal-relay-a: lost signal 897 class URGENT
+relay signal-relay-a: lost signal 898 class URGENT
+relay signal-relay-a: lost signal 899 class URGENT
+relay signal-relay-a: lost signal 900 class URGENT
+relay signal-relay-a: lost signal 901 class URGENT
+relay signal-relay-a: lost signal 902 class URGENT
+relay signal-relay-a: lost signal 903 class URGENT
+relay signal-relay-a: lost signal 904 class URGENT
+relay signal-relay-a: lost signal 905 class URGENT
+relay signal-relay-a: lost signal 906 class URGENT
+relay signal-relay-a: lost signal 907 class URGENT
+relay signal-relay-a: lost signal 908 class URGENT
+relay signal-relay-a: lost signal 909 class URGENT
+relay signal-relay-a: lost signal 910 class URGENT
+relay signal-relay-a: lost signal 911 class URGENT
+relay signal-relay-a: lost signal 912 class URGENT
+relay signal-relay-a: lost signal 913 class URGENT
+relay signal-relay-a: lost signal 914 class URGENT
+relay signal-relay-a: lost signal 915 class URGENT
+relay signal-relay-a: lost signal 916 class URGENT
+relay signal-relay-a: lost signal 917 class URGENT
+relay signal-relay-a: lost signal 918 class URGENT
+relay signal-relay-a: lost signal 919 class URGENT
+relay signal-relay-a: lost signal 920 class URGENT
+relay signal-relay-a: lost signal 921 class URGENT
+relay signal-relay-a: lost signal 922 class URGENT
+relay signal-relay-a: lost signal 923 class URGENT
+relay signal-relay-a: lost signal 924 class URGENT
+relay signal-relay-a: lost signal 925 class URGENT
+relay signal-relay-a: lost signal 926 class URGENT
+relay signal-relay-a: lost signal 927 class URGENT
+relay signal-relay-a: lost signal 928 class URGENT
+relay signal-relay-a: lost signal 929 class URGENT
+relay signal-relay-a: lost signal 930 class URGENT
+relay signal-relay-a: lost signal 931 class URGENT
+relay signal-relay-a: lost signal 932 class URGENT
+relay signal-relay-a: lost signal 933 class URGENT
+relay signal-relay-a: lost signal 934 class URGENT
+relay signal-relay-a: lost signal 935 class URGENT
+relay signal-relay-a: lost signal 936 class URGENT
+relay signal-relay-a: lost signal 937 class URGENT
+relay signal-relay-a: lost signal 938 class URGENT
+relay signal-relay-a: lost signal 939 class URGENT
+relay signal-relay-a: lost signal 940 class URGENT
+relay signal-relay-a: lost signal 941 class URGENT
+relay signal-relay-a: lost signal 942 class URGENT
+relay signal-relay-a: lost signal 943 class URGENT
+relay signal-relay-a: lost signal 944 class URGENT
+relay signal-relay-a: lost signal 945 class URGENT
+relay signal-relay-a: lost signal 946 class URGENT
+relay signal-relay-a: lost signal 947 class URGENT
+relay signal-relay-a: lost signal 948 class URGENT
+relay signal-relay-a: lost signal 949 class URGENT
+relay signal-relay-a: lost signal 950 class URGENT
+relay signal-relay-a: lost signal 951 class URGENT
+relay signal-relay-a: lost signal 952 class COMMAND
+relay signal-relay-a: lost signal 953 class URGENT
+relay signal-relay-a: lost signal 954 class URGENT
+relay signal-relay-a: lost signal 955 class URGENT
+relay signal-relay-a: lost signal 956 class URGENT
+relay signal-relay-a: lost signal 957 class URGENT
+relay signal-relay-a: lost signal 958 class URGENT
+relay signal-relay-a: lost signal 959 class URGENT
+relay signal-relay-a: lost signal 960 class URGENT
+relay signal-relay-a: lost signal 961 class URGENT
+relay signal-relay-a: lost signal 962 class URGENT
+relay signal-relay-a: lost signal 963 class URGENT
+relay signal-relay-a: lost signal 964 class URGENT
+relay signal-relay-a: lost signal 965 class URGENT
+relay signal-relay-a: lost signal 966 class URGENT
+relay signal-relay-a: lost signal 967 class URGENT
+relay signal-relay-a: lost signal 968 class URGENT
+relay signal-relay-a: lost signal 969 class URGENT
+relay signal-relay-a: lost signal 970 class URGENT
+relay signal-relay-a: lost signal 971 class URGENT
+relay signal-relay-a: lost signal 972 class URGENT
+relay signal-relay-a: lost signal 973 class URGENT
+relay signal-relay-a: lost signal 974 class URGENT
+relay signal-relay-a: lost signal 975 class URGENT
+relay signal-relay-a: lost signal 976 class URGENT
+relay signal-relay-a: lost signal 977 class URGENT
+relay signal-relay-a: lost signal 978 class URGENT
+relay signal-relay-a: lost signal 979 class URGENT
+relay signal-relay-a: lost signal 980 class URGENT
+relay signal-relay-a: lost signal 981 class URGENT
+relay signal-relay-a: lost signal 982 class URGENT
+relay signal-relay-a: lost signal 983 class URGENT
+relay signal-relay-a: lost signal 984 class URGENT
+relay signal-relay-a: lost signal 985 class URGENT
+relay signal-relay-a: lost signal 986 class URGENT
+relay signal-relay-a: lost signal 987 class URGENT
+relay signal-relay-a: lost signal 988 class URGENT
+relay signal-relay-a: lost signal 989 class URGENT
+relay signal-relay-a: lost signal 990 class URGENT
+relay signal-relay-a: lost signal 991 class URGENT
+relay signal-relay-a: lost signal 992 class URGENT
+relay signal-relay-a: lost signal 993 class URGENT
+relay signal-relay-a: lost signal 994 class URGENT
+relay signal-relay-a: lost signal 995 class URGENT
+relay signal-relay-a: lost signal 996 class URGENT
+relay signal-relay-a: lost signal 997 class URGENT
+relay signal-relay-a: lost signal 998 class URGENT
+relay signal-relay-a: lost signal 999 class URGENT
+relay signal-relay-a: lost signal 1000 class URGENT
+relay signal-relay-a: lost signal 1001 class URGENT
+relay signal-relay-a: lost signal 1002 class URGENT
+relay signal-relay-a: lost signal 1003 class URGENT
+relay signal-relay-a: lost signal 1004 class URGENT
+relay signal-relay-a: lost signal 1005 class URGENT
+relay signal-relay-a: lost signal 1006 class URGENT
+relay signal-relay-a: lost signal 1007 class URGENT
+relay signal-relay-a: lost signal 1008 class URGENT
+relay signal-relay-a: lost signal 1009 class URGENT
+relay signal-relay-a: lost signal 1010 class URGENT
+relay signal-relay-a: lost signal 1011 class URGENT
+relay signal-relay-a: lost signal 1012 class URGENT
+relay signal-relay-a: lost signal 1013 class URGENT
+relay signal-relay-a: lost signal 1014 class URGENT
+relay signal-relay-a: lost signal 1015 class URGENT
+relay signal-relay-a: lost signal 1016 class URGENT
+relay signal-relay-a: lost signal 1017 class URGENT
+relay signal-relay-a: lost signal 1018 class URGENT
+relay signal-relay-a: lost signal 1019 class URGENT
+relay signal-relay-a: lost signal 1020 class URGENT
+relay signal-relay-a: lost signal 1021 class URGENT
+relay signal-relay-a: lost signal 1022 class URGENT
+relay signal-relay-a: lost signal 1023 class URGENT
+relay signal-relay-a: lost signal 1024 class URGENT
+relay signal-relay-a: lost signal 1025 class URGENT
+relay signal-relay-a: lost signal 1026 class URGENT
+relay signal-relay-a: lost signal 1027 class URGENT
+relay signal-relay-a: lost signal 1028 class URGENT
+relay signal-relay-a: lost signal 1029 class URGENT
+relay signal-relay-a: lost signal 1030 class URGENT
+relay signal-relay-a: lost signal 1031 class URGENT
+relay signal-relay-a: lost signal 1032 class URGENT
+relay signal-relay-a: lost signal 1033 class URGENT
+relay signal-relay-a: lost signal 1034 class URGENT
+relay signal-relay-a: lost signal 1035 class URGENT
+relay signal-relay-a: lost signal 1036 class URGENT
+relay signal-relay-a: lost signal 1037 class URGENT
+relay signal-relay-a: lost signal 1038 class URGENT
+relay signal-relay-a: lost signal 1039 class URGENT
+relay signal-relay-a: lost signal 1040 class URGENT
+relay signal-relay-a: lost signal 1041 class URGENT
+relay signal-relay-a: lost signal 1042 class URGENT
+relay signal-relay-a: lost signal 1043 class URGENT
+relay signal-relay-a: lost signal 1044 class URGENT
+relay signal-relay-a: lost signal 1045 class URGENT
+relay signal-relay-a: lost signal 1046 class URGENT
+relay signal-relay-a: lost signal 1047 class URGENT
+relay signal-relay-a: lost signal 1048 class URGENT
+relay signal-relay-a: lost signal 1049 class URGENT
+relay signal-relay-a: lost signal 1050 class URGENT
+relay signal-relay-a: lost signal 1051 class URGENT
+relay signal-relay-a: lost signal 1052 class URGENT
+relay signal-relay-a: lost signal 1053 class URGENT
+relay signal-relay-a: lost signal 1054 class URGENT
+relay signal-relay-a: lost signal 1055 class URGENT
+relay signal-relay-a: lost signal 1056 class URGENT
+relay signal-relay-a: lost signal 1057 class URGENT
+relay signal-relay-a: lost signal 1058 class URGENT
+relay signal-relay-a: lost signal 1059 class URGENT
+relay signal-relay-a: lost signal 1060 class URGENT
+relay signal-relay-a: lost signal 1061 class URGENT
+relay signal-relay-a: lost signal 1062 class URGENT
+relay signal-relay-a: lost signal 1063 class URGENT
+relay signal-relay-a: lost signal 1064 class URGENT
+relay signal-relay-a: lost signal 1065 class URGENT
+relay signal-relay-a: lost signal 1066 class URGENT
+relay signal-relay-a: lost signal 1067 class URGENT
+relay signal-relay-a: lost signal 1068 class URGENT
+relay signal-relay-a: lost signal 1069 class URGENT
+relay signal-relay-a: lost signal 1070 class URGENT
+relay signal-relay-a: lost signal 1071 class URGENT
+relay signal-relay-a: lost signal 1072 class URGENT
+relay signal-relay-a: lost signal 1073 class URGENT
+relay signal-relay-a: lost signal 1074 class URGENT
+relay signal-relay-a: lost signal 1075 class URGENT
+relay signal-relay-a: lost signal 1076 class URGENT
+relay signal-relay-a: lost signal 1077 class URGENT
+relay signal-relay-a: lost signal 1078 class URGENT
+relay signal-relay-a: lost signal 1079 class URGENT
+relay signal-relay-a: lost signal 1080 class URGENT
+relay signal-relay-a: lost signal 1081 class URGENT
+relay signal-relay-a: lost signal 1082 class URGENT
+relay signal-relay-a: lost signal 1083 class URGENT
+relay signal-relay-a: lost signal 1084 class URGENT
+relay signal-relay-a: lost signal 1085 class URGENT
+relay signal-relay-a: lost signal 1086 class URGENT
+relay signal-relay-a: lost signal 1087 class URGENT
+relay signal-relay-a: lost signal 1088 class URGENT
+relay signal-relay-a: lost signal 1089 class URGENT
+relay signal-relay-a: lost signal 1090 class URGENT
+relay signal-relay-a: lost signal 1091 class URGENT
+relay signal-relay-a: lost signal 1092 class URGENT
+relay signal-relay-a: lost signal 1093 class URGENT
+relay signal-relay-a: lost signal 1094 class URGENT
+relay signal-relay-a: lost signal 1095 class URGENT
+relay signal-relay-a: lost signal 1096 class BACKGROUND
+relay signal-relay-a: lost signal 1097 class URGENT
+relay signal-relay-a: lost signal 1098 class URGENT
+relay signal-relay-a: lost signal 1099 class URGENT
+relay signal-relay-a: lost signal 1100 class URGENT
+relay signal-relay-a: lost signal 1101 class URGENT
+relay signal-relay-a: lost signal 1102 class URGENT
+relay signal-relay-a: lost signal 1103 class URGENT
+relay signal-relay-a: lost signal 1104 class URGENT
+relay signal-relay-a: lost signal 1105 class URGENT
+relay signal-relay-a: lost signal 1106 class URGENT
+relay signal-relay-a: lost signal 1107 class URGENT
+relay signal-relay-a: lost signal 1108 class URGENT
+relay signal-relay-a: lost signal 1109 class URGENT
+relay signal-relay-a: lost signal 1110 class URGENT
+relay signal-relay-a: lost signal 1111 class URGENT
+relay signal-relay-a: lost signal 1112 class URGENT
+relay signal-relay-a: lost signal 1113 class URGENT
+relay signal-relay-a: lost signal 1114 class URGENT
+relay signal-relay-a: lost signal 1115 class URGENT
+relay signal-relay-a: lost signal 1116 class URGENT
+relay signal-relay-a: lost signal 1117 class URGENT
+relay signal-relay-a: lost signal 1118 class URGENT
+relay signal-relay-a: lost signal 1119 class URGENT
+relay signal-relay-a: lost signal 1120 class URGENT
+relay signal-relay-a: lost signal 1121 class URGENT
+relay signal-relay-a: lost signal 1122 class URGENT
+relay signal-relay-a: lost signal 1123 class URGENT
+relay signal-relay-a: lost signal 1124 class URGENT
+relay signal-relay-a: lost signal 1125 class URGENT
+relay signal-relay-a: lost signal 1126 class URGENT
+relay signal-relay-a: lost signal 1127 class URGENT
+relay signal-relay-a: lost signal 1128 class URGENT
+relay signal-relay-a: lost signal 1129 class URGENT
+relay signal-relay-a: lost signal 1130 class URGENT
+relay signal-relay-a: lost signal 1131 class URGENT
+relay signal-relay-a: lost signal 1132 class URGENT
+relay signal-relay-a: lost signal 1133 class URGENT
+relay signal-relay-a: lost signal 1134 class URGENT
+relay signal-relay-a: lost signal 1135 class URGENT
+relay signal-relay-a: lost signal 1136 class URGENT
+relay signal-relay-a: lost signal 1137 class URGENT
+relay signal-relay-a: lost signal 1138 class URGENT
+relay signal-relay-a: lost signal 1139 class URGENT
+relay signal-relay-a: lost signal 1140 class URGENT
+relay signal-relay-a: lost signal 1141 class URGENT
+relay signal-relay-a: lost signal 1142 class URGENT
+relay signal-relay-a: lost signal 1143 class URGENT
+relay signal-relay-a: lost signal 1144 class URGENT
+relay signal-relay-a: lost signal 1145 class URGENT
+relay signal-relay-a: lost signal 1146 class URGENT
+relay signal-relay-a: lost signal 1147 class URGENT
+relay signal-relay-a: lost signal 1148 class URGENT
+relay signal-relay-a: lost signal 1149 class URGENT
+relay signal-relay-a: lost signal 1150 class URGENT
+relay signal-relay-a: lost signal 1151 class URGENT
+relay signal-relay-a: lost signal 1152 class URGENT
+relay signal-relay-a: lost signal 1153 class URGENT
+relay signal-relay-a: lost signal 1154 class URGENT
+relay signal-relay-a: lost signal 1155 class URGENT
+relay signal-relay-a: lost signal 1156 class URGENT
+relay signal-relay-a: lost signal 1157 class URGENT
+relay signal-relay-a: lost signal 1158 class URGENT
+relay signal-relay-a: lost signal 1159 class URGENT
+relay signal-relay-a: lost signal 1160 class URGENT
+relay signal-relay-a: lost signal 1161 class URGENT
+relay signal-relay-a: lost signal 1162 class URGENT
+relay signal-relay-a: lost signal 1163 class URGENT
+relay signal-relay-a: lost signal 1164 class URGENT
+relay signal-relay-a: lost signal 1165 class URGENT
+relay signal-relay-a: lost signal 1166 class URGENT
+relay signal-relay-a: lost signal 1167 class URGENT
+relay signal-relay-a: lost signal 1168 class URGENT
+relay signal-relay-a: lost signal 1169 class URGENT
+relay signal-relay-a: lost signal 1170 class URGENT
+relay signal-relay-a: lost signal 1171 class URGENT
+relay signal-relay-a: lost signal 1172 class URGENT
+relay signal-relay-a: lost signal 1173 class URGENT
+relay signal-relay-a: lost signal 1174 class URGENT
+relay signal-relay-a: lost signal 1175 class URGENT
+relay signal-relay-a: lost signal 1176 class URGENT
+relay signal-relay-a: lost signal 1177 class URGENT
+relay signal-relay-a: lost signal 1178 class URGENT
+relay signal-relay-a: lost signal 1179 class URGENT
+relay signal-relay-a: lost signal 1180 class URGENT
+relay signal-relay-a: lost signal 1181 class URGENT
+relay signal-relay-a: lost signal 1182 class URGENT
+relay signal-relay-a: lost signal 1183 class URGENT
+relay signal-relay-a: lost signal 1184 class URGENT
+relay signal-relay-a: lost signal 1185 class URGENT
+relay signal-relay-a: lost signal 1186 class URGENT
+relay signal-relay-a: lost signal 1187 class URGENT
+relay signal-relay-a: lost signal 1188 class URGENT
+relay signal-relay-a: lost signal 1189 class URGENT
+relay signal-relay-a: lost signal 1190 class URGENT
+relay signal-relay-a: lost signal 1191 class URGENT
+relay signal-relay-a: lost signal 1192 class URGENT
+relay signal-relay-a: lost signal 1193 class URGENT
+relay signal-relay-a: lost signal 1194 class URGENT
+relay signal-relay-a: lost signal 1195 class URGENT
+relay signal-relay-a: lost signal 1196 class URGENT
+relay signal-relay-a: lost signal 1197 class URGENT
+relay signal-relay-a: lost signal 1198 class URGENT
+relay signal-relay-a: lost signal 1199 class URGENT
+relay signal-relay-a: lost signal 1200 class URGENT
+relay signal-relay-a: lost signal 1201 class URGENT
+relay signal-relay-a: lost signal 1202 class URGENT
+relay signal-relay-a: lost signal 1203 class URGENT
+relay signal-relay-a: lost signal 1204 class URGENT
+relay signal-relay-a: lost signal 1205 class URGENT
+relay signal-relay-a: lost signal 1206 class URGENT
+relay signal-relay-a: lost signal 1207 class URGENT
+relay signal-relay-a: lost signal 1208 class URGENT
+relay signal-relay-a: lost signal 1209 class URGENT
+relay signal-relay-a: lost signal 1210 class URGENT
+relay signal-relay-a: lost signal 1211 class URGENT
+relay signal-relay-a: lost signal 1212 class URGENT
+relay signal-relay-a: lost signal 1213 class URGENT
+relay signal-relay-a: lost signal 1214 class URGENT
+relay signal-relay-a: lost signal 1215 class URGENT
+relay signal-relay-a: lost signal 1216 class URGENT
+relay signal-relay-a: lost signal 1217 class URGENT
+relay signal-relay-a: lost signal 1218 class URGENT
+relay signal-relay-a: lost signal 1219 class URGENT
+relay signal-relay-a: lost signal 1220 class URGENT
+relay signal-relay-a: lost signal 1221 class URGENT
+relay signal-relay-a: lost signal 1222 class URGENT
+relay signal-relay-a: lost signal 1223 class URGENT
+relay signal-relay-a: lost signal 1224 class URGENT
+relay signal-relay-a: lost signal 1225 class URGENT
+relay signal-relay-a: lost signal 1226 class URGENT
+relay signal-relay-a: lost signal 1227 class URGENT
+relay signal-relay-a: lost signal 1228 class URGENT
+relay signal-relay-a: lost signal 1229 class URGENT
+relay signal-relay-a: lost signal 1230 class URGENT
+relay signal-relay-a: lost signal 1231 class URGENT
+relay signal-relay-a: lost signal 1232 class URGENT
+relay signal-relay-a: lost signal 1233 class URGENT
+relay signal-relay-a: lost signal 1234 class URGENT
+relay signal-relay-a: lost signal 1235 class URGENT
+relay signal-relay-a: lost signal 1236 class URGENT
+relay signal-relay-a: lost signal 1237 class URGENT
+relay signal-relay-a: lost signal 1238 class URGENT
+relay signal-relay-a: lost signal 1239 class URGENT
+relay signal-relay-a: lost signal 1240 class URGENT
+relay signal-relay-a: lost signal 1241 class URGENT
+relay signal-relay-a: lost signal 1242 class URGENT
+relay signal-relay-a: lost signal 1243 class URGENT
+relay signal-relay-a: lost signal 1244 class URGENT
+relay signal-relay-a: lost signal 1245 class URGENT
+relay signal-relay-a: lost signal 1246 class URGENT
+relay signal-relay-a: lost signal 1247 class URGENT
+relay signal-relay-a: lost signal 1248 class URGENT
+relay signal-relay-a: lost signal 1249 class URGENT
+relay signal-relay-a: lost signal 1250 class URGENT
+relay signal-relay-a: lost signal 1251 class URGENT
+relay signal-relay-a: lost signal 1252 class URGENT
+relay signal-relay-a: lost signal 1253 class URGENT
+relay signal-relay-a: lost signal 1254 class URGENT
+relay signal-relay-a: lost signal 1255 class URGENT
+relay signal-relay-a: lost signal 1256 class URGENT
+relay signal-relay-a: lost signal 1257 class URGENT
+relay signal-relay-a: lost signal 1258 class URGENT
+relay signal-relay-a: lost signal 1259 class URGENT
+relay signal-relay-a: lost signal 1260 class URGENT
+relay signal-relay-a: lost signal 1261 class URGENT
+relay signal-relay-a: lost signal 1262 class URGENT
+relay signal-relay-a: lost signal 1263 class URGENT
+relay signal-relay-a: lost signal 1264 class URGENT
+relay signal-relay-a: lost signal 1265 class URGENT
+relay signal-relay-a: lost signal 1266 class URGENT
+relay signal-relay-a: lost signal 1267 class URGENT
+relay signal-relay-a: lost signal 1268 class URGENT
+relay signal-relay-a: lost signal 1269 class URGENT
+relay signal-relay-a: lost signal 1270 class URGENT
+relay signal-relay-a: lost signal 1271 class URGENT
+relay signal-relay-a: lost signal 1272 class URGENT
+relay signal-relay-a: lost signal 1273 class URGENT
+relay signal-relay-a: lost signal 1274 class URGENT
+relay signal-relay-a: lost signal 1275 class URGENT
+relay signal-relay-a: lost signal 1276 class URGENT
+relay signal-relay-a: lost signal 1277 class URGENT
+relay signal-relay-a: lost signal 1278 class URGENT
+relay signal-relay-a: lost signal 1279 class URGENT
+relay signal-relay-a: lost signal 1280 class URGENT
+relay signal-relay-a: lost signal 1281 class URGENT
+relay signal-relay-a: lost signal 1282 class URGENT
+relay signal-relay-a: lost signal 1283 class URGENT
+relay signal-relay-a: lost signal 1284 class URGENT
+relay signal-relay-a: lost signal 1285 class URGENT
+relay signal-relay-a: lost signal 1286 class URGENT
+relay signal-relay-a: lost signal 1287 class URGENT
+relay signal-relay-a: lost signal 1288 class URGENT
+relay signal-relay-a: lost signal 1289 class URGENT
+relay signal-relay-a: lost signal 1290 class URGENT
+relay signal-relay-a: lost signal 1291 class URGENT
+relay signal-relay-a: lost signal 1292 class URGENT
+relay signal-relay-a: lost signal 1293 class URGENT
+relay signal-relay-a: lost signal 1294 class URGENT
+relay signal-relay-a: lost signal 1295 class URGENT
+relay signal-relay-a: lost signal 1296 class URGENT
+relay signal-relay-a: lost signal 1297 class URGENT
+relay signal-relay-a: lost signal 1298 class URGENT
+relay signal-relay-a: lost signal 1299 class URGENT
+relay signal-relay-a: lost signal 1300 class URGENT
+relay signal-relay-a: lost signal 1301 class URGENT
+relay signal-relay-a: lost signal 1302 class URGENT
+relay signal-relay-a: lost signal 1303 class URGENT
+relay signal-relay-a: lost signal 1304 class URGENT
+relay signal-relay-a: lost signal 1305 class URGENT
+relay signal-relay-a: lost signal 1306 class URGENT
+relay signal-relay-a: lost signal 1307 class URGENT
+relay signal-relay-a: lost signal 1308 class URGENT
+relay signal-relay-a: lost signal 1309 class URGENT
+relay signal-relay-a: lost signal 1310 class URGENT
+relay signal-relay-a: lost signal 1311 class URGENT
+relay signal-relay-a: lost signal 1312 class URGENT
+relay signal-relay-a: lost signal 1313 class URGENT
+relay signal-relay-a: lost signal 1314 class URGENT
+relay signal-relay-a: lost signal 1315 class URGENT
+relay signal-relay-a: lost signal 1316 class URGENT
+relay signal-relay-a: lost signal 1317 class URGENT
+relay signal-relay-a: lost signal 1318 class URGENT
+relay signal-relay-a: lost signal 1319 class URGENT
+relay signal-relay-a: lost signal 1320 class URGENT
+relay signal-relay-a: lost signal 1321 class URGENT
+relay signal-relay-a: lost signal 1322 class URGENT
+relay signal-relay-a: lost signal 1323 class URGENT
+relay signal-relay-a: lost signal 1324 class URGENT
+relay signal-relay-a: lost signal 1325 class URGENT
+relay signal-relay-a: lost signal 1326 class URGENT
+relay signal-relay-a: lost signal 1327 class URGENT
+relay signal-relay-a: lost signal 1328 class URGENT
+relay signal-relay-a: lost signal 1329 class URGENT
+relay signal-relay-a: lost signal 1330 class URGENT
+relay signal-relay-a: lost signal 1331 class URGENT
+relay signal-relay-a: lost signal 1332 class URGENT
+relay signal-relay-a: lost signal 1333 class URGENT
+relay signal-relay-a: lost signal 1334 class URGENT
+relay signal-relay-a: lost signal 1335 class URGENT
+relay signal-relay-a: lost signal 1336 class URGENT
+relay signal-relay-a: lost signal 1337 class URGENT
+relay signal-relay-a: lost signal 1338 class URGENT
+relay signal-relay-a: lost signal 1339 class URGENT
+relay signal-relay-a: lost signal 1340 class URGENT
+relay signal-relay-a: lost signal 1341 class URGENT
+relay signal-relay-a: lost signal 1342 class URGENT
+relay signal-relay-a: lost signal 1343 class URGENT
+relay signal-relay-a: lost signal 1344 class URGENT
+relay signal-relay-a: lost signal 1345 class URGENT
+relay signal-relay-a: lost signal 1346 class URGENT
+relay signal-relay-a: lost signal 1347 class URGENT
+relay signal-relay-a: lost signal 1348 class URGENT
+relay signal-relay-a: lost signal 1349 class URGENT
+relay signal-relay-a: lost signal 1350 class URGENT
+relay signal-relay-a: lost signal 1351 class URGENT
+relay signal-relay-a: lost signal 1352 class URGENT
+relay signal-relay-a: lost signal 1353 class URGENT
+relay signal-relay-a: lost signal 1354 class URGENT
+relay signal-relay-a: lost signal 1355 class URGENT
+relay signal-relay-a: lost signal 1356 class URGENT
+relay signal-relay-a: lost signal 1357 class URGENT
+relay signal-relay-a: lost signal 1358 class URGENT
+relay signal-relay-a: lost signal 1359 class URGENT
+relay signal-relay-a: lost signal 1360 class URGENT
+relay signal-relay-a: lost signal 1361 class URGENT
+relay signal-relay-a: lost signal 1362 class URGENT
+relay signal-relay-a: lost signal 1363 class URGENT
+relay signal-relay-a: lost signal 1364 class URGENT
+relay signal-relay-a: lost signal 1365 class URGENT
+relay signal-relay-a: lost signal 1366 class URGENT
+relay signal-relay-a: lost signal 1367 class URGENT
+relay signal-relay-a: lost signal 1368 class URGENT
+relay signal-relay-a: lost signal 1369 class URGENT
+relay signal-relay-a: lost signal 1370 class URGENT
+relay signal-relay-a: lost signal 1371 class URGENT
+relay signal-relay-a: lost signal 1372 class BACKGROUND
+relay signal-relay-a: lost signal 1373 class URGENT
+relay signal-relay-a: lost signal 1374 class URGENT
+relay signal-relay-a: lost signal 1375 class URGENT
+relay signal-relay-a: lost signal 1376 class URGENT
+relay signal-relay-a: lost signal 1377 class URGENT
+relay signal-relay-a: lost signal 1378 class URGENT
+relay signal-relay-a: lost signal 1379 class URGENT
+relay signal-relay-a: lost signal 1380 class URGENT
+relay signal-relay-a: lost signal 1381 class URGENT
+relay signal-relay-a: lost signal 1382 class URGENT
+relay signal-relay-a: lost signal 1383 class URGENT
+relay signal-relay-a: lost signal 1384 class URGENT
+relay signal-relay-a: lost signal 1385 class URGENT
+relay signal-relay-a: lost signal 1386 class URGENT
+relay signal-relay-a: lost signal 1387 class URGENT
+relay signal-relay-a: lost signal 1388 class URGENT
+relay signal-relay-a: lost signal 1389 class URGENT
+relay signal-relay-a: lost signal 1390 class URGENT
+relay signal-relay-a: lost signal 1391 class URGENT
+relay signal-relay-a: lost signal 1392 class URGENT
+relay signal-relay-a: lost signal 1393 class URGENT
+relay signal-relay-a: lost signal 1394 class URGENT
+relay signal-relay-a: lost signal 1395 class URGENT
+relay signal-relay-a: lost signal 1396 class COMMAND
+relay signal-relay-a: lost signal 1397 class URGENT
+relay signal-relay-a: lost signal 1398 class URGENT
+relay signal-relay-a: lost signal 1399 class URGENT
+relay signal-relay-a: lost signal 1400 class URGENT
+relay signal-relay-a: lost signal 1401 class URGENT
+relay signal-relay-a: lost signal 1402 class URGENT
+relay signal-relay-a: lost signal 1403 class URGENT
+relay signal-relay-a: lost signal 1404 class URGENT
+relay signal-relay-a: lost signal 1405 class URGENT
+relay signal-relay-a: lost signal 1406 class URGENT
+relay signal-relay-a: lost signal 1407 class URGENT
+relay signal-relay-a: lost signal 1408 class URGENT
+relay signal-relay-a: lost signal 1409 class URGENT
+relay signal-relay-a: lost signal 1410 class URGENT
+relay signal-relay-a: lost signal 1411 class URGENT
+relay signal-relay-a: lost signal 1412 class URGENT
+relay signal-relay-a: lost signal 1413 class URGENT
+relay signal-relay-a: lost signal 1414 class URGENT
+relay signal-relay-a: lost signal 1415 class URGENT
+relay signal-relay-a: lost signal 1416 class URGENT
+relay signal-relay-a: lost signal 1417 class URGENT
+relay signal-relay-a: lost signal 1418 class URGENT
+relay signal-relay-a: lost signal 1419 class URGENT
+relay signal-relay-a: lost signal 1420 class URGENT
+relay signal-relay-a: lost signal 1421 class URGENT
+relay signal-relay-a: lost signal 1422 class URGENT
+relay signal-relay-a: lost signal 1423 class URGENT
+relay signal-relay-a: lost signal 1424 class URGENT
+relay signal-relay-a: lost signal 1425 class URGENT
+relay signal-relay-a: lost signal 1426 class URGENT
+relay signal-relay-a: lost signal 1427 class URGENT
+relay signal-relay-a: lost signal 1428 class URGENT
+relay signal-relay-a: lost signal 1429 class URGENT
+relay signal-relay-a: lost signal 1430 class URGENT
+relay signal-relay-a: lost signal 1431 class URGENT
+relay signal-relay-a: lost signal 1432 class URGENT
+relay signal-relay-a: lost signal 1433 class URGENT
+relay signal-relay-a: lost signal 1434 class URGENT
+relay signal-relay-a: lost signal 1435 class URGENT
+relay signal-relay-a: lost signal 1436 class URGENT
+relay signal-relay-a: lost signal 1437 class URGENT
+relay signal-relay-a: lost signal 1438 class URGENT
+relay signal-relay-a: lost signal 1439 class URGENT
+relay signal-relay-a: lost signal 1440 class URGENT
+relay signal-relay-a: lost signal 1441 class URGENT
+relay signal-relay-a: lost signal 1442 class URGENT
+relay signal-relay-a: lost signal 1443 class URGENT
+relay signal-relay-a: lost signal 1444 class URGENT
+relay signal-relay-a: lost signal 1445 class URGENT
+relay signal-relay-a: lost signal 1446 class URGENT
+relay signal-relay-a: lost signal 1447 class URGENT
+relay signal-relay-a: lost signal 1448 class URGENT
+relay signal-relay-a: lost signal 1449 class URGENT
+relay signal-relay-a: lost signal 1450 class URGENT
+relay signal-relay-a: lost signal 1451 class URGENT
+relay signal-relay-a: lost signal 1452 class URGENT
+relay signal-relay-a: lost signal 1453 class URGENT
+relay signal-relay-a: lost signal 1454 class URGENT
+relay signal-relay-a: lost signal 1455 class URGENT
+relay signal-relay-a: lost signal 1456 class URGENT
+relay signal-relay-a: lost signal 1457 class URGENT
+relay signal-relay-a: lost signal 1458 class URGENT
+relay signal-relay-a: lost signal 1459 class URGENT
+relay signal-relay-a: lost signal 1460 class URGENT
+relay signal-relay-a: lost signal 1461 class URGENT
+relay signal-relay-a: lost signal 1462 class URGENT
+relay signal-relay-a: lost signal 1463 class URGENT
+relay signal-relay-a: lost signal 1464 class URGENT
+relay signal-relay-a: lost signal 1465 class URGENT
+relay signal-relay-a: lost signal 1466 class URGENT
+relay signal-relay-a: lost signal 1467 class URGENT
+relay signal-relay-a: lost signal 1468 class URGENT
+relay signal-relay-a: lost signal 1469 class URGENT
+relay signal-relay-a: lost signal 1470 class URGENT
+relay signal-relay-a: lost signal 1471 class URGENT
+relay signal-relay-a: lost signal 1472 class URGENT
+relay signal-relay-a: lost signal 1473 class URGENT
+relay signal-relay-a: lost signal 1474 class URGENT
+relay signal-relay-a: lost signal 1475 class URGENT
+relay signal-relay-a: lost signal 1476 class URGENT
+relay signal-relay-a: lost signal 1477 class URGENT
+relay signal-relay-a: lost signal 1478 class URGENT
+relay signal-relay-a: lost signal 1479 class URGENT
+relay signal-relay-a: lost signal 1480 class URGENT
+relay signal-relay-a: lost signal 1481 class URGENT
+relay signal-relay-a: lost signal 1482 class URGENT
+relay signal-relay-a: lost signal 1483 class URGENT
+relay signal-relay-a: lost signal 1484 class URGENT
+relay signal-relay-a: lost signal 1485 class URGENT
+relay signal-relay-a: lost signal 1486 class URGENT
+relay signal-relay-a: lost signal 1487 class URGENT
+relay signal-relay-a: lost signal 1488 class URGENT
+relay signal-relay-a: lost signal 1489 class URGENT
+relay signal-relay-a: lost signal 1490 class URGENT
+relay signal-relay-a: lost signal 1491 class URGENT
+relay signal-relay-a: lost signal 1492 class URGENT
+relay signal-relay-a: lost signal 1493 class URGENT
+relay signal-relay-a: lost signal 1494 class URGENT
+relay signal-relay-a: lost signal 1495 class URGENT
+relay signal-relay-a: lost signal 1496 class URGENT
+relay signal-relay-a: lost signal 1497 class URGENT
+relay signal-relay-a: lost signal 1498 class URGENT
+relay signal-relay-a: lost signal 1499 class URGENT
+relay signal-relay-a: lost signal 1500 class URGENT
+relay signal-relay-a: lost signal 1501 class URGENT
+relay signal-relay-a: lost signal 1502 class URGENT
+relay signal-relay-a: lost signal 1503 class URGENT
+relay signal-relay-a: lost signal 1504 class URGENT
+relay signal-relay-a: lost signal 1505 class URGENT
+relay signal-relay-a: lost signal 1506 class URGENT
+relay signal-relay-a: lost signal 1507 class URGENT
+relay signal-relay-a: lost signal 1508 class URGENT
+relay signal-relay-a: lost signal 1509 class URGENT
+relay signal-relay-a: lost signal 1510 class URGENT
+relay signal-relay-a: lost signal 1511 class URGENT
+relay signal-relay-a: lost signal 1512 class URGENT
+relay signal-relay-a: lost signal 1513 class URGENT
+relay signal-relay-a: lost signal 1514 class URGENT
+relay signal-relay-a: lost signal 1515 class URGENT
+relay signal-relay-a: lost signal 1516 class URGENT
+relay signal-relay-a: lost signal 1517 class URGENT
+relay signal-relay-a: lost signal 1518 class URGENT
+relay signal-relay-a: reopened signal-relay-b coid 1073741826
+relay signal-relay-a: passed close of 942 signals 31..972, marked dropped 0
+relay signal-relay-a: passed close of 165 signals 973..1137, marked dropped 0
+relay signal-relay-a: passed close of 144 signals 1138..1281, marked dropped 0
+relay signal-relay-a: passed close of 147 signals 1282..1428, marked dropped 0
+relay signal-relay-a: passed close of 141 signals 1429..1569, marked dropped 0
+relay signal-relay-a: passed close of 146 signals 1570..1715, marked dropped 0
+relay signal-relay-a: forwarded manifest of 293 signals
+--- relay B ---
+relay signal-relay-b: SCHED_FIFO ceiling 253, own 10, BACKGROUND 12, COMMAND 20, URGENT 30
+relay signal-relay-b: build ours, queue 64
+relay signal-relay-b: passed close of 17 signals 1..17, marked dropped 0
+relay signal-relay-b: passed close of 13 signals 18..30, marked dropped 0
+relay signal-relay-b: resumed the books of a dead relay (resume 1): 0 dropped numbers kept; its queue is lost and source closes those numbers as lost
+relay signal-relay-b: SCHED_FIFO ceiling 253, own 10, BACKGROUND 12, COMMAND 20, URGENT 30
+relay signal-relay-b: build ours, queue 64
+relay signal-relay-b: passed close of 942 signals 31..972, marked dropped 0
+relay signal-relay-b: passed close of 165 signals 973..1137, marked dropped 0
+relay signal-relay-b: passed close of 144 signals 1138..1281, marked dropped 0
+relay signal-relay-b: passed close of 147 signals 1282..1428, marked dropped 0
+relay signal-relay-b: passed close of 141 signals 1429..1569, marked dropped 0
+relay signal-relay-b: passed close of 146 signals 1570..1715, marked dropped 0
+relay signal-relay-b: forwarded manifest of 293 signals
+relay signal-relay-b: link down signal-sink coid 1073741826
+--- sink ---
+sink: shutter timer at priority 30, fires 2.000 ms (two clock ticks) before the URGENT deadline of 31 ms, high resolution (tolerance 0.100 ms)
+sink: arm model every 2000000 ns at priority 15, speed 250 mm/s, brake 1.25 m/s^2, home 199.5 mm from the eye, build ours
+sink: state INIT at 33711 ms
+sink: state NORMAL at 34652 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser started: 25 spots, 5 x 5, 400 um apart, pulse 20 ms, pause 30 ms
+sink: laser spot 01 fired (x -800 um, y 800 um)
+sink: laser spot 02 fired (x -400 um, y 800 um)
+sink: closed 17 signals 1..17, lost 0, dropped 0, open 0, took 1234000 ns
+sink: laser spot 03 fired (x 0 um, y 800 um)
+sink: laser spot 04 fired (x 400 um, y 800 um)
+sink: laser spot 05 fired (x 800 um, y 800 um)
+sink: laser spot 06 fired (x -800 um, y 400 um)
+sink: laser spot 07 fired (x -400 um, y 400 um)
+sink: closed 13 signals 18..30, lost 0, dropped 0, open 0, took 58000 ns
+sink: laser spot 08 fired (x 0 um, y 400 um)
+sink: laser spot 09 fired (x 400 um, y 400 um)
+sink: laser spot 10 fired (x 800 um, y 400 um)
+sink: laser spot 11 fired (x -800 um, y 0 um)
+sink: laser held before spot 12: no word from the eye tracker for 29.9 ms (limit 31 ms), closed by the shutter timer
+sink: laser held before spot 12: eye moving fast, expected miss 53.7 um (limit 50 um), 1410 um/s
+sink: state SAFE at 37896 ms
+sink: laser held: network not normal
+sink: state RECOVERING at 38417 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser resumed at spot 12
+sink: laser first pulse after the hold: spot 12 at_ns 38419026992, newest eye sample issued_ns 38417820992 arrived_ns 38418514992
+sink: state NORMAL at 38421 ms
+sink: lost signal 392 class URGENT
+sink: lost signal 393 class URGENT
+sink: lost signal 394 class URGENT
+sink: lost signal 395 class URGENT
+sink: lost signal 396 class URGENT
+sink: lost signal 397 class URGENT
+sink: lost signal 398 class URGENT
+sink: lost signal 399 class URGENT
+sink: lost signal 400 class URGENT
+sink: lost signal 401 class URGENT
+sink: lost signal 402 class URGENT
+sink: lost signal 403 class URGENT
+sink: lost signal 404 class URGENT
+sink: lost signal 405 class URGENT
+sink: lost signal 406 class URGENT
+sink: lost signal 407 class URGENT
+sink: lost signal 408 class URGENT
+sink: lost signal 409 class URGENT
+sink: lost signal 410 class URGENT
+sink: lost signal 411 class URGENT
+sink: lost signal 412 class URGENT
+sink: lost signal 413 class URGENT
+sink: lost signal 414 class URGENT
+sink: lost signal 415 class URGENT
+sink: lost signal 416 class URGENT
+sink: lost signal 417 class URGENT
+sink: lost signal 418 class URGENT
+sink: lost signal 419 class URGENT
+sink: lost signal 420 class URGENT
+sink: lost signal 421 class URGENT
+sink: lost signal 422 class URGENT
+sink: lost signal 423 class URGENT
+sink: lost signal 424 class URGENT
+sink: lost signal 425 class URGENT
+sink: lost signal 426 class URGENT
+sink: lost signal 427 class URGENT
+sink: lost signal 428 class URGENT
+sink: lost signal 429 class URGENT
+sink: lost signal 430 class URGENT
+sink: lost signal 431 class URGENT
+sink: lost signal 432 class URGENT
+sink: lost signal 433 class URGENT
+sink: lost signal 434 class URGENT
+sink: lost signal 435 class URGENT
+sink: lost signal 436 class URGENT
+sink: lost signal 437 class URGENT
+sink: lost signal 438 class URGENT
+sink: lost signal 439 class URGENT
+sink: lost signal 440 class URGENT
+sink: lost signal 441 class URGENT
+sink: lost signal 442 class URGENT
+sink: lost signal 443 class URGENT
+sink: lost signal 444 class URGENT
+sink: lost signal 445 class URGENT
+sink: lost signal 446 class URGENT
+sink: lost signal 447 class URGENT
+sink: lost signal 448 class URGENT
+sink: lost signal 449 class URGENT
+sink: lost signal 450 class URGENT
+sink: lost signal 451 class URGENT
+sink: lost signal 452 class URGENT
+sink: lost signal 453 class URGENT
+sink: lost signal 454 class URGENT
+sink: lost signal 455 class URGENT
+sink: lost signal 456 class URGENT
+sink: lost signal 457 class URGENT
+sink: lost signal 458 class URGENT
+sink: lost signal 459 class URGENT
+sink: lost signal 460 class URGENT
+sink: lost signal 461 class URGENT
+sink: lost signal 462 class URGENT
+sink: lost signal 463 class URGENT
+sink: lost signal 464 class URGENT
+sink: lost signal 465 class URGENT
+sink: lost signal 466 class URGENT
+sink: lost signal 467 class URGENT
+sink: lost signal 468 class URGENT
+sink: lost signal 469 class URGENT
+sink: lost signal 470 class URGENT
+sink: lost signal 471 class URGENT
+sink: lost signal 472 class URGENT
+sink: lost signal 473 class URGENT
+sink: lost signal 474 class URGENT
+sink: lost signal 475 class URGENT
+sink: lost signal 476 class URGENT
+sink: lost signal 477 class URGENT
+sink: lost signal 478 class URGENT
+sink: lost signal 479 class URGENT
+sink: lost signal 480 class URGENT
+sink: lost signal 481 class URGENT
+sink: lost signal 482 class URGENT
+sink: lost signal 483 class URGENT
+sink: lost signal 484 class URGENT
+sink: lost signal 485 class URGENT
+sink: lost signal 486 class URGENT
+sink: lost signal 487 class URGENT
+sink: lost signal 488 class URGENT
+sink: lost signal 489 class URGENT
+sink: lost signal 490 class URGENT
+sink: lost signal 491 class URGENT
+sink: lost signal 492 class URGENT
+sink: lost signal 493 class URGENT
+sink: lost signal 494 class URGENT
+sink: lost signal 495 class URGENT
+sink: lost signal 496 class URGENT
+sink: lost signal 497 class URGENT
+sink: lost signal 498 class URGENT
+sink: lost signal 499 class URGENT
+sink: lost signal 500 class URGENT
+sink: lost signal 501 class URGENT
+sink: lost signal 502 class URGENT
+sink: lost signal 503 class URGENT
+sink: lost signal 504 class URGENT
+sink: lost signal 505 class URGENT
+sink: lost signal 506 class URGENT
+sink: lost signal 507 class URGENT
+sink: lost signal 508 class COMMAND
+sink: lost signal 509 class URGENT
+sink: lost signal 510 class URGENT
+sink: lost signal 511 class URGENT
+sink: lost signal 512 class URGENT
+sink: lost signal 513 class URGENT
+sink: lost signal 514 class URGENT
+sink: lost signal 515 class URGENT
+sink: lost signal 516 class URGENT
+sink: lost signal 517 class URGENT
+sink: lost signal 518 class URGENT
+sink: lost signal 519 class URGENT
+sink: lost signal 520 class URGENT
+sink: lost signal 521 class URGENT
+sink: lost signal 522 class URGENT
+sink: lost signal 523 class URGENT
+sink: lost signal 524 class URGENT
+sink: lost signal 525 class URGENT
+sink: lost signal 526 class URGENT
+sink: lost signal 527 class URGENT
+sink: lost signal 528 class URGENT
+sink: lost signal 529 class URGENT
+sink: lost signal 530 class URGENT
+sink: lost signal 531 class URGENT
+sink: lost signal 532 class URGENT
+sink: lost signal 533 class URGENT
+sink: lost signal 534 class URGENT
+sink: lost signal 535 class URGENT
+sink: lost signal 536 class URGENT
+sink: lost signal 537 class URGENT
+sink: lost signal 538 class URGENT
+sink: lost signal 539 class URGENT
+sink: lost signal 540 class URGENT
+sink: lost signal 541 class BACKGROUND
+sink: lost signal 542 class URGENT
+sink: lost signal 543 class URGENT
+sink: lost signal 544 class URGENT
+sink: lost signal 545 class URGENT
+sink: lost signal 546 class URGENT
+sink: lost signal 547 class URGENT
+sink: lost signal 548 class URGENT
+sink: lost signal 549 class URGENT
+sink: lost signal 550 class URGENT
+sink: lost signal 551 class URGENT
+sink: lost signal 552 class URGENT
+sink: lost signal 553 class URGENT
+sink: lost signal 554 class URGENT
+sink: lost signal 555 class URGENT
+sink: lost signal 556 class URGENT
+sink: lost signal 557 class URGENT
+sink: lost signal 558 class URGENT
+sink: lost signal 559 class URGENT
+sink: lost signal 560 class URGENT
+sink: lost signal 561 class URGENT
+sink: lost signal 562 class URGENT
+sink: lost signal 563 class URGENT
+sink: lost signal 564 class URGENT
+sink: lost signal 565 class URGENT
+sink: lost signal 566 class URGENT
+sink: lost signal 567 class URGENT
+sink: lost signal 568 class URGENT
+sink: lost signal 569 class URGENT
+sink: lost signal 570 class URGENT
+sink: lost signal 571 class URGENT
+sink: lost signal 572 class URGENT
+sink: lost signal 573 class URGENT
+sink: lost signal 574 class URGENT
+sink: lost signal 575 class URGENT
+sink: lost signal 576 class URGENT
+sink: lost signal 577 class URGENT
+sink: lost signal 578 class URGENT
+sink: lost signal 579 class URGENT
+sink: lost signal 580 class URGENT
+sink: lost signal 581 class URGENT
+sink: lost signal 582 class URGENT
+sink: lost signal 583 class URGENT
+sink: lost signal 584 class URGENT
+sink: lost signal 585 class URGENT
+sink: lost signal 586 class URGENT
+sink: lost signal 587 class URGENT
+sink: lost signal 588 class URGENT
+sink: lost signal 589 class URGENT
+sink: lost signal 590 class URGENT
+sink: lost signal 591 class URGENT
+sink: lost signal 592 class URGENT
+sink: lost signal 593 class URGENT
+sink: lost signal 594 class URGENT
+sink: lost signal 595 class URGENT
+sink: lost signal 596 class URGENT
+sink: lost signal 597 class URGENT
+sink: lost signal 598 class URGENT
+sink: lost signal 599 class URGENT
+sink: lost signal 600 class URGENT
+sink: lost signal 601 class URGENT
+sink: lost signal 602 class URGENT
+sink: lost signal 603 class URGENT
+sink: lost signal 604 class URGENT
+sink: lost signal 605 class URGENT
+sink: lost signal 606 class URGENT
+sink: lost signal 607 class URGENT
+sink: lost signal 608 class URGENT
+sink: lost signal 609 class URGENT
+sink: lost signal 610 class URGENT
+sink: lost signal 611 class URGENT
+sink: lost signal 612 class URGENT
+sink: lost signal 613 class URGENT
+sink: lost signal 614 class URGENT
+sink: lost signal 615 class URGENT
+sink: lost signal 616 class URGENT
+sink: lost signal 617 class URGENT
+sink: lost signal 618 class URGENT
+sink: lost signal 619 class URGENT
+sink: lost signal 620 class URGENT
+sink: lost signal 621 class URGENT
+sink: lost signal 622 class URGENT
+sink: lost signal 623 class URGENT
+sink: lost signal 624 class URGENT
+sink: lost signal 625 class URGENT
+sink: lost signal 626 class URGENT
+sink: lost signal 627 class URGENT
+sink: lost signal 628 class URGENT
+sink: lost signal 629 class URGENT
+sink: lost signal 630 class URGENT
+sink: lost signal 631 class URGENT
+sink: lost signal 632 class URGENT
+sink: lost signal 633 class URGENT
+sink: lost signal 634 class URGENT
+sink: lost signal 635 class URGENT
+sink: lost signal 636 class URGENT
+sink: lost signal 637 class URGENT
+sink: lost signal 638 class URGENT
+sink: lost signal 639 class URGENT
+sink: lost signal 640 class URGENT
+sink: lost signal 641 class URGENT
+sink: lost signal 642 class URGENT
+sink: lost signal 643 class URGENT
+sink: lost signal 644 class URGENT
+sink: lost signal 645 class URGENT
+sink: lost signal 646 class URGENT
+sink: lost signal 647 class URGENT
+sink: lost signal 648 class URGENT
+sink: lost signal 649 class URGENT
+sink: lost signal 650 class URGENT
+sink: lost signal 651 class URGENT
+sink: lost signal 652 class URGENT
+sink: lost signal 653 class URGENT
+sink: lost signal 654 class URGENT
+sink: lost signal 655 class URGENT
+sink: lost signal 656 class URGENT
+sink: lost signal 657 class URGENT
+sink: lost signal 658 class URGENT
+sink: lost signal 659 class URGENT
+sink: lost signal 660 class URGENT
+sink: lost signal 661 class URGENT
+sink: lost signal 662 class URGENT
+sink: lost signal 663 class URGENT
+sink: lost signal 664 class URGENT
+sink: lost signal 665 class URGENT
+sink: lost signal 666 class URGENT
+sink: lost signal 667 class URGENT
+sink: lost signal 668 class URGENT
+sink: lost signal 669 class URGENT
+sink: lost signal 670 class URGENT
+sink: lost signal 671 class URGENT
+sink: lost signal 672 class URGENT
+sink: lost signal 673 class URGENT
+sink: lost signal 674 class URGENT
+sink: lost signal 675 class URGENT
+sink: lost signal 676 class URGENT
+sink: lost signal 677 class URGENT
+sink: lost signal 678 class URGENT
+sink: lost signal 679 class URGENT
+sink: lost signal 680 class URGENT
+sink: lost signal 681 class URGENT
+sink: lost signal 682 class URGENT
+sink: lost signal 683 class URGENT
+sink: lost signal 684 class URGENT
+sink: lost signal 685 class URGENT
+sink: lost signal 686 class URGENT
+sink: lost signal 687 class URGENT
+sink: lost signal 688 class URGENT
+sink: lost signal 689 class URGENT
+sink: lost signal 690 class URGENT
+sink: lost signal 691 class URGENT
+sink: lost signal 692 class URGENT
+sink: lost signal 693 class URGENT
+sink: lost signal 694 class URGENT
+sink: lost signal 695 class URGENT
+sink: lost signal 696 class URGENT
+sink: lost signal 697 class URGENT
+sink: lost signal 698 class URGENT
+sink: lost signal 699 class URGENT
+sink: lost signal 700 class URGENT
+sink: lost signal 701 class URGENT
+sink: lost signal 702 class URGENT
+sink: lost signal 703 class URGENT
+sink: lost signal 704 class URGENT
+sink: lost signal 705 class URGENT
+sink: lost signal 706 class URGENT
+sink: lost signal 707 class URGENT
+sink: lost signal 708 class URGENT
+sink: lost signal 709 class URGENT
+sink: lost signal 710 class URGENT
+sink: lost signal 711 class URGENT
+sink: lost signal 712 class URGENT
+sink: lost signal 713 class URGENT
+sink: lost signal 714 class URGENT
+sink: lost signal 715 class URGENT
+sink: lost signal 716 class URGENT
+sink: lost signal 717 class URGENT
+sink: lost signal 718 class URGENT
+sink: lost signal 719 class URGENT
+sink: lost signal 720 class URGENT
+sink: lost signal 721 class URGENT
+sink: lost signal 722 class URGENT
+sink: lost signal 723 class URGENT
+sink: lost signal 724 class URGENT
+sink: lost signal 725 class URGENT
+sink: lost signal 726 class URGENT
+sink: lost signal 727 class URGENT
+sink: lost signal 728 class URGENT
+sink: lost signal 729 class URGENT
+sink: lost signal 730 class URGENT
+sink: lost signal 731 class URGENT
+sink: lost signal 732 class URGENT
+sink: lost signal 733 class URGENT
+sink: lost signal 734 class URGENT
+sink: lost signal 735 class URGENT
+sink: lost signal 736 class URGENT
+sink: lost signal 737 class URGENT
+sink: lost signal 738 class URGENT
+sink: lost signal 739 class URGENT
+sink: lost signal 740 class URGENT
+sink: lost signal 741 class URGENT
+sink: lost signal 742 class URGENT
+sink: lost signal 743 class URGENT
+sink: lost signal 744 class URGENT
+sink: lost signal 745 class URGENT
+sink: lost signal 746 class URGENT
+sink: lost signal 747 class URGENT
+sink: lost signal 748 class URGENT
+sink: lost signal 749 class URGENT
+sink: lost signal 750 class URGENT
+sink: lost signal 751 class URGENT
+sink: lost signal 752 class URGENT
+sink: lost signal 753 class URGENT
+sink: lost signal 754 class URGENT
+sink: lost signal 755 class URGENT
+sink: lost signal 756 class URGENT
+sink: lost signal 757 class URGENT
+sink: lost signal 758 class URGENT
+sink: lost signal 759 class URGENT
+sink: lost signal 760 class URGENT
+sink: lost signal 761 class URGENT
+sink: lost signal 762 class URGENT
+sink: lost signal 763 class URGENT
+sink: lost signal 764 class URGENT
+sink: lost signal 765 class URGENT
+sink: lost signal 766 class URGENT
+sink: lost signal 767 class URGENT
+sink: lost signal 768 class URGENT
+sink: lost signal 769 class URGENT
+sink: lost signal 770 class URGENT
+sink: lost signal 771 class URGENT
+sink: lost signal 772 class URGENT
+sink: lost signal 773 class URGENT
+sink: lost signal 774 class URGENT
+sink: lost signal 775 class URGENT
+sink: lost signal 776 class URGENT
+sink: lost signal 777 class URGENT
+sink: lost signal 778 class URGENT
+sink: lost signal 779 class URGENT
+sink: lost signal 780 class URGENT
+sink: lost signal 781 class URGENT
+sink: lost signal 782 class URGENT
+sink: lost signal 783 class URGENT
+sink: lost signal 784 class URGENT
+sink: lost signal 785 class URGENT
+sink: lost signal 786 class URGENT
+sink: lost signal 787 class URGENT
+sink: lost signal 788 class URGENT
+sink: lost signal 789 class URGENT
+sink: lost signal 790 class URGENT
+sink: lost signal 791 class URGENT
+sink: lost signal 792 class URGENT
+sink: lost signal 793 class URGENT
+sink: lost signal 794 class URGENT
+sink: lost signal 795 class URGENT
+sink: lost signal 796 class URGENT
+sink: lost signal 797 class URGENT
+sink: lost signal 798 class URGENT
+sink: lost signal 799 class URGENT
+sink: lost signal 800 class URGENT
+sink: lost signal 801 class URGENT
+sink: lost signal 802 class URGENT
+sink: lost signal 803 class URGENT
+sink: lost signal 804 class URGENT
+sink: lost signal 805 class URGENT
+sink: lost signal 806 class URGENT
+sink: lost signal 807 class URGENT
+sink: lost signal 808 class URGENT
+sink: lost signal 809 class URGENT
+sink: lost signal 810 class URGENT
+sink: lost signal 811 class URGENT
+sink: lost signal 812 class URGENT
+sink: lost signal 813 class URGENT
+sink: lost signal 814 class URGENT
+sink: lost signal 815 class URGENT
+sink: lost signal 816 class URGENT
+sink: lost signal 817 class URGENT
+sink: lost signal 818 class URGENT
+sink: lost signal 819 class BACKGROUND
+sink: lost signal 820 class URGENT
+sink: lost signal 821 class URGENT
+sink: lost signal 822 class URGENT
+sink: lost signal 823 class URGENT
+sink: lost signal 824 class URGENT
+sink: lost signal 825 class URGENT
+sink: lost signal 826 class URGENT
+sink: lost signal 827 class URGENT
+sink: lost signal 828 class URGENT
+sink: lost signal 829 class URGENT
+sink: lost signal 830 class URGENT
+sink: lost signal 831 class URGENT
+sink: lost signal 832 class URGENT
+sink: lost signal 833 class URGENT
+sink: lost signal 834 class URGENT
+sink: lost signal 835 class URGENT
+sink: lost signal 836 class URGENT
+sink: lost signal 837 class URGENT
+sink: lost signal 838 class URGENT
+sink: lost signal 839 class URGENT
+sink: lost signal 840 class URGENT
+sink: lost signal 841 class URGENT
+sink: lost signal 842 class URGENT
+sink: lost signal 843 class URGENT
+sink: lost signal 844 class URGENT
+sink: lost signal 845 class URGENT
+sink: lost signal 846 class URGENT
+sink: lost signal 847 class URGENT
+sink: lost signal 848 class URGENT
+sink: lost signal 849 class URGENT
+sink: lost signal 850 class URGENT
+sink: lost signal 851 class URGENT
+sink: lost signal 852 class URGENT
+sink: lost signal 853 class URGENT
+sink: lost signal 854 class URGENT
+sink: lost signal 855 class URGENT
+sink: lost signal 856 class URGENT
+sink: lost signal 857 class URGENT
+sink: lost signal 858 class URGENT
+sink: lost signal 859 class URGENT
+sink: lost signal 860 class URGENT
+sink: lost signal 861 class URGENT
+sink: lost signal 862 class URGENT
+sink: lost signal 863 class URGENT
+sink: lost signal 864 class URGENT
+sink: lost signal 865 class URGENT
+sink: lost signal 866 class URGENT
+sink: lost signal 867 class URGENT
+sink: lost signal 868 class URGENT
+sink: lost signal 869 class URGENT
+sink: lost signal 870 class URGENT
+sink: lost signal 871 class URGENT
+sink: lost signal 872 class URGENT
+sink: lost signal 873 class URGENT
+sink: lost signal 874 class URGENT
+sink: lost signal 875 class URGENT
+sink: lost signal 876 class URGENT
+sink: lost signal 877 class URGENT
+sink: lost signal 878 class URGENT
+sink: lost signal 879 class URGENT
+sink: lost signal 880 class URGENT
+sink: lost signal 881 class URGENT
+sink: lost signal 882 class URGENT
+sink: lost signal 883 class URGENT
+sink: lost signal 884 class URGENT
+sink: lost signal 885 class URGENT
+sink: lost signal 886 class URGENT
+sink: lost signal 887 class URGENT
+sink: lost signal 888 class URGENT
+sink: lost signal 889 class URGENT
+sink: lost signal 890 class URGENT
+sink: lost signal 891 class URGENT
+sink: lost signal 892 class URGENT
+sink: lost signal 893 class URGENT
+sink: lost signal 894 class URGENT
+sink: lost signal 895 class URGENT
+sink: lost signal 896 class URGENT
+sink: lost signal 897 class URGENT
+sink: lost signal 898 class URGENT
+sink: lost signal 899 class URGENT
+sink: lost signal 900 class URGENT
+sink: lost signal 901 class URGENT
+sink: lost signal 902 class URGENT
+sink: lost signal 903 class URGENT
+sink: lost signal 904 class URGENT
+sink: lost signal 905 class URGENT
+sink: lost signal 906 class URGENT
+sink: lost signal 907 class URGENT
+sink: lost signal 908 class URGENT
+sink: lost signal 909 class URGENT
+sink: lost signal 910 class URGENT
+sink: lost signal 911 class URGENT
+sink: lost signal 912 class URGENT
+sink: lost signal 913 class URGENT
+sink: lost signal 914 class URGENT
+sink: lost signal 915 class URGENT
+sink: lost signal 916 class URGENT
+sink: lost signal 917 class URGENT
+sink: lost signal 918 class URGENT
+sink: lost signal 919 class URGENT
+sink: lost signal 920 class URGENT
+sink: lost signal 921 class URGENT
+sink: lost signal 922 class URGENT
+sink: lost signal 923 class URGENT
+sink: lost signal 924 class URGENT
+sink: lost signal 925 class URGENT
+sink: lost signal 926 class URGENT
+sink: lost signal 927 class URGENT
+sink: lost signal 928 class URGENT
+sink: lost signal 929 class URGENT
+sink: lost signal 930 class URGENT
+sink: lost signal 931 class URGENT
+sink: lost signal 932 class URGENT
+sink: lost signal 933 class URGENT
+sink: lost signal 934 class URGENT
+sink: lost signal 935 class URGENT
+sink: lost signal 936 class URGENT
+sink: lost signal 937 class URGENT
+sink: lost signal 938 class URGENT
+sink: lost signal 939 class URGENT
+sink: lost signal 940 class URGENT
+sink: lost signal 941 class URGENT
+sink: lost signal 942 class URGENT
+sink: lost signal 943 class URGENT
+sink: lost signal 944 class URGENT
+sink: lost signal 945 class URGENT
+sink: lost signal 946 class URGENT
+sink: lost signal 947 class URGENT
+sink: lost signal 948 class URGENT
+sink: lost signal 949 class URGENT
+sink: lost signal 950 class URGENT
+sink: lost signal 951 class URGENT
+sink: lost signal 952 class COMMAND
+sink: lost signal 953 class URGENT
+sink: lost signal 954 class URGENT
+sink: lost signal 955 class URGENT
+sink: lost signal 956 class URGENT
+sink: lost signal 957 class URGENT
+sink: lost signal 958 class URGENT
+sink: lost signal 959 class URGENT
+sink: lost signal 960 class URGENT
+sink: lost signal 961 class URGENT
+sink: lost signal 962 class URGENT
+sink: lost signal 963 class URGENT
+sink: lost signal 964 class URGENT
+sink: lost signal 965 class URGENT
+sink: lost signal 966 class URGENT
+sink: lost signal 967 class URGENT
+sink: lost signal 968 class URGENT
+sink: lost signal 969 class URGENT
+sink: lost signal 970 class URGENT
+sink: lost signal 971 class URGENT
+sink: lost signal 972 class URGENT
+sink: closed 942 signals 31..972, lost 581, dropped 0, open 0, took 17491008 ns
+sink: laser spot 12 fired (x -400 um, y 0 um)
+sink: laser spot 13 fired (x 0 um, y 0 um)
+sink: laser spot 14 fired (x 400 um, y 0 um)
+sink: laser spot 15 fired (x 800 um, y 0 um)
+sink: laser spot 16 fired (x -800 um, y -400 um)
+sink: laser spot 17 fired (x -400 um, y -400 um)
+sink: lost signal 973 class URGENT
+sink: lost signal 974 class URGENT
+sink: lost signal 975 class URGENT
+sink: lost signal 976 class URGENT
+sink: lost signal 977 class URGENT
+sink: lost signal 978 class URGENT
+sink: lost signal 979 class URGENT
+sink: lost signal 980 class URGENT
+sink: lost signal 981 class URGENT
+sink: lost signal 982 class URGENT
+sink: lost signal 983 class URGENT
+sink: lost signal 984 class URGENT
+sink: lost signal 985 class URGENT
+sink: lost signal 986 class URGENT
+sink: lost signal 987 class URGENT
+sink: lost signal 988 class URGENT
+sink: lost signal 989 class URGENT
+sink: lost signal 990 class URGENT
+sink: lost signal 991 class URGENT
+sink: lost signal 992 class URGENT
+sink: lost signal 993 class URGENT
+sink: lost signal 994 class URGENT
+sink: lost signal 995 class URGENT
+sink: lost signal 996 class URGENT
+sink: lost signal 997 class URGENT
+sink: lost signal 998 class URGENT
+sink: lost signal 999 class URGENT
+sink: lost signal 1000 class URGENT
+sink: lost signal 1001 class URGENT
+sink: lost signal 1002 class URGENT
+sink: lost signal 1003 class URGENT
+sink: lost signal 1004 class URGENT
+sink: lost signal 1005 class URGENT
+sink: lost signal 1006 class URGENT
+sink: lost signal 1007 class URGENT
+sink: lost signal 1008 class URGENT
+sink: lost signal 1009 class URGENT
+sink: lost signal 1010 class URGENT
+sink: lost signal 1011 class URGENT
+sink: lost signal 1012 class URGENT
+sink: lost signal 1013 class URGENT
+sink: lost signal 1014 class URGENT
+sink: lost signal 1015 class URGENT
+sink: lost signal 1016 class URGENT
+sink: lost signal 1017 class URGENT
+sink: lost signal 1018 class URGENT
+sink: lost signal 1019 class URGENT
+sink: lost signal 1020 class URGENT
+sink: lost signal 1021 class URGENT
+sink: lost signal 1022 class URGENT
+sink: lost signal 1023 class URGENT
+sink: lost signal 1024 class URGENT
+sink: lost signal 1025 class URGENT
+sink: lost signal 1026 class URGENT
+sink: lost signal 1027 class URGENT
+sink: lost signal 1028 class URGENT
+sink: lost signal 1029 class URGENT
+sink: lost signal 1030 class URGENT
+sink: lost signal 1031 class URGENT
+sink: lost signal 1032 class URGENT
+sink: lost signal 1033 class URGENT
+sink: lost signal 1034 class URGENT
+sink: lost signal 1035 class URGENT
+sink: lost signal 1036 class URGENT
+sink: lost signal 1037 class URGENT
+sink: lost signal 1038 class URGENT
+sink: lost signal 1039 class URGENT
+sink: lost signal 1040 class URGENT
+sink: lost signal 1041 class URGENT
+sink: lost signal 1042 class URGENT
+sink: lost signal 1043 class URGENT
+sink: lost signal 1044 class URGENT
+sink: lost signal 1045 class URGENT
+sink: lost signal 1046 class URGENT
+sink: lost signal 1047 class URGENT
+sink: lost signal 1048 class URGENT
+sink: lost signal 1049 class URGENT
+sink: lost signal 1050 class URGENT
+sink: lost signal 1051 class URGENT
+sink: lost signal 1052 class URGENT
+sink: lost signal 1053 class URGENT
+sink: lost signal 1054 class URGENT
+sink: lost signal 1055 class URGENT
+sink: lost signal 1056 class URGENT
+sink: lost signal 1057 class URGENT
+sink: lost signal 1058 class URGENT
+sink: lost signal 1059 class URGENT
+sink: lost signal 1060 class URGENT
+sink: lost signal 1061 class URGENT
+sink: lost signal 1062 class URGENT
+sink: lost signal 1063 class URGENT
+sink: lost signal 1064 class URGENT
+sink: lost signal 1065 class URGENT
+sink: lost signal 1066 class URGENT
+sink: lost signal 1067 class URGENT
+sink: lost signal 1068 class URGENT
+sink: lost signal 1069 class URGENT
+sink: lost signal 1070 class URGENT
+sink: lost signal 1071 class URGENT
+sink: lost signal 1072 class URGENT
+sink: lost signal 1073 class URGENT
+sink: lost signal 1074 class URGENT
+sink: lost signal 1075 class URGENT
+sink: lost signal 1076 class URGENT
+sink: lost signal 1077 class URGENT
+sink: lost signal 1078 class URGENT
+sink: lost signal 1079 class URGENT
+sink: lost signal 1080 class URGENT
+sink: lost signal 1081 class URGENT
+sink: lost signal 1082 class URGENT
+sink: lost signal 1083 class URGENT
+sink: lost signal 1084 class URGENT
+sink: lost signal 1085 class URGENT
+sink: lost signal 1086 class URGENT
+sink: lost signal 1087 class URGENT
+sink: lost signal 1088 class URGENT
+sink: lost signal 1089 class URGENT
+sink: lost signal 1090 class URGENT
+sink: lost signal 1091 class URGENT
+sink: lost signal 1092 class URGENT
+sink: lost signal 1093 class URGENT
+sink: lost signal 1094 class URGENT
+sink: lost signal 1095 class URGENT
+sink: lost signal 1096 class BACKGROUND
+sink: lost signal 1097 class URGENT
+sink: lost signal 1098 class URGENT
+sink: lost signal 1099 class URGENT
+sink: lost signal 1100 class URGENT
+sink: lost signal 1101 class URGENT
+sink: lost signal 1102 class URGENT
+sink: lost signal 1103 class URGENT
+sink: lost signal 1104 class URGENT
+sink: lost signal 1105 class URGENT
+sink: lost signal 1106 class URGENT
+sink: lost signal 1107 class URGENT
+sink: lost signal 1108 class URGENT
+sink: lost signal 1109 class URGENT
+sink: lost signal 1110 class URGENT
+sink: lost signal 1111 class URGENT
+sink: lost signal 1112 class URGENT
+sink: lost signal 1113 class URGENT
+sink: lost signal 1114 class URGENT
+sink: lost signal 1115 class URGENT
+sink: lost signal 1116 class URGENT
+sink: lost signal 1117 class URGENT
+sink: lost signal 1118 class URGENT
+sink: lost signal 1119 class URGENT
+sink: lost signal 1120 class URGENT
+sink: lost signal 1121 class URGENT
+sink: lost signal 1122 class URGENT
+sink: lost signal 1123 class URGENT
+sink: lost signal 1124 class URGENT
+sink: lost signal 1125 class URGENT
+sink: lost signal 1126 class URGENT
+sink: lost signal 1127 class URGENT
+sink: lost signal 1128 class URGENT
+sink: lost signal 1129 class URGENT
+sink: lost signal 1130 class URGENT
+sink: lost signal 1131 class URGENT
+sink: lost signal 1132 class URGENT
+sink: lost signal 1133 class URGENT
+sink: lost signal 1134 class URGENT
+sink: lost signal 1135 class URGENT
+sink: lost signal 1136 class URGENT
+sink: lost signal 1137 class URGENT
+sink: closed 165 signals 973..1137, lost 165, dropped 0, open 0, took 5282992 ns
+sink: laser spot 18 fired (x 0 um, y -400 um)
+sink: laser held before spot 19: eye moving fast, expected miss 51.9 um (limit 50 um), 15112 um/s
+sink: laser resumed at spot 19
+sink: laser first pulse after the hold: spot 19 at_ns 38786888992, newest eye sample issued_ns 38785602992 arrived_ns 38786128000
+sink: laser spot 19 fired (x 400 um, y -400 um)
+sink: laser spot 20 fired (x 800 um, y -400 um)
+sink: laser spot 21 fired (x -800 um, y -800 um)
+sink: laser spot 22 fired (x -400 um, y -800 um)
+sink: lost signal 1138 class URGENT
+sink: lost signal 1139 class URGENT
+sink: lost signal 1140 class URGENT
+sink: lost signal 1141 class URGENT
+sink: lost signal 1142 class URGENT
+sink: lost signal 1143 class URGENT
+sink: lost signal 1144 class URGENT
+sink: lost signal 1145 class URGENT
+sink: lost signal 1146 class URGENT
+sink: lost signal 1147 class URGENT
+sink: lost signal 1148 class URGENT
+sink: lost signal 1149 class URGENT
+sink: lost signal 1150 class URGENT
+sink: lost signal 1151 class URGENT
+sink: lost signal 1152 class URGENT
+sink: lost signal 1153 class URGENT
+sink: lost signal 1154 class URGENT
+sink: lost signal 1155 class URGENT
+sink: lost signal 1156 class URGENT
+sink: lost signal 1157 class URGENT
+sink: lost signal 1158 class URGENT
+sink: lost signal 1159 class URGENT
+sink: lost signal 1160 class URGENT
+sink: lost signal 1161 class URGENT
+sink: lost signal 1162 class URGENT
+sink: lost signal 1163 class URGENT
+sink: lost signal 1164 class URGENT
+sink: lost signal 1165 class URGENT
+sink: lost signal 1166 class URGENT
+sink: lost signal 1167 class URGENT
+sink: lost signal 1168 class URGENT
+sink: lost signal 1169 class URGENT
+sink: lost signal 1170 class URGENT
+sink: lost signal 1171 class URGENT
+sink: lost signal 1172 class URGENT
+sink: lost signal 1173 class URGENT
+sink: lost signal 1174 class URGENT
+sink: lost signal 1175 class URGENT
+sink: lost signal 1176 class URGENT
+sink: lost signal 1177 class URGENT
+sink: lost signal 1178 class URGENT
+sink: lost signal 1179 class URGENT
+sink: lost signal 1180 class URGENT
+sink: lost signal 1181 class URGENT
+sink: lost signal 1182 class URGENT
+sink: lost signal 1183 class URGENT
+sink: lost signal 1184 class URGENT
+sink: lost signal 1185 class URGENT
+sink: lost signal 1186 class URGENT
+sink: lost signal 1187 class URGENT
+sink: lost signal 1188 class URGENT
+sink: lost signal 1189 class URGENT
+sink: lost signal 1190 class URGENT
+sink: lost signal 1191 class URGENT
+sink: lost signal 1192 class URGENT
+sink: lost signal 1193 class URGENT
+sink: lost signal 1194 class URGENT
+sink: lost signal 1195 class URGENT
+sink: lost signal 1196 class URGENT
+sink: lost signal 1197 class URGENT
+sink: lost signal 1198 class URGENT
+sink: lost signal 1199 class URGENT
+sink: lost signal 1200 class URGENT
+sink: lost signal 1201 class URGENT
+sink: lost signal 1202 class URGENT
+sink: lost signal 1203 class URGENT
+sink: lost signal 1204 class URGENT
+sink: lost signal 1205 class URGENT
+sink: lost signal 1206 class URGENT
+sink: lost signal 1207 class URGENT
+sink: lost signal 1208 class URGENT
+sink: lost signal 1209 class URGENT
+sink: lost signal 1210 class URGENT
+sink: lost signal 1211 class URGENT
+sink: lost signal 1212 class URGENT
+sink: lost signal 1213 class URGENT
+sink: lost signal 1214 class URGENT
+sink: lost signal 1215 class URGENT
+sink: lost signal 1216 class URGENT
+sink: lost signal 1217 class URGENT
+sink: lost signal 1218 class URGENT
+sink: lost signal 1219 class URGENT
+sink: lost signal 1220 class URGENT
+sink: lost signal 1221 class URGENT
+sink: lost signal 1222 class URGENT
+sink: lost signal 1223 class URGENT
+sink: lost signal 1224 class URGENT
+sink: lost signal 1225 class URGENT
+sink: lost signal 1226 class URGENT
+sink: lost signal 1227 class URGENT
+sink: lost signal 1228 class URGENT
+sink: lost signal 1229 class URGENT
+sink: lost signal 1230 class URGENT
+sink: lost signal 1231 class URGENT
+sink: lost signal 1232 class URGENT
+sink: lost signal 1233 class URGENT
+sink: lost signal 1234 class URGENT
+sink: lost signal 1235 class URGENT
+sink: lost signal 1236 class URGENT
+sink: lost signal 1237 class URGENT
+sink: lost signal 1238 class URGENT
+sink: lost signal 1239 class URGENT
+sink: lost signal 1240 class URGENT
+sink: lost signal 1241 class URGENT
+sink: lost signal 1242 class URGENT
+sink: lost signal 1243 class URGENT
+sink: lost signal 1244 class URGENT
+sink: lost signal 1245 class URGENT
+sink: lost signal 1246 class URGENT
+sink: lost signal 1247 class URGENT
+sink: lost signal 1248 class URGENT
+sink: lost signal 1249 class URGENT
+sink: lost signal 1250 class URGENT
+sink: lost signal 1251 class URGENT
+sink: lost signal 1252 class URGENT
+sink: lost signal 1253 class URGENT
+sink: lost signal 1254 class URGENT
+sink: lost signal 1255 class URGENT
+sink: lost signal 1256 class URGENT
+sink: lost signal 1257 class URGENT
+sink: lost signal 1258 class URGENT
+sink: lost signal 1259 class URGENT
+sink: lost signal 1260 class URGENT
+sink: lost signal 1261 class URGENT
+sink: lost signal 1262 class URGENT
+sink: lost signal 1263 class URGENT
+sink: lost signal 1264 class URGENT
+sink: lost signal 1265 class URGENT
+sink: lost signal 1266 class URGENT
+sink: lost signal 1267 class URGENT
+sink: lost signal 1268 class URGENT
+sink: lost signal 1269 class URGENT
+sink: lost signal 1270 class URGENT
+sink: lost signal 1271 class URGENT
+sink: lost signal 1272 class URGENT
+sink: lost signal 1273 class URGENT
+sink: lost signal 1274 class URGENT
+sink: lost signal 1275 class URGENT
+sink: lost signal 1276 class URGENT
+sink: lost signal 1277 class URGENT
+sink: lost signal 1278 class URGENT
+sink: lost signal 1279 class URGENT
+sink: lost signal 1280 class URGENT
+sink: lost signal 1281 class URGENT
+sink: closed 144 signals 1138..1281, lost 144, dropped 0, open 0, took 4085008 ns
+sink: laser spot 23 fired (x 0 um, y -800 um)
+sink: laser spot 24 fired (x 400 um, y -800 um)
+sink: laser spot 25 fired (x 800 um, y -800 um)
+sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; no eye movement reached the sink
+sink: laser pulses limit_ns 31000000 01:35795272992-35815272992 02:35847432000-35867432000 03:35903298992-35923298992 04:35955284992-35975284992 05:36007706000-36027706000 06:36058514000-36078514000 07:36110732000-36130732000 08:36160916992-36180916992 09:36211276000-36231276000 10:36261866992-36281866992 11:36357294992-36377294992 12:38419026992-38439026992 13:38472992000-38492992000 14:38523034000-38543034000 15:38574726000-38594726000 16:38626982000-38646982000 17:38677128000-38697128000 18:38734074000-38754074000 19:38786888992-38806888992 20:38837302000-38857302000 21:38889534000-38909534000 22:38943584000-38963584000 23:38997170000-39017170000 24:39049280992-39069280992 25:39099600000-39119600000
+sink: laser allowed limit_ns 31000000 1:35795272992-36410642992 2:38419026992-38783252992 3:38786888992-39123518000
+sink: laser aim 01: 35795272992:0,0 35796998000:1,0 35799186992:2,-1 35800356000:2,-3 35801526992:2,-2 35802620992:2,-2 35804006000:2,-2 35806616992:2,-1 35809452000:5,-1 35809812992:5,-1 35810534992:5,-1 35812012000:7,-3 35815102000:5,-3
+sink: laser aim 02: 35847432000:17,-3 35848356000:16,-4 35850976000:17,-5 35851328992:17,-5 35852226992:16,-5 35853000000:15,-5 35854840992:16,-5 35855194000:16,-5 35856156000:17,-4 35856904000:18,-3 35858778000:19,-4 35859128000:20,-4 35860084000:20,-4 35861394000:20,-5 35861770992:20,-6 35862652000:20,-6 35865220000:20,-6 35865570992:20,-6 35866578992:20,-6
+sink: laser aim 03: 35903298992:31,-8 35904774000:31,-8 35906066000:31,-7 35906812992:31,-6 35908708000:33,-7 35909122992:34,-7 35910056000:34,-7 35910796992:35,-7 35912708000:35,-8 35913104000:35,-8 35914106992:35,-9 35914778992:35,-10 35916672000:35,-8 35917068992:35,-8 35917994992:35,-8 35918742000:35,-8 35920796000:38,-7 35922186992:37,-7 35922784992:39,-9 35923086992:39,-9
+sink: laser aim 04: 35955284992:46,-10 35956190992:46,-10 35956886000:46,-10 35958812992:48,-10 35959218992:49,-10 35960156992:49,-10 35961482000:50,-11 35961888000:51,-12 35962746992:50,-11 35964056992:50,-12 35964754992:50,-13 35966700992:49,-11 35967104000:49,-11 35969274992:50,-10 35969676992:50,-10 35970594992:51,-10 35971924000:53,-10 35972328000:53,-10 35975140992:54,-12
+sink: laser aim 05: 36007706000:63,-12 36008570992:63,-12 36011236992:64,-13 36012492992:65,-14 36012950000:66,-15 36015124992:64,-15 36016412992:64,-13 36017114000:64,-13 36019174992:65,-13 36020424992:66,-13 36021710000:67,-13 36022126000:68,-13 36023026000:68,-14 36024348992:68,-15 36026952000:68,-15
+sink: laser aim 06: 36058514000:94,54 36060876000:101,71 36061798992:99,80 36062118992:99,83 36063258992:104,87 36064578992:106,94 36065882992:106,102 36066268992:107,105 36068450992:110,115 36071198992:111,121 36071578000:112,122 36072344000:112,119 36074900992:111,118 36075276992:111,118 36076172992:110,118 36076898000:109,118
+sink: laser aim 07: 36110732000:102,122 36112958992:100,121 36114254000:99,120 36114634000:98,119 36116630000:97,121 36117010000:96,121 36117958000:97,122 36120604992:97,123 36122042000:97,123 36123092000:97,123 36123418992:97,123 36124442992:97,122 36126966992:95,121 36127374000:94,121 36128302000:94,121 36128966992:93,121
+sink: laser aim 08: 36160916992:86,125 36161828992:86,123 36163066992:85,124 36164388000:84,124 36164792000:83,124 36166860992:81,124 36167266000:81,124 36168160000:82,125 36170778992:82,126 36171184000:82,126 36172032000:82,126 36172698992:82,126 36174628992:82,125 36176038992:81,125 36176444000:80,125 36178574000:79,125
+sink: laser aim 09: 36211276000:78,135 36212094992:78,135 36212812000:78,135 36214788000:77,135 36215148000:77,135 36217312000:76,137 36217716992:76,138 36218600000:76,138 36221346000:77,139 36222688992:77,139 36224022992:77,139 36224688000:77,139 36225012992:77,139 36226212992:77,139 36228810992:74,140 36229254000:74,140 36230164000:75,141
+sink: laser aim 10: 36261866992:82,118 36262772000:84,107 36265414000:92,70 36265852992:93,64 36265928000:93,63 36266764992:96,52 36269286992:104,17 36269730000:105,11 36270638000:109,1 36271962000:113,-12 36272412000:115,-17 36274510000:117,-30 36275152000:119,-35 36277138000:116,-31 36278438000:114,-30 36278884000:114,-30 36281190000:115,-27
+sink: laser aim 11: 36357294992:109,-4 36359064000:110,-5 36360440992:110,-5 36361514000:110,-5 36361864000:110,-5 36362804992:110,-5 36364132000:109,-5 36364874992:108,-5 36366842000:108,-4 36367238000:108,-4 36368070992:108,-3 36368848000:108,-2 36370880000:108,-1 36372866000:110,-1 36373296000:110,-1 36374740992:109,-1 36377212992:108,-1
+sink: laser aim 12: 38419026992:1184,387 38421192992:1185,387 38422748992:1194,387 38423902992:1187,384 38425184992:1187,383 38425568992:1187,383 38427296000:1186,383 38428630992:1185,383 38430234000:1185,383 38430778000:1185,383
+sink: laser aim 13: 38472992000:1189,370 38475192000:1190,368 38475540992:1190,368 38476250000:1189,369 38478834000:1188,368 38479184000:1188,368 38480148000:1188,368 38481680000:1188,370 38482028992:1188,370 38482838992:1189,369 38484098000:1190,368 38486726000:1191,366 38487086000:1191,365 38489086992:1190,365 38490380000:1189,364 38491118992:1188,363 38492980000:1189,365
+sink: laser aim 14: 38523034000:1002,464 38524828000:1002,462 38526132992:1002,461 38526876992:1002,460 38528730000:1001,461 38529102000:1001,461 38530064992:1001,461 38532636992:1002,461 38532990992:1002,461 38535234992:1003,460 38535586000:1003,460 38536560000:1003,459 38539070992:1003,457 38539422000:1003,456 38540412000:1002,457 38541708992:1002,457 38542060000:1002,457
+sink: laser aim 15: 38574726000:1011,456 38576710992:1009,457 38577098000:1009,457 38579272992:1009,458 38580610000:1009,459 38582072992:1011,459 38583076000:1010,459 38583396000:1010,459 38584556000:1013,460 38587124992:1013,459 38587530992:1013,459 38588412000:1013,459 38591046000:1012,459 38591448992:1012,459 38592344000:1012,461 38593014000:1012,461
+sink: laser aim 16: 38626982000:1021,465 38628976000:1022,465 38629416992:1022,465 38630328992:1022,466 38630986000:1022,467 38632934992:1023,469 38633376000:1023,469 38634252992:1024,468 38634886992:1025,468 38636882000:1026,467 38637318992:1027,467 38638194992:1026,467 38638832000:1026,467 38641016000:1025,467 38642084992:1025,467 38643286000:1025,468 38644660992:1027,470 38645010000:1027,470 38646800992:1028,470
+sink: laser aim 17: 38677128000:1035,472 38679230000:1035,473 38680578992:1035,474 38682046992:1035,476 38683118992:1042,475 38683464992:1044,475 38684354992:1037,475 38686824992:1038,475 38687226992:1038,475 38688134000:1039,474 38688730992:1040,473 38690752992:1038,475 38691156992:1038,475 38693238992:1038,476 38693642992:1038,476 38694620992:1039,477
+sink: laser aim 18: 38734074000:1039,482 38735082992:1036,482 38736364000:1036,482 38738692992:1035,481 38739038992:1035,481 38739970992:1034,481 38741276000:1033,482 38742564000:1032,482 38742894992:1031,482 38745156000:1032,484 38745494992:1032,485 38746458992:1032,484 38747818992:1033,484 38748596992:1034,484 38750458992:1032,483 38751792000:1031,483 38752134000:1030,483
+sink: laser aim 19: 38786888992:908,374 38788766992:898,365 38789080992:896,363 38790050992:895,363 38790834992:892,361 38792686992:895,365 38793066000:894,365 38795270000:895,367 38795652000:895,368 38796594000:895,367 38797882992:895,367 38798600992:895,367 38800532000:895,366 38801980992:893,366 38802906992:887,366 38803204992:886,366 38804370992:892,367
+sink: laser aim 20: 38837302000:890,367 38838142992:889,367 38838826992:889,366 38840944992:888,366 38841932992:888,373 38842252000:888,374 38843330992:888,367 38844690992:889,367 38845974000:889,367 38846378000:889,367 38848530992:891,366 38849874000:891,365 38850278000:891,364 38852436992:891,364 38852852992:891,364 38855016000:890,364 38856328000:891,364 38856730000:892,364
+sink: laser aim 21: 38889534000:898,354 38890418000:898,355 38891084000:898,355 38893042992:898,356 38893478992:898,356 38894342000:898,356 38894974992:898,356 38896968000:900,356 38897406992:901,356 38898356000:902,354 38898914000:902,354 38901124992:901,352 38902600000:901,353 38903348000:901,350 38903692992:901,350 38904830000:900,353 38907378992:901,353 38907818000:901,353 38908714000:902,353
+sink: laser aim 22: 38943584000:908,344 38944704992:908,345 38946038992:909,345 38946722992:910,345 38948614000:911,343 38948980000:912,342 38949996992:911,342 38950736992:911,341 38952480992:910,341 38953860000:910,341 38954204992:910,341 38956482992:911,342 38959154992:912,342 38959564992:912,342 38960522992:913,341 38961926992:913,339 38962920000:913,340 38963204000:913,340
+sink: laser aim 23: 38997170000:921,333 38997902992:920,332 39000482000:921,331 39001824000:921,330 39002162000:921,329 39004318000:920,330 39005102000:920,330 39006920992:921,331 39008232992:922,331 39008564000:923,331 39010848000:922,329 39012100000:922,328 39012432000:922,327 39014006000:922,327 39014342000:922,327 39015872000:919,327 39016218000:919,327
+sink: laser aim 24: 39049280992:901,306 39050290000:894,303 39051034992:890,301 39052940000:877,294 39053324992:875,293 39054218992:870,290 39054934992:865,288 39056810992:856,283 39057194992:854,282 39057942992:852,282 39058668000:848,281 39060624000:844,276 39062020000:843,272 39062948992:844,274 39063264000:844,274 39064402000:842,272 39066958000:841,272 39067346000:841,272 39068270000:841,273
+sink: laser aim 25: 39099600000:841,262 39100586992:840,262 39101984992:838,262 39102888000:839,255 39103166992:839,253 39104490000:838,261 39105818000:838,262 39106128992:838,263 39108288000:839,262 39109078992:840,262 39110910000:840,260 39112212992:840,259 39112588992:840,258 39114814000:838,258 39116130000:838,258 39116508000:838,258 39118510000:837,258 39118890992:837,258
+sink: laser aim updates not kept 0 (at most 32 per spot), lost from the receive thread 0
+sink: lost signal 1282 class URGENT
+sink: lost signal 1283 class URGENT
+sink: lost signal 1284 class URGENT
+sink: lost signal 1285 class URGENT
+sink: lost signal 1286 class URGENT
+sink: lost signal 1287 class URGENT
+sink: lost signal 1288 class URGENT
+sink: lost signal 1289 class URGENT
+sink: lost signal 1290 class URGENT
+sink: lost signal 1291 class URGENT
+sink: lost signal 1292 class URGENT
+sink: lost signal 1293 class URGENT
+sink: lost signal 1294 class URGENT
+sink: lost signal 1295 class URGENT
+sink: lost signal 1296 class URGENT
+sink: lost signal 1297 class URGENT
+sink: lost signal 1298 class URGENT
+sink: lost signal 1299 class URGENT
+sink: lost signal 1300 class URGENT
+sink: lost signal 1301 class URGENT
+sink: lost signal 1302 class URGENT
+sink: lost signal 1303 class URGENT
+sink: lost signal 1304 class URGENT
+sink: lost signal 1305 class URGENT
+sink: lost signal 1306 class URGENT
+sink: lost signal 1307 class URGENT
+sink: lost signal 1308 class URGENT
+sink: lost signal 1309 class URGENT
+sink: lost signal 1310 class URGENT
+sink: lost signal 1311 class URGENT
+sink: lost signal 1312 class URGENT
+sink: lost signal 1313 class URGENT
+sink: lost signal 1314 class URGENT
+sink: lost signal 1315 class URGENT
+sink: lost signal 1316 class URGENT
+sink: lost signal 1317 class URGENT
+sink: lost signal 1318 class URGENT
+sink: lost signal 1319 class URGENT
+sink: lost signal 1320 class URGENT
+sink: lost signal 1321 class URGENT
+sink: lost signal 1322 class URGENT
+sink: lost signal 1323 class URGENT
+sink: lost signal 1324 class URGENT
+sink: lost signal 1325 class URGENT
+sink: lost signal 1326 class URGENT
+sink: lost signal 1327 class URGENT
+sink: lost signal 1328 class URGENT
+sink: lost signal 1329 class URGENT
+sink: lost signal 1330 class URGENT
+sink: lost signal 1331 class URGENT
+sink: lost signal 1332 class URGENT
+sink: lost signal 1333 class URGENT
+sink: lost signal 1334 class URGENT
+sink: lost signal 1335 class URGENT
+sink: lost signal 1336 class URGENT
+sink: lost signal 1337 class URGENT
+sink: lost signal 1338 class URGENT
+sink: lost signal 1339 class URGENT
+sink: lost signal 1340 class URGENT
+sink: lost signal 1341 class URGENT
+sink: lost signal 1342 class URGENT
+sink: lost signal 1343 class URGENT
+sink: lost signal 1344 class URGENT
+sink: lost signal 1345 class URGENT
+sink: lost signal 1346 class URGENT
+sink: lost signal 1347 class URGENT
+sink: lost signal 1348 class URGENT
+sink: lost signal 1349 class URGENT
+sink: lost signal 1350 class URGENT
+sink: lost signal 1351 class URGENT
+sink: lost signal 1352 class URGENT
+sink: lost signal 1353 class URGENT
+sink: lost signal 1354 class URGENT
+sink: lost signal 1355 class URGENT
+sink: lost signal 1356 class URGENT
+sink: lost signal 1357 class URGENT
+sink: lost signal 1358 class URGENT
+sink: lost signal 1359 class URGENT
+sink: lost signal 1360 class URGENT
+sink: lost signal 1361 class URGENT
+sink: lost signal 1362 class URGENT
+sink: lost signal 1363 class URGENT
+sink: lost signal 1364 class URGENT
+sink: lost signal 1365 class URGENT
+sink: lost signal 1366 class URGENT
+sink: lost signal 1367 class URGENT
+sink: lost signal 1368 class URGENT
+sink: lost signal 1369 class URGENT
+sink: lost signal 1370 class URGENT
+sink: lost signal 1371 class URGENT
+sink: lost signal 1372 class BACKGROUND
+sink: lost signal 1373 class URGENT
+sink: lost signal 1374 class URGENT
+sink: lost signal 1375 class URGENT
+sink: lost signal 1376 class URGENT
+sink: lost signal 1377 class URGENT
+sink: lost signal 1378 class URGENT
+sink: lost signal 1379 class URGENT
+sink: lost signal 1380 class URGENT
+sink: lost signal 1381 class URGENT
+sink: lost signal 1382 class URGENT
+sink: lost signal 1383 class URGENT
+sink: lost signal 1384 class URGENT
+sink: lost signal 1385 class URGENT
+sink: lost signal 1386 class URGENT
+sink: lost signal 1387 class URGENT
+sink: lost signal 1388 class URGENT
+sink: lost signal 1389 class URGENT
+sink: lost signal 1390 class URGENT
+sink: lost signal 1391 class URGENT
+sink: lost signal 1392 class URGENT
+sink: lost signal 1393 class URGENT
+sink: lost signal 1394 class URGENT
+sink: lost signal 1395 class URGENT
+sink: lost signal 1396 class COMMAND
+sink: lost signal 1397 class URGENT
+sink: lost signal 1398 class URGENT
+sink: lost signal 1399 class URGENT
+sink: lost signal 1400 class URGENT
+sink: lost signal 1401 class URGENT
+sink: lost signal 1402 class URGENT
+sink: lost signal 1403 class URGENT
+sink: lost signal 1404 class URGENT
+sink: lost signal 1405 class URGENT
+sink: lost signal 1406 class URGENT
+sink: lost signal 1407 class URGENT
+sink: lost signal 1408 class URGENT
+sink: lost signal 1409 class URGENT
+sink: lost signal 1410 class URGENT
+sink: lost signal 1411 class URGENT
+sink: lost signal 1412 class URGENT
+sink: lost signal 1413 class URGENT
+sink: lost signal 1414 class URGENT
+sink: lost signal 1415 class URGENT
+sink: lost signal 1416 class URGENT
+sink: lost signal 1417 class URGENT
+sink: lost signal 1418 class URGENT
+sink: lost signal 1419 class URGENT
+sink: lost signal 1420 class URGENT
+sink: lost signal 1421 class URGENT
+sink: lost signal 1422 class URGENT
+sink: lost signal 1423 class URGENT
+sink: lost signal 1424 class URGENT
+sink: lost signal 1425 class URGENT
+sink: lost signal 1426 class URGENT
+sink: lost signal 1427 class URGENT
+sink: lost signal 1428 class URGENT
+sink: closed 147 signals 1282..1428, lost 147, dropped 0, open 0, took 3428000 ns
+sink: lost signal 1429 class URGENT
+sink: lost signal 1430 class URGENT
+sink: lost signal 1431 class URGENT
+sink: lost signal 1432 class URGENT
+sink: lost signal 1433 class URGENT
+sink: lost signal 1434 class URGENT
+sink: lost signal 1435 class URGENT
+sink: lost signal 1436 class URGENT
+sink: lost signal 1437 class URGENT
+sink: lost signal 1438 class URGENT
+sink: lost signal 1439 class URGENT
+sink: lost signal 1440 class URGENT
+sink: lost signal 1441 class URGENT
+sink: lost signal 1442 class URGENT
+sink: lost signal 1443 class URGENT
+sink: lost signal 1444 class URGENT
+sink: lost signal 1445 class URGENT
+sink: lost signal 1446 class URGENT
+sink: lost signal 1447 class URGENT
+sink: lost signal 1448 class URGENT
+sink: lost signal 1449 class URGENT
+sink: lost signal 1450 class URGENT
+sink: lost signal 1451 class URGENT
+sink: lost signal 1452 class URGENT
+sink: lost signal 1453 class URGENT
+sink: lost signal 1454 class URGENT
+sink: lost signal 1455 class URGENT
+sink: lost signal 1456 class URGENT
+sink: lost signal 1457 class URGENT
+sink: lost signal 1458 class URGENT
+sink: lost signal 1459 class URGENT
+sink: lost signal 1460 class URGENT
+sink: lost signal 1461 class URGENT
+sink: lost signal 1462 class URGENT
+sink: lost signal 1463 class URGENT
+sink: lost signal 1464 class URGENT
+sink: lost signal 1465 class URGENT
+sink: lost signal 1466 class URGENT
+sink: lost signal 1467 class URGENT
+sink: lost signal 1468 class URGENT
+sink: lost signal 1469 class URGENT
+sink: lost signal 1470 class URGENT
+sink: lost signal 1471 class URGENT
+sink: lost signal 1472 class URGENT
+sink: lost signal 1473 class URGENT
+sink: lost signal 1474 class URGENT
+sink: lost signal 1475 class URGENT
+sink: lost signal 1476 class URGENT
+sink: lost signal 1477 class URGENT
+sink: lost signal 1478 class URGENT
+sink: lost signal 1479 class URGENT
+sink: lost signal 1480 class URGENT
+sink: lost signal 1481 class URGENT
+sink: lost signal 1482 class URGENT
+sink: lost signal 1483 class URGENT
+sink: lost signal 1484 class URGENT
+sink: lost signal 1485 class URGENT
+sink: lost signal 1486 class URGENT
+sink: lost signal 1487 class URGENT
+sink: lost signal 1488 class URGENT
+sink: lost signal 1489 class URGENT
+sink: lost signal 1490 class URGENT
+sink: lost signal 1491 class URGENT
+sink: lost signal 1492 class URGENT
+sink: lost signal 1493 class URGENT
+sink: lost signal 1494 class URGENT
+sink: lost signal 1495 class URGENT
+sink: lost signal 1496 class URGENT
+sink: lost signal 1497 class URGENT
+sink: lost signal 1498 class URGENT
+sink: lost signal 1499 class URGENT
+sink: lost signal 1500 class URGENT
+sink: lost signal 1501 class URGENT
+sink: lost signal 1502 class URGENT
+sink: lost signal 1503 class URGENT
+sink: lost signal 1504 class URGENT
+sink: lost signal 1505 class URGENT
+sink: lost signal 1506 class URGENT
+sink: lost signal 1507 class URGENT
+sink: lost signal 1508 class URGENT
+sink: lost signal 1509 class URGENT
+sink: lost signal 1510 class URGENT
+sink: lost signal 1511 class URGENT
+sink: lost signal 1512 class URGENT
+sink: lost signal 1513 class URGENT
+sink: lost signal 1514 class URGENT
+sink: lost signal 1515 class URGENT
+sink: lost signal 1516 class URGENT
+sink: lost signal 1517 class URGENT
+sink: lost signal 1518 class URGENT
+sink: closed 141 signals 1429..1569, lost 90, dropped 0, open 0, took 6536992 ns
+sink: closed 146 signals 1570..1715, lost 0, dropped 0, open 0, took 188992 ns
+sink: summary URGENT received 867, on time 867, late 0, lost 1120, dropped 0
+sink: summary COMMAND received 7, on time 7, late 0, lost 3, dropped 0
+sink: summary BACKGROUND received 7, on time 7, late 0, lost 4, dropped 0
+sink: unaccounted 0
+sink: arm model steps 2549, period 2000000 ns, priority 15, step median 34 us, max 6668000 ns, over 1 ms 9, URGENT inside a step 9, person stops 0, state stops 1, stop reports 0
+sink: shutter timer: lead 2.000 ms, closed the shutter 2 times (0 before the laser pattern, silent_during 1, silent_after 1), at most 0.879 ms after its time, the newest URGENT at most 29.9 ms old (limit 31 ms), stale 0, re-arm failures 0
+sink: shutter timer closes laser_start_ns 35795272992 laser_done_ns 39123518000 last_urgent_issued_ns 39761594000 1:36410642992/36380770992 2:39791472992/39761594000
+sink: URGENT issued->arrived n 867 median 0.6 ms p99 9.5 ms max 17.4 ms (0.1 ms buckets)
+sink: arm-track start_ns 34822492992 step_ns 2000000 samples 1024 end full brake_ns 0 brake_by none stop_number 0 touch_ns 0
+sink: arm-track-um 0 199525 199026 198528 198029 197531 197032 196534 196035 195537 195038 194540 194041 193543 193044 192546 192047 191548 191050 190551 190053 189554 189056 188557 188058 187560 187061 186562 186064 185565 185067 184568 184069 183571 183072 182573 182075 181576 181077 180579 180080 179581 179083 178584 178085 177587 177088 176589 176091 175592 175093 174594 174096 173597 173098 172599 172101 171602 171103 170604 170106 169607 169108 168609 168111
+sink: arm-track-um 64 167612 167113 166614 166115 165617 165118 164619 164120 163621 163123 162624 162125 161626 161127 160628 160129 159631 159132 158633 158134 157635 157136 156637 156138 155640 155141 154642 154143 153644 153145 152646 152147 151648 151149 150650 150151 149653 149154 148655 148156 147657 147158 146659 146160 145661 145162 144663 144164 143665 143166 142667 142168 141669 141170 140671 140172 139673 139174 138675 138176 137677 137177 136678 136179
+sink: arm-track-um 128 135680 135181 134682 134183 133684 133185 132686 132187 131688 131188 130689 130190 129691 129192 128693 128194 127695 127195 126696 126197 125698 125199 124700 124200 123701 123202 122703 122204 121705 121205 120706 120207 119708 119209 118709 118210 117711 117212 116712 116213 115714 115215 114715 114216 113717 113218 112718 112219 111720 111221 110721 110222 109723 109223 108724 108225 107726 107226 106727 106228 105728 105229 104730 104230
+sink: arm-track-um 192 103731 103232 102732 102233 101733 101234 100735 100235 99736 99237 98737 98238 97738 97239 96740 96240 95741 95241 94742 94243 93743 93244 92744 92245 91745 91246 90746 90247 89748 89248 88749 88249 87750 87250 86751 86251 85752 85252 84753 84253 83754 83254 82755 82255 81756 81256 80757 80257 79758 79258 78758 78259 77759 77260 76760 76261 75761 75262 74762 74262 73763 73263 72764 72264
+sink: arm-track-um 256 71764 71265 70765 70266 69766 69266 68767 68267 67767 67268 66768 66269 65769 65269 64770 64270 63770 63271 62771 62271 61772 61272 60772 60273 59773 59273 58773 58274 57774 57274 56775 56275 55775 55275 54776 54276 53776 53277 52777 52277 51777 51278 50778 50278 49778 49279 48779 48279 47779 47279 46780 46280 45780 45280 44781 44281 43781 43281 42781 42282 41782 41282 40782 40282
+sink: arm-track-um 320 39783 39283 38783 38283 37783 37283 36784 36284 35784 35284 34784 34284 33784 33285 32785 32285 31785 31285 30785 30285 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 384 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 448 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 512 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 576 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 640 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 704 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 768 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 832 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 896 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+sink: arm-track-um 960 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073 30073
+late-check: stall probe from 33638 ms, stalls over 5 ms 0, worst 0 ns
+late-check: late URGENT 0: inside guest stalls 0, inside faults 0, outside 0
+late-check: late COMMAND 0: inside guest stalls 0, inside faults 0, outside 0
+late-check: late inside guest stalls whose stall time seen covers the lateness 0 of 0 (the rest are covered only with the probe period)
+late-check: late URGENT or COMMAND inside guest stalls 0, inside faults 0, outside 0
+--- laser ---
+sink: shutter timer at priority 30, fires 2.000 ms (two clock ticks) before the URGENT deadline of 31 ms, high resolution (tolerance 0.100 ms)
+sink: state INIT at 33711 ms
+sink: state NORMAL at 34652 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser started: 25 spots, 5 x 5, 400 um apart, pulse 20 ms, pause 30 ms
+sink: laser spot 01 fired (x -800 um, y 800 um)
+sink: laser spot 02 fired (x -400 um, y 800 um)
+sink: laser spot 03 fired (x 0 um, y 800 um)
+sink: laser spot 04 fired (x 400 um, y 800 um)
+sink: laser spot 05 fired (x 800 um, y 800 um)
+sink: laser spot 06 fired (x -800 um, y 400 um)
+sink: laser spot 07 fired (x -400 um, y 400 um)
+sink: laser spot 08 fired (x 0 um, y 400 um)
+sink: laser spot 09 fired (x 400 um, y 400 um)
+sink: laser spot 10 fired (x 800 um, y 400 um)
+sink: laser spot 11 fired (x -800 um, y 0 um)
+sink: laser held before spot 12: no word from the eye tracker for 29.9 ms (limit 31 ms), closed by the shutter timer
+sink: laser held before spot 12: eye moving fast, expected miss 53.7 um (limit 50 um), 1410 um/s
+sink: state SAFE at 37896 ms
+sink: laser held: network not normal
+sink: state RECOVERING at 38417 ms
+sink: arm at the treatment pose, 30.07 mm from the eye, at rest
+sink: laser resumed at spot 12
+sink: laser first pulse after the hold: spot 12 at_ns 38419026992, newest eye sample issued_ns 38417820992 arrived_ns 38418514992
+sink: state NORMAL at 38421 ms
+sink: laser spot 12 fired (x -400 um, y 0 um)
+sink: laser spot 13 fired (x 0 um, y 0 um)
+sink: laser spot 14 fired (x 400 um, y 0 um)
+sink: laser spot 15 fired (x 800 um, y 0 um)
+sink: laser spot 16 fired (x -800 um, y -400 um)
+sink: laser spot 17 fired (x -400 um, y -400 um)
+sink: laser spot 18 fired (x 0 um, y -400 um)
+sink: laser held before spot 19: eye moving fast, expected miss 51.9 um (limit 50 um), 15112 um/s
+sink: laser resumed at spot 19
+sink: laser first pulse after the hold: spot 19 at_ns 38786888992, newest eye sample issued_ns 38785602992 arrived_ns 38786128000
+sink: laser spot 19 fired (x 400 um, y -400 um)
+sink: laser spot 20 fired (x 800 um, y -400 um)
+sink: laser spot 21 fired (x -800 um, y -800 um)
+sink: laser spot 22 fired (x -400 um, y -800 um)
+sink: laser spot 23 fired (x 0 um, y -800 um)
+sink: laser spot 24 fired (x 400 um, y -800 um)
+sink: laser spot 25 fired (x 800 um, y -800 um)
+sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; no eye movement reached the sink
+sink: laser pulses limit_ns 31000000 01:35795272992-35815272992 02:35847432000-35867432000 03:35903298992-35923298992 04:35955284992-35975284992 05:36007706000-36027706000 06:36058514000-36078514000 07:36110732000-36130732000 08:36160916992-36180916992 09:36211276000-36231276000 10:36261866992-36281866992 11:36357294992-36377294992 12:38419026992-38439026992 13:38472992000-38492992000 14:38523034000-38543034000 15:38574726000-38594726000 16:38626982000-38646982000 17:38677128000-38697128000 18:38734074000-38754074000 19:38786888992-38806888992 20:38837302000-38857302000 21:38889534000-38909534000 22:38943584000-38963584000 23:38997170000-39017170000 24:39049280992-39069280992 25:39099600000-39119600000
+sink: laser allowed limit_ns 31000000 1:35795272992-36410642992 2:38419026992-38783252992 3:38786888992-39123518000
+sink: laser aim 01: 35795272992:0,0 35796998000:1,0 35799186992:2,-1 35800356000:2,-3 35801526992:2,-2 35802620992:2,-2 35804006000:2,-2 35806616992:2,-1 35809452000:5,-1 35809812992:5,-1 35810534992:5,-1 35812012000:7,-3 35815102000:5,-3
+sink: laser aim 02: 35847432000:17,-3 35848356000:16,-4 35850976000:17,-5 35851328992:17,-5 35852226992:16,-5 35853000000:15,-5 35854840992:16,-5 35855194000:16,-5 35856156000:17,-4 35856904000:18,-3 35858778000:19,-4 35859128000:20,-4 35860084000:20,-4 35861394000:20,-5 35861770992:20,-6 35862652000:20,-6 35865220000:20,-6 35865570992:20,-6 35866578992:20,-6
+sink: laser aim 03: 35903298992:31,-8 35904774000:31,-8 35906066000:31,-7 35906812992:31,-6 35908708000:33,-7 35909122992:34,-7 35910056000:34,-7 35910796992:35,-7 35912708000:35,-8 35913104000:35,-8 35914106992:35,-9 35914778992:35,-10 35916672000:35,-8 35917068992:35,-8 35917994992:35,-8 35918742000:35,-8 35920796000:38,-7 35922186992:37,-7 35922784992:39,-9 35923086992:39,-9
+sink: laser aim 04: 35955284992:46,-10 35956190992:46,-10 35956886000:46,-10 35958812992:48,-10 35959218992:49,-10 35960156992:49,-10 35961482000:50,-11 35961888000:51,-12 35962746992:50,-11 35964056992:50,-12 35964754992:50,-13 35966700992:49,-11 35967104000:49,-11 35969274992:50,-10 35969676992:50,-10 35970594992:51,-10 35971924000:53,-10 35972328000:53,-10 35975140992:54,-12
+sink: laser aim 05: 36007706000:63,-12 36008570992:63,-12 36011236992:64,-13 36012492992:65,-14 36012950000:66,-15 36015124992:64,-15 36016412992:64,-13 36017114000:64,-13 36019174992:65,-13 36020424992:66,-13 36021710000:67,-13 36022126000:68,-13 36023026000:68,-14 36024348992:68,-15 36026952000:68,-15
+sink: laser aim 06: 36058514000:94,54 36060876000:101,71 36061798992:99,80 36062118992:99,83 36063258992:104,87 36064578992:106,94 36065882992:106,102 36066268992:107,105 36068450992:110,115 36071198992:111,121 36071578000:112,122 36072344000:112,119 36074900992:111,118 36075276992:111,118 36076172992:110,118 36076898000:109,118
+sink: laser aim 07: 36110732000:102,122 36112958992:100,121 36114254000:99,120 36114634000:98,119 36116630000:97,121 36117010000:96,121 36117958000:97,122 36120604992:97,123 36122042000:97,123 36123092000:97,123 36123418992:97,123 36124442992:97,122 36126966992:95,121 36127374000:94,121 36128302000:94,121 36128966992:93,121
+sink: laser aim 08: 36160916992:86,125 36161828992:86,123 36163066992:85,124 36164388000:84,124 36164792000:83,124 36166860992:81,124 36167266000:81,124 36168160000:82,125 36170778992:82,126 36171184000:82,126 36172032000:82,126 36172698992:82,126 36174628992:82,125 36176038992:81,125 36176444000:80,125 36178574000:79,125
+sink: laser aim 09: 36211276000:78,135 36212094992:78,135 36212812000:78,135 36214788000:77,135 36215148000:77,135 36217312000:76,137 36217716992:76,138 36218600000:76,138 36221346000:77,139 36222688992:77,139 36224022992:77,139 36224688000:77,139 36225012992:77,139 36226212992:77,139 36228810992:74,140 36229254000:74,140 36230164000:75,141
+sink: laser aim 10: 36261866992:82,118 36262772000:84,107 36265414000:92,70 36265852992:93,64 36265928000:93,63 36266764992:96,52 36269286992:104,17 36269730000:105,11 36270638000:109,1 36271962000:113,-12 36272412000:115,-17 36274510000:117,-30 36275152000:119,-35 36277138000:116,-31 36278438000:114,-30 36278884000:114,-30 36281190000:115,-27
+sink: laser aim 11: 36357294992:109,-4 36359064000:110,-5 36360440992:110,-5 36361514000:110,-5 36361864000:110,-5 36362804992:110,-5 36364132000:109,-5 36364874992:108,-5 36366842000:108,-4 36367238000:108,-4 36368070992:108,-3 36368848000:108,-2 36370880000:108,-1 36372866000:110,-1 36373296000:110,-1 36374740992:109,-1 36377212992:108,-1
+sink: laser aim 12: 38419026992:1184,387 38421192992:1185,387 38422748992:1194,387 38423902992:1187,384 38425184992:1187,383 38425568992:1187,383 38427296000:1186,383 38428630992:1185,383 38430234000:1185,383 38430778000:1185,383
+sink: laser aim 13: 38472992000:1189,370 38475192000:1190,368 38475540992:1190,368 38476250000:1189,369 38478834000:1188,368 38479184000:1188,368 38480148000:1188,368 38481680000:1188,370 38482028992:1188,370 38482838992:1189,369 38484098000:1190,368 38486726000:1191,366 38487086000:1191,365 38489086992:1190,365 38490380000:1189,364 38491118992:1188,363 38492980000:1189,365
+sink: laser aim 14: 38523034000:1002,464 38524828000:1002,462 38526132992:1002,461 38526876992:1002,460 38528730000:1001,461 38529102000:1001,461 38530064992:1001,461 38532636992:1002,461 38532990992:1002,461 38535234992:1003,460 38535586000:1003,460 38536560000:1003,459 38539070992:1003,457 38539422000:1003,456 38540412000:1002,457 38541708992:1002,457 38542060000:1002,457
+sink: laser aim 15: 38574726000:1011,456 38576710992:1009,457 38577098000:1009,457 38579272992:1009,458 38580610000:1009,459 38582072992:1011,459 38583076000:1010,459 38583396000:1010,459 38584556000:1013,460 38587124992:1013,459 38587530992:1013,459 38588412000:1013,459 38591046000:1012,459 38591448992:1012,459 38592344000:1012,461 38593014000:1012,461
+sink: laser aim 16: 38626982000:1021,465 38628976000:1022,465 38629416992:1022,465 38630328992:1022,466 38630986000:1022,467 38632934992:1023,469 38633376000:1023,469 38634252992:1024,468 38634886992:1025,468 38636882000:1026,467 38637318992:1027,467 38638194992:1026,467 38638832000:1026,467 38641016000:1025,467 38642084992:1025,467 38643286000:1025,468 38644660992:1027,470 38645010000:1027,470 38646800992:1028,470
+sink: laser aim 17: 38677128000:1035,472 38679230000:1035,473 38680578992:1035,474 38682046992:1035,476 38683118992:1042,475 38683464992:1044,475 38684354992:1037,475 38686824992:1038,475 38687226992:1038,475 38688134000:1039,474 38688730992:1040,473 38690752992:1038,475 38691156992:1038,475 38693238992:1038,476 38693642992:1038,476 38694620992:1039,477
+sink: laser aim 18: 38734074000:1039,482 38735082992:1036,482 38736364000:1036,482 38738692992:1035,481 38739038992:1035,481 38739970992:1034,481 38741276000:1033,482 38742564000:1032,482 38742894992:1031,482 38745156000:1032,484 38745494992:1032,485 38746458992:1032,484 38747818992:1033,484 38748596992:1034,484 38750458992:1032,483 38751792000:1031,483 38752134000:1030,483
+sink: laser aim 19: 38786888992:908,374 38788766992:898,365 38789080992:896,363 38790050992:895,363 38790834992:892,361 38792686992:895,365 38793066000:894,365 38795270000:895,367 38795652000:895,368 38796594000:895,367 38797882992:895,367 38798600992:895,367 38800532000:895,366 38801980992:893,366 38802906992:887,366 38803204992:886,366 38804370992:892,367
+sink: laser aim 20: 38837302000:890,367 38838142992:889,367 38838826992:889,366 38840944992:888,366 38841932992:888,373 38842252000:888,374 38843330992:888,367 38844690992:889,367 38845974000:889,367 38846378000:889,367 38848530992:891,366 38849874000:891,365 38850278000:891,364 38852436992:891,364 38852852992:891,364 38855016000:890,364 38856328000:891,364 38856730000:892,364
+sink: laser aim 21: 38889534000:898,354 38890418000:898,355 38891084000:898,355 38893042992:898,356 38893478992:898,356 38894342000:898,356 38894974992:898,356 38896968000:900,356 38897406992:901,356 38898356000:902,354 38898914000:902,354 38901124992:901,352 38902600000:901,353 38903348000:901,350 38903692992:901,350 38904830000:900,353 38907378992:901,353 38907818000:901,353 38908714000:902,353
+sink: laser aim 22: 38943584000:908,344 38944704992:908,345 38946038992:909,345 38946722992:910,345 38948614000:911,343 38948980000:912,342 38949996992:911,342 38950736992:911,341 38952480992:910,341 38953860000:910,341 38954204992:910,341 38956482992:911,342 38959154992:912,342 38959564992:912,342 38960522992:913,341 38961926992:913,339 38962920000:913,340 38963204000:913,340
+sink: laser aim 23: 38997170000:921,333 38997902992:920,332 39000482000:921,331 39001824000:921,330 39002162000:921,329 39004318000:920,330 39005102000:920,330 39006920992:921,331 39008232992:922,331 39008564000:923,331 39010848000:922,329 39012100000:922,328 39012432000:922,327 39014006000:922,327 39014342000:922,327 39015872000:919,327 39016218000:919,327
+sink: laser aim 24: 39049280992:901,306 39050290000:894,303 39051034992:890,301 39052940000:877,294 39053324992:875,293 39054218992:870,290 39054934992:865,288 39056810992:856,283 39057194992:854,282 39057942992:852,282 39058668000:848,281 39060624000:844,276 39062020000:843,272 39062948992:844,274 39063264000:844,274 39064402000:842,272 39066958000:841,272 39067346000:841,272 39068270000:841,273
+sink: laser aim 25: 39099600000:841,262 39100586992:840,262 39101984992:838,262 39102888000:839,255 39103166992:839,253 39104490000:838,261 39105818000:838,262 39106128992:838,263 39108288000:839,262 39109078992:840,262 39110910000:840,260 39112212992:840,259 39112588992:840,258 39114814000:838,258 39116130000:838,258 39116508000:838,258 39118510000:837,258 39118890992:837,258
+sink: laser aim updates not kept 0 (at most 32 per spot), lost from the receive thread 0
+sink: unaccounted 0
+sink: shutter timer: lead 2.000 ms, closed the shutter 2 times (0 before the laser pattern, silent_during 1, silent_after 1), at most 0.879 ms after its time, the newest URGENT at most 29.9 ms old (limit 31 ms), stale 0, re-arm failures 0
+sink: shutter timer closes laser_start_ns 35795272992 laser_done_ns 39123518000 last_urgent_issued_ns 39761594000 1:36410642992/36380770992 2:39791472992/39761594000
+laser: ok   supervisor exit 0
+laser: ok   laser done within 20 s
+laser: ok   no exposure after the move above the URGENT deadline (0 lines)
+laser: eye moved at source event_ns 36695334992; pulse time in the 300 ms after it 0.0 ms
+laser: ok   pulse time after the move within the URGENT deadline, from the source's clock (0.0 ms)
+laser: ok   no spot fired twice
+laser: ok   no spot fired while the eye moved
+laser: ok   sink: unaccounted 0
+laser: ok   the shutter timer started
+laser: ok   every silence closed by the shutter timer, none by the model step (0)
+laser: ok   every silence closed the shutter within the URGENT deadline (0 lines over)
+laser: ok   the silence closed the shutter before the unheard move (1)
+laser: ok   the source told when the eye moved and when it was steady (36695334992, 37015794000)
+laser: laser allowed to fire after the move 0.0 ms (window from the move to 300 ms after eye steady, the sink never heard the move)
+laser: ok   every allowed interval kept (no overflow)
+laser: ok   laser allowed after the move within the URGENT deadline (0.0 ms)
+laser: shutter closure 1 during the laser pattern, spot 12, newest URGENT 29.9 ms old, -2712.9 ms after laser done, -3362.3 ms after stop, for the last URGENT no
+laser: shutter closure 2 after the laser pattern, spot 26, newest URGENT 29.9 ms old, 668.0 ms after laser done, 18.5 ms after stop, for the last URGENT yes
+laser-closes: silence close 1 inside the fault kill-relay-b of this check (on its way 36380 ms to 36410 ms)
+laser-closes: silence closes during the laser pattern 1: inside guest stalls 0, inside faults 1, outside 0
+laser: ok   every silence close during the laser pattern inside a guest stall or a fault of this run (1 during, 0 outside)
+laser: ok   the silence closed the shutter during the laser pattern (1)
+laser: silence close and the first pulse after it (close_ns, newest URGENT issued_ns, pulse_ns, eye sample issued_ns, arrived_ns, pulses between): 36410642992 36380770992 38419026992 38417820992 38418514992 0
+laser: ok   no pulse between the silence close and the first new eye sample; the first pulse after it aims from a new sample (0.5 ms after it arrived)
+laser: ok   the source told its eye model
+laser: ok   the source told its shake
+laser: ok   every aim update kept (0 not kept, 0 lost)
+laser: ok   every aim line printed
+laser: aim error max 37.2 um (limit 50)
+laser: aim error without tracking max 1247.5 um
+laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s), aim error max over them 37.2 um
+laser: ok   every moment of every full pulse had an aim (0 samples without)
+laser: ok   aim error of every full pulse within 50 um (37.2 um over 25 full pulses)
+laser: ok   every moving shot within 50 um (max 37.2 um over 4)
+laser: after the restart, first 3 shots off by max 7.8 um
+laser: ok   the first 3 full pulses after the restart within 50 um (max 7.8 um over 3)
+laser: fast eye closes 2
+laser: ok   relay-b restarted once (1 restarts)
+laser-run: mode shake-kill run 1 full 25 cut 0 exposure_ms none allowed_after_ms 0.0 urgent_delay_ms none silent_during 1 silent_unexcused 0 silent_after 1 unaccounted 0 eye_ms 874 moving_shots 4 moving_err_um 37.2 aim_err_um 37.2 untracked_um 1247.5 fast_closes 2 eye_sample_ms 2.000 result PASS

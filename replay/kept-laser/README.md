@@ -1,6 +1,6 @@
 # The laser runs kept for the replay video
 
-This folder holds three real runs of the laser procedure on the emulated QNX 8.0 guest (QEMU, `aarch64le`), so that every laser replay can be rebuilt from a clean clone. Everything in the runs happened on the emulated guest; their timings are the emulator's, not a real machine's.
+This folder holds four real runs of the laser procedure on the emulated QNX 8.0 guest (QEMU, `aarch64le`), so that every laser replay can be rebuilt from a clean clone. Everything in the runs happened on the emulated guest; their timings are the emulator's, not a real machine's.
 
 ## Scene A: the eye moves during a pulse (`calm-02.txt`)
 
@@ -42,12 +42,35 @@ c1546921af2243cea81d9a0186ad746da23e9de5c0a7c2767e03f3b255b91f2d  build/source
 
 As for scenes A and B, everything in the run happened on the emulated guest.
 
+## Scene D: the eye shakes and relay B dies (`shake-kill-01.txt`)
+
+The run is `shake-kill` run 1 of 2026-12-11 00:48, one run made for this replay; it passed every check of the laser script (`result PASS`) on its first try. The `make run-laser` series it was made in had only this run, so the series' own count of at least 5 moving shots over all shake runs (4 here) made the make target exit non-zero; the run's checks are not affected. The arm holds the laser head at the treatment pose, 30.07 mm from the eye. The pattern is 25 spots, 5 x 5, 400 µm apart, each fired with a 20 ms pulse.
+
+The source's model eye shakes from just after laser start (seed 211017896): a tremor of 80 Hz and 1 µm, a drift of 300 µm/s that wanders with 21 turns, and 16 microsaccades. 600 ms after laser start the script kills relay B (the fault mark before the kill reads 36374 ms, the guest clock after it 36400 ms, 604.7 ms after laser start). The supervisor holds its restart for 2 s. The sink's shutter timer closes the laser between spots 11 and 12, 615.4 ms after laser start: no word from the eye tracker came for 29.9 ms (the URGENT deadline is 31 ms). "Eye moved" is one large saccade of 995, -105 µm (1001 µm) in 30 ms, 900.1 ms after laser start (the script planned 874 ms; the time is the source's), while relay B is dead, so the sink never hears of it ("no eye movement reached the sink").
+
+The sink's network state: NORMAL, SAFE at 37896 ms, RECOVERING at 38417 ms, NORMAL at 38421 ms. The first eye sample after the close was issued at 38417.8 ms and arrived at 38418.5 ms; the first pulse after the close, spot 12's, started 0.5 ms later, and no pulse ran in between ("pulses between 0"). The pattern resumes at spot 12.
+
+The sink kept the laser closed twice for the expected miss: before spot 12 (53.7 µm, 1410 µm/s), while the shutter was still closed for the silence; and before spot 19 (51.9 µm, 15112 µm/s), between allowed intervals 2 and 3, for 3.6 ms. The pattern resumes at spot 19 and ends with 25 of 25 spots: 25 full, 0 cut, none while the eye moved, and `unaccounted 0`.
+
+The laser script's check of the aim, from the source's model, every 0.1 ms of every full pulse: the miss over all 25 full pulses at most 37.2 µm (limit 50 µm), against 1247.5 µm for an aim that does not follow the eye; 4 moving shots (spots 6, 10, 19 and 24), the miss over them at most 37.2 µm; the first 3 full pulses from the first pulse after the silence close (spots 12, 13 and 14), at most 7.8 µm.
+
+The build: the node code is `5eb5091` (the shake-kill mode). SHA-256 of the source and sink programs of the run:
+
+```
+c1546921af2243cea81d9a0186ad746da23e9de5c0a7c2767e03f3b255b91f2d  build/source
+ba763073571610ae01d80350ff5dd543d207c7f1387e41e9465f8015e2bf023e  build/sink
+```
+
+Everything in the run happened on the emulated guest.
+
 ## Files
 
 - `calm-02.txt`: the scene A run log, a byte-for-byte copy of `build/laser/runs/20261208-025043/calm-02.log` (not in the repository), renamed for the same reason as the next one.
 - `kill-move-01.txt`: the run log, a byte-for-byte copy of `build/laser/runs/20261208-173153/kill-move-01.log` (not in the repository). It is renamed because the commit hook blocks `*.log`; the content is unchanged.
 - `shake-01.txt`: the scene C run log, a byte-for-byte copy of `build/laser/runs/20261210-022417/shake-01.log` (not in the repository), renamed for the same reason.
-- `late-faults.txt`: the fault marks of the same run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run. `scripts/qnx-late-check.sh fault-begin` writes the `begin` line just before the kill.
+- `shake-kill-01.txt`: the scene D run log, a byte-for-byte copy of `build/laser/runs/20261211-004804/shake-kill-01.log` (not in the repository), renamed for the same reason.
+- `shake-kill-01-faults.txt`: the fault marks of the scene D run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run.
+- `late-faults.txt`: the fault marks of the scene B run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run. `scripts/qnx-late-check.sh fault-begin` writes the `begin` line just before the kill.
 
 SHA-256:
 
@@ -55,6 +78,8 @@ SHA-256:
 9ed641892ca3d0a190d8ec9b96a6b21668e7cd88c26cdba2432f03f4dcdeffea  calm-02.txt
 ac8d60be16792ce2c71af09e75c706e27fb16f21b3b5bd344f9f1f65d36484dc  kill-move-01.txt
 9b1d3990bda6babd6aa5207ca2fe5f7ba00ccc7c08ab3c0d4f0d3f98a564855c  shake-01.txt
+a731cdfc8ccc99de754fcec6061a4c4864af8c949c0479fa937244ebf3f9ed47  shake-kill-01.txt
+752cc822814346ce8ba568f2a182cb4c9a6124437fd1e9b6f05e26ef2cb09d44  shake-kill-01-faults.txt
 ```
 
 ## Lines the replay uses
@@ -83,6 +108,8 @@ All times are the guest's `CLOCK_MONOTONIC`, one clock for every node. Most line
 | `sink: laser held before spot NN: eye moving fast, expected miss M um (limit L um), V um/s` | a close for the expected miss and the speed the sink measured; no time, scene C |
 | `sink: laser eye moved: URGENT issued→arrived … ms, shutter forbidden F ms after the move (limit L ms)` | how long after the move the laser stayed allowed, scene C |
 | `laser: aim error max X um (limit L)`, `laser: aim error without tracking max Y um`, `laser: moving shots N (…), aim error max over them Z um` | the laser script's aim check, which the replay recomputes, scene C |
+| `laser: silence close and the first pulse after it (…): C U P I A K` | the silence close, the first pulse after it, the first new eye sample (issued, arrived) and the pulses in between, scene D |
+| `laser: after the restart, first 3 shots off by max X um` | the laser script's miss of the first 3 full pulses from that pulse, which the replay recomputes, scene D |
 | `laser: killed relay-b at_ms N` | relay B dead by then (ms, read right after the kill) |
 | `supervisor: restarted relay-b …` | relay B restarted once |
 | `late-faults.txt`: `begin kill-relay-b N` | the kill came after this (ms, read just before the kill) |
@@ -101,6 +128,7 @@ The cut spot 14 has no "fired" line, so its place, (400 µm, 0), comes from the 
 - The sizes of the spots, the beam, the shutter indicator, the contour and the arrow.
 - Scene C, close-up: the eye turns about its centre by the model's angle (the offset on the retina over 290 µm per degree) times 5, and the view's title says so; the beam ends where the aim held then points, turned the same way. The blue and red contours and their labels.
 - Scene C, the two closes for the expected miss: the sink's lines carry no time. Each is placed on the model eye where its mean speed over 2 ms (what the sink measures from two samples) first rises through the speed the sink logged after the previous close, plus the newest sample's age (the logged miss over the logged speed, less 2 ms); it is drawn as long as that mean speed times the same reaction time stays over 50 µm. Here: 404.5–423.3 ms and 501.1–506.1 ms after laser start, both before spot 9, as the lines say.
+- Scene D, the closes for the expected miss: not placed on the model eye. The hold before spot 19 is the gap the sink logged between allowed intervals 2 and 3 (2987.98–2991.62 ms after laser start), which ends where spot 19's pulse starts. The hold before spot 12 fell in the silence close, when the shutter was closed anyway; its line has no time, so it is named in the event log and not drawn. Relay B is drawn dead, and the legend says "sink is blind: relay B dead", from the kill (36400 ms) to RECOVERING (38417 ms), as in scene B.
 - Scene C, retina panel: a ring's radius is the 50 µm aim limit. A trail is a burn on the retina, so it rides with the retina; a grey cross ("× without tracking: where it would hit") appears at the spot's own place at the start of its pulse and rides with the retina too. The widths of trails and lines and the size of crosses. Positions and times are to scale; the eye's place is the source's model, not a measurement.
 
 ## From these files to the replay
@@ -109,6 +137,7 @@ The cut spot 14 has no "fired" line, so its place, (400 µm, 0), comes from the 
 make laser-replay-a-rrd
 make laser-replay-b-rrd
 make laser-replay-c-rrd
+make laser-replay-d-rrd
 ```
 
 build `build/replay/arm-replay-pose` from the sink's own arm model and get the treatment pose from it. The source sends that pose in whole milliradians, so the arm rests 30.073 mm from the eye, and the replay checks this against the log within 0.01 mm. The script then checks the log:
@@ -118,14 +147,16 @@ build `build/replay/arm-replay-pose` from the sink's own arm model and get the t
 - no pulse and no allowed interval between the eye's move and the eye steady again, with one exception that only the sink's own line allows: the pulse that was running when the eye moved and that the sink cut with "eye moved" may run on after the move by the time the sink logged (to its 0.1 ms) and less than the URGENT deadline, and the allowed interval it was in ends where it ends (scene A: 2.872 ms, logged as 2.9 ms);
 - `unaccounted 0`;
 - when no pulse ran into the move, the allowed interval may end after the move by the "shutter forbidden" time the sink logged (to its 0.1 ms) and less than the URGENT deadline (scene C: 1.961 ms, logged as 2.0 ms);
-- scene C: an aim line for every pulse, no aim update dropped, an aim at every moment of every full pulse; the eye computed again from the source's lines with the source's formulas, every 0.1 ms over every full pulse against the aim held then, gives the miss, the miss without tracking, the moving shots and the miss over them; they agree with the script's lines (here 26.35 µm against 26.3, 1476.79 µm against 1476.8, 4 moving shots, 26.35 µm against 26.3); the run has the shake, a moving shot, no close for silence and no change of the network state.
+- scene C: an aim line for every pulse, no aim update dropped, an aim at every moment of every full pulse; the eye computed again from the source's lines with the source's formulas, every 0.1 ms over every full pulse against the aim held then, gives the miss, the miss without tracking, the moving shots and the miss over them; they agree with the script's lines (here 26.35 µm against 26.3, 1476.79 µm against 1476.8, 4 moving shots, 26.35 µm against 26.3); the run has the shake, a moving shot, no close for silence and no change of the network state;
+- scene D: the same aim checks; one close for silence, by the shutter timer and inside the fault mark; relay B restarted once; no pulse between the silence close and the first new eye sample; the miss of the first 3 full pulses from the first pulse after the close agrees with the script's line (here 7.78 µm against 7.8).
 
-If all of that holds, it writes the recording (`build/replay/laser-eye-moved.rrd`, `build/replay/laser-kill-move.rrd`, `build/replay/laser-shake.rrd`), checks that every frame is at 15 times its real time on screen, and reads the recording back to check it against the log.
+If all of that holds, it writes the recording (`build/replay/laser-eye-moved.rrd`, `build/replay/laser-kill-move.rrd`, `build/replay/laser-shake.rrd`, `build/replay/laser-shake-kill.rrd`), checks that every frame is at 15 times its real time on screen, and reads the recording back to check it against the log.
 
 ```
 make laser-replay-a-view
 make laser-replay-b-view
 make laser-replay-c-view
+make laser-replay-d-view
 ```
 
 open them in a Rerun window, paused just before laser start; Space plays.

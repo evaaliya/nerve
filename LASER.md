@@ -139,13 +139,13 @@ laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s)
 
 ## Replay
 
-Three runs of the procedure, recorded on the emulated guest on 2026-12-08 and 2026-12-10 and kept in `replay/kept-laser/`, can be watched in Rerun. Scenes A and B were recorded before the eye shook; scene C replays shake run 1 of the series of 2026-12-10 (the log lines above are from run 2).
+Four runs of the procedure, recorded on the emulated guest on 2026-12-08, 2026-12-10 and 2026-12-11 and kept in `replay/kept-laser/`, can be watched in Rerun. Scenes A and B were recorded before the eye shook; scene C replays shake run 1 of the series of 2026-12-10 (the log lines above are from run 2); scene D replays one shake-kill run of 2026-12-11 00:48.
 
 All are slowed down 15×, a recorded run on the emulated guest; the spots are drawn on the visible surface of the eye. Every frame is on screen at exactly 15 times its real time, before, during and after each event, waits included; nothing is sped up or skipped. A line in the corner always says "Slowed down 15×" and the real time from laser start in ms.
 
 The camera does not move: one close-up of the arm's laser head at the treatment pose, 30.07 mm from the eye; next to it the 25 spots as seen from the head, and the signal path from source through relay A and relay B to sink. The spots turn red one by one while their pulse runs and dark orange when it is done, and a thin red line marks the beam. A spot cut short turns yellow and is crossed. When the eye moves it is drawn shifting 3 mm sideways in 20 ms of real time (0.3 s on screen), with a red flash, a red contour and an arrow labelled "eye moved" that stay while it is away; it goes back in 20 ms, ending at the moment the source says it is steady.
 
-Every time and number shown comes from the run's log. Each replay checks its log first and refuses to draw if a pulse or an allowed interval falls inside the eye's move. The one exception is scene A's spot 23, and only because the sink logged it: that pulse was already running when the eye moved, and it ran on 2.9 ms after the move, under the 31 ms URGENT deadline. `make laser-replay-a-rrd`, `make laser-replay-b-rrd` and `make laser-replay-c-rrd` write the recordings and read them back to check them against their logs.
+Every time and number shown comes from the run's log. Each replay checks its log first and refuses to draw if a pulse or an allowed interval falls inside the eye's move. The one exception is scene A's spot 23, and only because the sink logged it: that pulse was already running when the eye moved, and it ran on 2.9 ms after the move, under the 31 ms URGENT deadline. `make laser-replay-a-rrd`, `make laser-replay-b-rrd`, `make laser-replay-c-rrd` and `make laser-replay-d-rrd` write the recordings and read them back to check them against their logs.
 
 ### Scene A, the eye moves during a pulse
 
@@ -192,6 +192,28 @@ The pattern resumes at spot 07 and ends with 25 spots, 25 full, 0 cut: moving sh
 `make laser-replay-c-view-retina` opens the retina alone and `make laser-replay-c-view-spots` the spots view with the signal path, filling the space between the caption and the clock, for a full-screen take; the retina's visible area has the shape of that space on a full screen. The caption in scene C keeps two lines: the line on what is replayed is this section. Snapshots, the viewer full screen: [spot 04 fired during a microsaccade, its trail in its ring](evidence/laser-replay-c-moving.png), [the retina alone, the same moment](evidence/laser-replay-c-retina.png), [the large saccade, shutter closed for the expected miss](evidence/laser-replay-c-closed.png), [the spots view and the signal path alone, the same moment](evidence/laser-replay-c-spots.png).
 
 Before drawing, `make laser-replay-c-rrd` computes the eye again from the source's printed model (the same formulas as the source), the miss over every full pulse every 0.1 ms against the aim held then, the moving shots and the miss over them, and it refuses to build unless all of them agree with the run's own check (to 0.1 µm, the count exactly).
+
+### Scene D, the eye shakes and relay B dies
+
+Shake-kill run 1 of 2026-12-11 00:48, one run made for this replay:
+
+```
+make laser-replay-d-view
+```
+
+The layout is scene C's: the retina on the left in real µm, on the right the 25 spots seen from the laser head (the eye's turn drawn 5× larger, as the title says) and the signal path. The eye shakes the whole procedure as in scene C (an 80 Hz tremor of 1 µm, a drift of 300 µm/s that turns 21 times, 16 microsaccades), and the aim follows every eye sample, every 2 ms.
+
+604.7 ms after laser start relay B is killed and turns red in the signal path ("relay B killed"); the legend shows "sink is blind: relay B dead" in red for as long as it is dead. 29.9 ms after the last word from the eye tracker, 615.4 ms after laser start and between two pulses, the sink's QNX shutter timer closes the laser: "no word from the eye tracker for 29.9 ms: the QNX timer closed the shutter". While relay B is dead the eye goes on moving on the retina and no shot is fired. At 900.1 ms the eye makes a large saccade of 995, -105 µm in 30 ms that the sink never hears: "saccade 1001 µm while the sink is blind". The sink's network state follows its log: NORMAL, SAFE at 2100.7 ms, RECOVERING at 2621.7 ms, when relay B is back ("relay B restarted"), and NORMAL at 2625.7 ms.
+
+No pulse fires from the silence close until the first new eye sample has arrived (0.5 ms before spot 12's pulse, the first after the restart). The first three shots after the restart, spots 12, 13 and 14, aim at the eye where it is now; each ring carries "<x> µm off target" (7.8, 2.3 and 2.4 µm), and the caption says "first shots after the restart: off by max 7.8 µm (limit 50)".
+
+Four shots fire while the eye is in a microsaccade: spots 06, 10, 19 and 24, the worst 37.2 µm off. Before spot 19 the sink keeps the laser closed once for 3.6 ms because the expected miss is 51.9 µm at 15112 µm/s: "eye too fast: expected miss 51.9 µm over 50, shutter closed". In this scene the time of that close is not placed on the model eye; it is the gap the sink logged between two allowed intervals, which ends where spot 19's pulse starts. A second such hold, before spot 12, came while the shutter was already closed for the silence. Its line carries no time, so it is named in the event log and not drawn.
+
+The pattern ends with 25 spots, 25 full, 0 cut: "moving shots 4, off by max 37.2 µm", against 1247.5 µm without tracking. The take is 53.7 s on screen: 3.58 s of real time times 15 (the procedure 3.33 s, 49.9 s on screen).
+
+`make laser-replay-d-view-retina` and `make laser-replay-d-view-spots` open one side alone, as for scene C. Snapshots, the viewer full screen: [relay B dead, the shutter closed by the QNX timer, the sink blind](evidence/laser-replay-d-dead.png), [spot 12, the first shot after the restart, in its ring, 7.8 µm off target](evidence/laser-replay-d-after.png), [the spots view and the signal path alone as relay B dies](evidence/laser-replay-d-spots.png).
+
+Before drawing, `make laser-replay-d-rrd` checks everything scene C checks except the network state. It also checks that there is exactly one silence close, made by the timer and inside the run's fault mark, that relay B was restarted once, and that no pulse fired between that close and the first new eye sample. It recomputes the miss of the first 3 full pulses from the first pulse after the close. If any of this disagrees with the run's own lines, it refuses to build.
 
 ## How it got here
 
