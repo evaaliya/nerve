@@ -23,7 +23,9 @@ void eye_track_init(struct eye_track *tr);
 /*
  * A position from an URGENT issued at issued_ns. 1 when it was taken;
  * 0 when it is not newer than the newest sample (two source threads may
- * race, so an older one can arrive later).
+ * race, so an older one can arrive later). When the newest sample held
+ * was issued more than the URGENT deadline before this one (a silence),
+ * it is dropped: the speed is 0 until the next fresh sample.
  */
 int eye_track_add(struct eye_track *tr, int32_t x_um, int32_t y_um,
                   int64_t issued_ns);

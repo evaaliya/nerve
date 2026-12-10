@@ -1,4 +1,5 @@
 #include "eye_track.h"
+#include "signal_msg.h"
 
 #include <math.h>
 #include <string.h>
@@ -15,6 +16,10 @@ int eye_track_add(struct eye_track *tr, int32_t x_um, int32_t y_um,
 {
     if (tr == NULL || (tr->n > 0 && issued_ns <= tr->issued_ns[0])) {
         return 0;
+    }
+    /* A sample past the URGENT deadline takes no part in the speed. */
+    if (tr->n > 0 && issued_ns - tr->issued_ns[0] > SIGNAL_DEADLINE_URGENT_NS) {
+        tr->n = 0;
     }
     tr->issued_ns[1] = tr->issued_ns[0];
     tr->x_um[1] = tr->x_um[0];

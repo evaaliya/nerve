@@ -134,6 +134,41 @@ static void test_track(void)
     expect_int("track: two samples held", tr.n, 2);
 }
 
+/*
+ * A silence, then a saccade: the last sample before a relay died is 2 s
+ * old when the first new one comes, 1000 um away. The old one is past the
+ * URGENT deadline, so it takes no part in the speed; the speed is 0 until
+ * the second fresh sample.
+ */
+static void test_track_stale(void)
+{
+    struct eye_track tr;
+    double x;
+    double y;
+
+    eye_track_init(&tr);
+    (void)eye_track_add(&tr, 0, 0, T0);
+    (void)eye_track_add(&tr, 1, 0, T0 + 2 * MS);
+    expect_int("stale: new sample after 2 s taken",
+               eye_track_add(&tr, 1001, 0, T0 + 2 * MS + 2000 * MS), 1);
+    expect_near("stale: the old sample takes no part, speed 0", eye_track_speed(&tr), 0.0, 1e-9);
+    expect_int("stale: only the fresh sample held", tr.n, 1);
+    eye_track_predict(&tr, T0 + 2012 * MS, &x, &y);
+    expect_near("stale: predicts the fresh sample, x", x, 1001.0, 1e-9);
+    expect_int("stale: second fresh sample taken",
+               eye_track_add(&tr, 1007, 8, T0 + 2022 * MS), 1);
+    expect_near("stale: two fresh samples, speed 500 um/s", eye_track_speed(&tr), 500.0, 1e-6);
+    /* A gap of exactly the deadline still counts; one ns more does not. */
+    eye_track_init(&tr);
+    (void)eye_track_add(&tr, 0, 0, T0);
+    (void)eye_track_add(&tr, 31, 0, T0 + 31 * MS);
+    expect_near("stale: a gap of 31 ms still counts", eye_track_speed(&tr), 1000.0, 1e-6);
+    eye_track_init(&tr);
+    (void)eye_track_add(&tr, 0, 0, T0);
+    (void)eye_track_add(&tr, 31, 0, T0 + 31 * MS + 1);
+    expect_near("stale: a gap over 31 ms does not", eye_track_speed(&tr), 0.0, 1e-9);
+}
+
 #define PI_D 3.14159265358979323846
 
 /* The shake alone: the same model with the other parts taken out. */
@@ -391,6 +426,7 @@ int main(void)
     test_model_drift();
     test_model_jump();
     test_track();
+    test_track_stale();
     test_micro_profile();
     test_tremor();
     test_seed();
