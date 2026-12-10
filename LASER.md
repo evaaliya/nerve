@@ -62,12 +62,13 @@ make run-laser LASER_N=1
 
 ### The modes
 
-This runs once each in calm, flood, kill, kill-move, shake and shake-flood; `LASER_MODES` picks fewer.
+This runs once each in calm, flood, kill, kill-move, shake, shake-flood and shake-kill; `LASER_MODES` picks fewer.
 
 - **calm** and **flood**: the eye stays still and moves at a random moment 100–1200 ms after the start; flood adds a BACKGROUND flood.
 - **kill**: relay B is killed 600 ms after the start.
 - **kill-move**: relay B is killed the same way, and the eye then moves 650–1200 ms after the start, always while relay B is dead (the supervisor holds its restart for 2 s). The sink never hears the move, and only the silence can close the shutter.
 - **shake** (as calm) and **shake-flood** (as flood): the scenario writes `eye shake <random seed>` after "laser start" and a 1000 µm jump in a random direction for "eye moved".
+- **shake-kill**: shake and kill-move in one run. The eye shakes all the time; relay B is killed 600 ms after the start and restarted 2 s later; the 1000 µm jump comes 650–1200 ms after the start, while relay B is dead, so the sink never hears it. The shutter timer closes the shutter when the eye samples stop. After the restart the laser follows the eye at its new place. On top of the shake and kill-move checks, no pulse may begin between the timer's close and the first new eye sample, and the first 3 full pulses after the restart must miss by at most 50 µm. For the second check the sink prints, with the first pulse after each hold, when the pulse began and the newest eye sample it aims from (`sink: laser first pulse after the hold: ...`). An eye sample issued more than 31 ms after the one before it does not count in the eye's speed: after the 2 s silence the speed is 0 until the second new sample, so the old position before the saccade does not push the aim.
 
 In every mode the eye is steady again 300 ms after it moved.
 
@@ -88,6 +89,10 @@ A moving shot is a full pulse with at least 2 ms of the eye faster than 1000 µm
 ### The series of 2026-12-10
 
 In the series of 2026-12-10 02:24 on the emulated guest (`make run-laser LASER_N=4`: 4 runs in each of the six modes, all passing; QNX_EVIDENCE.md, "firing while the eye moves") the 8 shake runs fired 25 moving shots (2–4 per run). The aim error was 15.9–45.4 µm, against 847–1477 µm without tracking, and the shutter closed for fast motion 1–3 times per run. In the other modes the aim error was 0. Two shake runs first failed on shutter closures that the guest stops seen do not explain (README.md, "Known limitations") and passed when repeated.
+
+### shake-kill, 2026-12-11
+
+In `make run-laser LASER_MODES=shake-kill LASER_N=4` (2026-12-11 00:32, emulated guest; QNX_EVIDENCE.md, "the eye shakes and relay B dies mid-procedure") all 4 runs passed. In each run the shutter timer closed the shutter 29.2–30.5 ms after the newest URGENT before the silence, the close was excused by the kill, and relay B was restarted once. The first pulse after the restart began 0.4–0.7 ms after the first new eye sample arrived, with no pulse in between. The first 3 full pulses after the restart missed by at most 3.4–33.9 µm, and the whole run by 11.5–40.2 µm (without tracking 679–1563 µm). The 4 runs fired 13 moving shots. The laser was allowed 0.0 ms after the unheard saccade.
 
 ### Log lines
 
@@ -116,6 +121,20 @@ sink: laser held before spot 09: eye moving fast, expected miss 93.0 um (limit 5
 laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s), aim error max over them 26.3 um
 laser: aim error max 26.3 um (limit 50)
 laser: aim error without tracking max 1476.8 um
+```
+
+From shake-kill run 2 of 2026-12-11. Relay B died, the shutter timer closed the shutter, the eye jumped 1000 µm while nobody could hear it, and the laser went on at the eye's new place:
+
+```text
+laser: killed relay-b pid 4247577 600 ms after laser start
+laser: eye jump -891 -454 um (207 degrees)
+source: eye model shake seed 415924071 start_ns 137278115008 end_ns -1 tremor_hz 80 tremor_um 1.000 phase_x 5.082090916 phase_y 2.753448687 wander_um_s 300 turns 19 micros 14
+sink: laser held before spot 13: no word from the eye tracker for 29.2 ms (limit 31 ms), closed by the shutter timer
+supervisor: restarted relay-b pid=4587545
+sink: laser first pulse after the hold: spot 13 at_ns 139880892000, newest eye sample issued_ns 139879470000 arrived_ns 139880514000
+laser: after the restart, first 3 shots off by max 6.6 um
+laser: aim error max 40.2 um (limit 50)
+laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s), aim error max over them 40.2 um
 ```
 
 ## Replay

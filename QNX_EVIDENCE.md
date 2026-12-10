@@ -3088,3 +3088,101 @@ arm-stop flood stopped before the eye 2 of 2, in the 10 mm margin 2 of 2; worst 
 ```
 
 `make laser-replay-a-rrd laser-replay-b-rrd laser-replay-c-rrd` still builds the three replays from the runs kept in `replay/kept-laser/` (recorded before this change), and their checks pass (72 tests, OK).
+
+## 2026-12-11 00:31 – 00:36 +06 · the eye shakes and relay B dies mid-procedure
+
+Every millisecond and micrometre in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: the new laser mode shake-kill puts the shake and kill-move modes into one run. The eye shakes from "laser start"; relay B is killed 600 ms after the start and the supervisor holds its restart for 2 s; the 1000 µm saccade comes 650–1200 ms after the start, while relay B is dead, so the sink never hears it and only the shutter timer can close the shutter. After the restart the laser has to find the eye at its new place.
+
+Two things in the code changed with it. The sink kept the last eye sample from before the silence and, when the first new one came 2 s and one saccade later, took the speed from the two: about 500 µm/s that the eye never had, which the aim would then extrapolate. Now an eye sample issued more than 31 ms (the URGENT deadline) after the one before it does not count in the speed; the speed is 0 until the second new sample (`tests/test_eye.c`, `test_track_stale`: 4 checks failed before the change, all pass after). And the sink prints, with the first pulse after each hold, when the pulse began and the newest eye sample it aims from:
+
+```text
+sink: laser first pulse after the hold: spot 13 at_ns 139880892000, newest eye sample issued_ns 139879470000 arrived_ns 139880514000
+```
+
+The scenario uses that line for two new checks: no pulse begins between the shutter timer's close and the first new eye sample, and the first 3 full pulses from then on miss by at most 50 µm. All the checks of shake and kill-move apply as well.
+
+```
+make test
+make run-laser LASER_MODES=shake-kill LASER_N=4
+make run-laser LASER_N=2
+make scenarios
+```
+
+`make test` just before: 1897 PASS, 0 FAIL. Source `c1546921…`, sink `ba763073…` (SHA-256).
+
+### A first try (00:31, not counted)
+
+`build/laser/runs/20261211-003106/shake-kill-01.log`. The laser passed every check of shake and kill-move, and the two new checks printed nothing: the scenario's own awk program stopped with `attempt to use array 'a' in a scalar context`. The program was fixed; the same log then gives close 68589952000, first pulse 70586979008, eye sample arrived 70586522000, 0 pulses between. The series below is the first one after the fix.
+
+### The series (`make run-laser LASER_MODES=shake-kill LASER_N=4`, 00:32:05 – 00:33:03, one guest boot)
+
+Logs in `build/laser/runs/20261211-003205`. "Aim error" is the largest distance over a full pulse between the aim in force and the eye from the source's model, every 0.1 ms (µm, limit 50). "After the restart" is the same for the first 3 full pulses from the first pulse after the silence. "Timer close" is how old the newest URGENT was when the shutter timer closed the shutter for the silence (ms, limit 31); every such close was inside the kill of that run. "First pulse" is how long after the first new eye sample arrived the first pulse began; no pulse began between the close and that sample in any run.
+
+| Run | Full | Cut | Moving | Aim error | After the restart | Untracked | Timer close | First pulse | Restart seen | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 25 | 0 | 5 | 33.9 | 33.9 | 679.3 | 29.4 | 0.4 | yes | 0 | PASS |
+| 2 | 25 | 0 | 4 | 40.2 | 6.6 | 1562.5 | 29.2 | 0.4 | yes | 0 | PASS |
+| 3 | 24 | 1 | 2 | 16.1 | 6.4 | 975.5 | 29.8 | 0.7 | yes | 0 | PASS |
+| 4 | 24 | 1 | 2 | 11.5 | 3.4 | 703.4 | 30.5 | 0.7 | yes | 0 | PASS |
+
+```text
+run-laser: moving shots over 4 shake runs 13 (need at least 5)
+```
+
+4 of 4 pass, none repeated. The laser was allowed 0.0 ms after the unheard saccade in every run, and no late URGENT or COMMAND came (`late-check`). In run 1 the largest miss of the run fell in the first 3 pulses after the restart.
+
+Shake-kill run 2, from its log:
+
+```text
+laser: eye shake seed 415924071
+laser: killed relay-b pid 4247577 600 ms after laser start
+laser: eye jump -891 -454 um (207 degrees)
+source: eye model drift_um_s 0.000 angle_deg 0.000 start_ns 137273988000 jump_um -891 -454 jump_start_ns 138439437008 jump_ns 30000000 profile cosine
+source: eye model shake seed 415924071 start_ns 137278115008 end_ns -1 tremor_hz 80 tremor_um 1.000 phase_x 5.082090916 phase_y 2.753448687 wander_um_s 300 turns 19 micros 14
+supervisor: holding restart of relay-b for 2000 ms
+sink: laser held before spot 13: no word from the eye tracker for 29.2 ms (limit 31 ms), closed by the shutter timer
+supervisor: restarted relay-b pid=4587545
+sink: laser resumed at spot 13
+sink: laser first pulse after the hold: spot 13 at_ns 139880892000, newest eye sample issued_ns 139879470000 arrived_ns 139880514000
+sink: laser done: 25 spots, 25 full, 0 cut, none twice, none while the eye moved; no eye movement reached the sink
+laser: laser allowed to fire after the move 0.0 ms (window from the move to 300 ms after eye steady, the sink never heard the move)
+laser: ok   no pulse between the silence close and the first new eye sample; the first pulse after it aims from a new sample (0.4 ms after it arrived)
+laser: after the restart, first 3 shots off by max 6.6 um
+laser: aim error max 40.2 um (limit 50)
+laser: aim error without tracking max 1562.5 um
+laser: moving shots 4 (full pulses with at least 2 ms of the eye over 1000 um/s), aim error max over them 40.2 um
+laser: ok   relay-b restarted once (1 restarts)
+```
+
+### Every mode with the changed sink (`make run-laser LASER_N=2`, 00:33:15 – 00:35:32)
+
+Logs in `build/laser/runs/20261211-003315`.
+
+| Mode | Run | Full | Cut | Moving | Aim error | Untracked | Fast | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| calm | 1 | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| calm | 2 | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 1 | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 2 | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 1 | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 2 | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 1 | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 2 | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| shake | 1 | 25 | 0 | 4 | 18.0 | 922.7 | 1 | 0 | PASS |
+| shake | 2 | 25 | 0 | 2 | 32.1 | 1079.1 | 1 | 0 | PASS |
+| shake-flood | 1 | 24 | 1 | 2 | 33.6 | 983.8 | 2 | 0 | PASS |
+| shake-flood | 2 | 23 | 2 | 3 | 40.1 | 1550.9 | 4 | 0 | PASS |
+| shake-kill | 1 | 25 | 0 | 3 | 12.7 | 1684.9 | 2 | 0 | PASS |
+| shake-kill | 2 | 24 | 1 | 2 | 19.7 | 1636.0 | 2 | 0 | PASS |
+
+```text
+run-laser: moving shots over 6 shake runs 16 (need at least 5)
+```
+
+14 of 14 pass, none repeated. In the two shake-kill runs the first 3 pulses after the restart missed by at most 7.9 and 8.2 µm.
+
+### Scenarios (`make scenarios`, 00:35:50)
+
+Logs in `build/scenarios/runs/20261211-003550-369`. `scenarios failed 0`; S2 URGENT 317 of 317 on time under flood, median 0.82 ms against a 31 ms deadline.
