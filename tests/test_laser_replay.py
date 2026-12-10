@@ -1106,6 +1106,18 @@ class Recording(unittest.TestCase):
             if on and not fast:
                 self.assertEqual(d["Points3D:labels"], ["firing while the eye moves"], t)
 
+    def test_c_legend_texts(self):
+        self.c_only()
+        want = ["target (circle = allowed miss 50 µm)", "laser burn: where the beam hit",
+                "× without tracking: where it would hit",
+                "blue: fired during a fast twitch, still on target"]
+        import rerun.chunk as rc
+        for layout in ("full", "both"):
+            labels = [chunk.to_record_batch().column("Points2D:labels").to_pylist()[-1]
+                      for chunk in rc.RrdReader(RRD).stream()
+                      if chunk.entity_path == "/retina/%s/legend/text" % layout]
+            self.assertEqual(labels, [want], layout)
+
     def test_c_speed_line_red_only_while_closed_for_the_expected_miss(self):
         self.c_only()
         take = self.take()
@@ -1114,7 +1126,7 @@ class Recording(unittest.TestCase):
             for t, _, d in self.rows["/retina/%s/speed" % layout]:
                 v = lm.eye_speed(self.log, t + self.zero)
                 fast = any(c["close"] <= t < c["open"] for c in take.closes)
-                text = "eye %.0f µm/s" % v + (": expected miss over 50 µm" if fast else "")
+                text = "eye speed now %.0f µm/s" % v + ("\nexpected miss over 50 µm" if fast else "")
                 self.assertEqual(d["Points2D:labels"], [text], t)
                 self.assertEqual(d["Points2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
                 red += fast

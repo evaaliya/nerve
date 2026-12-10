@@ -947,8 +947,9 @@ def trail(take, n):
     return out
 
 
-LEGEND = ("spot on the retina, %d µm ring (aim limit)", "shot: where the beam went",
-          "without tracking", "fired while the eye moved")
+LEGEND = ("target (circle = allowed miss %d µm)", "laser burn: where the beam hit",
+          "× without tracking: where it would hit",
+          "blue: fired during a fast twitch, still on target")
 
 
 def legend_row(take, k, layout):
@@ -1032,8 +1033,8 @@ def speed_label(take, t):
     v = take.speed(t)
     c = take.closed_fast(t)
     if c:
-        return "eye %.0f µm/s: expected miss over %d µm" % (v, c["limit_um"]), True
-    return "eye %.0f µm/s" % v, False
+        return "eye speed now %.0f µm/s\nexpected miss over %d µm" % (v, c["limit_um"]), True
+    return "eye speed now %.0f µm/s" % v, False
 
 
 def log_retina(take):
