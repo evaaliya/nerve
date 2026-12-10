@@ -1,17 +1,21 @@
-# Signal network on QNX 8.0
+# NERVE: a retinal laser that keeps its aim on a shaking eye, on QNX 8.0
 
-A network of processes on QNX 8.0 that carries signals of three urgencies and proves what happened to each one. The urgent signal arrives within its deadline whatever else the network carries, and no signal disappears silently: every issued signal ends as **on time**, **late**, **lost**, or **dropped**.
+A laser fires 25 spots onto the retina while the eye never stays still: it trembles, drifts and twitches several times a second. NERVE is the real-time network that carries the eye's position to the laser and decides, every few milliseconds, whether the laser may fire. The eye's position reaches the laser every 2 ms, the aim follows it, and the shutter closes as soon as the eye moves faster than the network can follow. It closes within the 31 ms deadline even when a node on the signal path is killed.
 
-Category: **Robotics & Medical**. Both ends of the network are simulated; there is no robot or device.
+What the runs on QNX 8.0 show (emulated guest in QEMU):
+
+- **Firing on a moving eye.** 25 shots were fired while the eye was in mid-twitch, every one within 50 µm of its spot (the worst 45.4 µm). Without tracking, the same shots would have missed by up to 1.5 mm.
+- **A dead node does not blind the laser to danger.** A relay on the path is killed during the procedure and the eye moves while it is dead. The sink notices the silence and a kernel timer closes the shutter; no spot is fired on a moved eye.
+- **No signal disappears silently.** Every signal ends as on time, late, lost or dropped, and the books balance (`unaccounted 0`) in every run.
+
+Category: **Robotics & Medical**. The laser, the eye and the arm are simulated models; the network that carries their signals is QNX code running on QNX 8.0.
 
 ## The problem
 
-In a machine assembled from many software parts, an urgent signal shares its path with ordinary traffic. Two things go wrong:
+In a laser eye procedure everything depends on one message: where the eye is now. It travels through software (tracker, relays, controller) and shares that path with ordinary traffic. Two things go wrong:
 
-- **It is late:** the urgent signal waits behind ordinary ones at some node.
-- **It is lost:** a node on the path dies or hangs, and neither end knows the signal never arrived.
-
-This project floods the network, kills its nodes, and measures what happens to the urgent signals, with a real-time scheduler deciding who goes first.
+- **It is late:** the eye's position waits behind ordinary messages at some node, and the laser fires where the eye was, not where it is.
+- **It is lost:** a node on the path dies or hangs, and the laser goes on firing because nobody told it the eye moved.
 
 ## Platform
 

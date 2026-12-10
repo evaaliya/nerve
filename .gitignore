@@ -1,6 +1,5 @@
 .DS_Store
 *.o
 hello
-my-project
 build/
 __pycache__/

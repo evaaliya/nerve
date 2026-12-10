@@ -173,7 +173,6 @@ test: build/latency-report
 
 clean:
 	rm -rf build
-	rm -f my-project
 
 upload: default
 	$(SSH) $(GUEST) "slay -Q -f supervisor >/dev/null 2>&1 || true; slay -Q -f telemetry >/dev/null 2>&1 || true; slay -Q -f sink >/dev/null 2>&1 || true; slay -Q -f relay >/dev/null 2>&1 || true; slay -Q -f source >/dev/null 2>&1 || true"
