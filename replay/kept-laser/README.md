@@ -23,15 +23,15 @@ c9d8b3f414e3ce7c29e06b04606ce6406f2a7409  build/relay
 0c1afdf45b3ed86a8dec2395e8baf225e597d435  build/stall-probe
 ```
 
-## Scene C: the eye shakes the whole procedure (`shake-02.txt`)
+## Scene C: the eye shakes the whole procedure (`shake-01.txt`)
 
-The run is `shake` run 2 of the laser series of 2026-12-10 02:24, in the `shake` mode, and it passed every check of the laser script (`result PASS`) on its first repeat: the first try of that run failed on shutter closures during the pattern that the guest stops seen do not cover, and its log is not kept here. No fault is injected and no node restarts. The arm holds the laser head at the treatment pose, 30.07 mm from the eye. The pattern is 25 spots, 5 x 5, 400 µm apart, each fired with a 20 ms pulse.
+The run is `shake` run 1 of the laser series of 2026-12-10 02:24, in the `shake` mode, and it passed every check of the laser script (`result PASS`) on its first try. Its large saccade goes mostly sideways (below). No fault is injected and no node restarts. The arm holds the laser head at the treatment pose, 30.07 mm from the eye. The pattern is 25 spots, 5 x 5, 400 µm apart, each fired with a 20 ms pulse.
 
-The source's model eye shakes from just after laser start (seed 2576265841): a tremor of 80 Hz and 1 µm, a drift of 300 µm/s that wanders with 12 turns, and 9 microsaccades. "Eye moved" is one large saccade of -191, 982 µm (1000 µm) in 30 ms, 395.7 ms after laser start, between two pulses. The source prints every turn and microsaccade, so the eye can be computed again outside it. While the laser is asked for, the source sends the eye's place every 2 ms, and the sink sets the aim again on every sample, also during a pulse.
+The source's model eye shakes from just after laser start (seed 1076050113): a tremor of 80 Hz and 1 µm, a drift of 300 µm/s that wanders with 11 turns, and 10 microsaccades. "Eye moved" is one large saccade of -951, -309 µm (1000 µm) in 30 ms, 280.9 ms after laser start (the script planned 255 ms; the time is the source's), between the pulses of spots 6 and 7. The source prints every turn and microsaccade, so the eye can be computed again outside it. While the laser is asked for, the source sends the eye's place every 2 ms, and the sink sets the aim again on every sample, also during a pulse.
 
-The sink closed the gate twice before spot 9 because the expected miss was over the 50 µm aim limit: 93.0 µm and 50.1 µm. The laser was allowed to fire 2.0 ms after the move, the time the sink logged ("shutter forbidden 2.0 ms after the move", limit 31 ms); no pulse ran then. The eye is steady again 723.7 ms after laser start, and the pattern resumes at spot 9. It ends with 25 of 25 spots: 25 full, 0 cut, none during the large saccade, and `unaccounted 0`.
+The sink closed the gate once before spot 7 because the expected miss was over the 50 µm aim limit: 95.9 µm, with the eye at 28829 µm/s. The laser was allowed to fire 2.1 ms after the move, the time the sink logged ("shutter forbidden 2.1 ms after the move", limit 31 ms); no pulse ran then. The eye is steady again 610.0 ms after laser start, and the pattern resumes at spot 7. It ends with 25 of 25 spots: 25 full, 0 cut, none during the large saccade, and `unaccounted 0`.
 
-The laser script's check of the aim, from the source's model, every 0.1 ms of every full pulse: 4 moving shots (full pulses with at least 2 ms of the eye over 1000 µm/s; spots 7, 10, 15 and 24), the miss over them at most 26.3 µm; the miss over all 25 full pulses at most 26.3 µm (limit 50 µm), against 1476.8 µm for an aim that does not follow the eye.
+The laser script's check of the aim, from the source's model, every 0.1 ms of every full pulse: 3 moving shots (full pulses with at least 2 ms of the eye over 1000 µm/s; spots 4, 13 and 25), the miss over them at most 29.8 µm; the miss over all 25 full pulses at most 29.8 µm (limit 50 µm), against 1353.4 µm for an aim that does not follow the eye.
 
 The build: SHA-256 of the source and sink programs of the series (the source with the eye shake and the samples every 2 ms, the sink with the aim set on every sample and the gate on the expected miss):
 
@@ -46,7 +46,7 @@ As for scenes A and B, everything in the run happened on the emulated guest.
 
 - `calm-02.txt`: the scene A run log, a byte-for-byte copy of `build/laser/runs/20261208-025043/calm-02.log` (not in the repository), renamed for the same reason as the next one.
 - `kill-move-01.txt`: the run log, a byte-for-byte copy of `build/laser/runs/20261208-173153/kill-move-01.log` (not in the repository). It is renamed because the commit hook blocks `*.log`; the content is unchanged.
-- `shake-02.txt`: the scene C run log, a byte-for-byte copy of `build/laser/runs/20261210-022417/shake-02.log` (not in the repository), renamed for the same reason.
+- `shake-01.txt`: the scene C run log, a byte-for-byte copy of `build/laser/runs/20261210-022417/shake-01.log` (not in the repository), renamed for the same reason.
 - `late-faults.txt`: the fault marks of the same run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run. `scripts/qnx-late-check.sh fault-begin` writes the `begin` line just before the kill.
 
 SHA-256:
@@ -54,7 +54,7 @@ SHA-256:
 ```
 9ed641892ca3d0a190d8ec9b96a6b21668e7cd88c26cdba2432f03f4dcdeffea  calm-02.txt
 ac8d60be16792ce2c71af09e75c706e27fb16f21b3b5bd344f9f1f65d36484dc  kill-move-01.txt
-b4f3e971690ed5edcbc883816e2f5c7ead82f1a7f17cf46a15f26a39731e4a1c  shake-02.txt
+9b1d3990bda6babd6aa5207ca2fe5f7ba00ccc7c08ab3c0d4f0d3f98a564855c  shake-01.txt
 ```
 
 ## Lines the replay uses
