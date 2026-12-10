@@ -626,6 +626,37 @@ def rgba(c):
     return (c[0] << 24) | (c[1] << 16) | (c[2] << 8) | 0xFF
 
 
+class EyeMovedStub:
+    scene = "eye-moved"
+
+
+def read_layout(path):
+    """A .rbl as the viewer reads it: the view classes of the rows of the
+    "close-up" tab, a row that is a container giving its views in order,
+    and the 2D views' visual bounds {view: (x_range, y_range)}."""
+    import rerun.chunk as rc
+    reader = rc.RrdReader(path)
+    store, = reader.blueprints()
+    data = {}
+    for chunk in reader.stream(store=store):
+        rb = chunk.to_record_batch()
+        d = data.setdefault(chunk.entity_path, {})
+        for n in rb.schema.names:
+            if ":" in n:
+                d[n] = rb.column(n).to_pylist()[-1]
+    def views(ref):
+        d = data["/" + ref]
+        if ref.startswith("view/"):
+            return d["ViewBlueprint:class_identifier"]
+        return [c for sub in d["ContainerBlueprint:contents"] for c in views(sub)]
+    tab = [d for d in data.values() if d.get("ContainerBlueprint:display_name") == ["close-up"]]
+    rows = [views(ref) for ref in tab[0]["ContainerBlueprint:contents"]]
+    bounds = {e: (d["VisualBounds2D:range"][0]["x_range"], d["VisualBounds2D:range"][0]["y_range"])
+              for e, d in data.items() if "VisualBounds2D:range" in d}
+    query = [data[e.rsplit("/", 1)[0] + "/ViewContents"]["ViewContents:query"] for e in bounds]
+    return {"rows": rows, "bounds": bounds, "retina_query": query[0] if query else None}
+
+
 def have_rerun():
     try:
         import rerun  # noqa: F401
@@ -1074,6 +1105,99 @@ class Recording(unittest.TestCase):
                 self.assertEqual(d["Points2D:colors"][0] == rgba(self.lr.ALERT_COLOR), fast, t)
                 red += fast
             self.assertGreater(red, 20, layout)
+
+    # Scene C opened full size: the layouts in the .rbl files next to the
+    # .rrd, read back as the viewer gets them.
+
+    def layout(self, panel):
+        if panel == "both":
+            return read_layout(os.path.splitext(RRD)[0] + ".rbl")
+        return read_layout(self.lr.panel_rbl(RRD, panel))
+
+    def retina_view(self, panel="retina"):
+        """(x0, x1, y0, y1) um, y up, of the retina view in the layout of
+        --panel retina (full screen) or both."""
+        bounds = self.layout(panel)["bounds"]
+        self.assertEqual(len(bounds), 1)
+        (xr, yr), = bounds.values()
+        return xr[0], xr[1], -yr[1], -yr[0]
+
+    def frame_line(self):
+        """(x0, x1, y0, y1) um, y up, of the frame drawn around the data (static)."""
+        import rerun.chunk as rc
+        strips = [chunk.to_record_batch().column("LineStrips2D:strips").to_pylist()[-1]
+                  for chunk in rc.RrdReader(RRD).stream()
+                  if chunk.entity_path == "/retina/axes/frame"]
+        pts = strips[-1][0]
+        xs, ys = [p[0] for p in pts], [-p[1] for p in pts]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def test_c_the_view_holds_every_ring_and_cross_of_the_take(self):
+        self.c_only()
+        for panel in ("retina", "both"):
+            self.holds_the_take(panel)
+
+    def holds_the_take(self, panel):
+        vx0, vx1, vy0, vy1 = self.retina_view(panel)
+        rings = self.rows["/retina/eye/rings"][0][2]["LineStrips2D:strips"]
+        rx = [p[0] for s in rings for p in s]
+        ry = [p[1] for s in rings for p in s]
+        checked = 0
+        for t, _, d in self.rows["/retina/eye"]:
+            dx, dy, _ = d["Transform3D:translation"][0]
+            xs = [min(rx) + dx, max(rx) + dx]
+            ys = [-(min(ry) + dy), -(max(ry) + dy)]
+            for s in self.at("/retina/eye/untracked", t)["LineStrips2D:strips"]:
+                xs += [p[0] + dx for p in s]
+                ys += [-(p[1] + dy) for p in s]
+            self.assertGreaterEqual(min(xs), vx0, (panel, t))
+            self.assertLessEqual(max(xs), vx1, (panel, t))
+            self.assertGreaterEqual(min(ys), vy0, (panel, t))
+            self.assertLessEqual(max(ys), vy1, (panel, t))
+            checked += 1
+        self.assertGreater(checked, 3000)
+
+    def test_c_the_view_has_the_shape_of_the_full_screen_panel(self):
+        self.c_only()
+        # Measured on a 2880x1800 screenshot of --panel retina, the viewer
+        # full screen: the retina view between the caption and the clock.
+        measured = 2880 / 998
+        vx0, vx1, vy0, vy1 = self.retina_view()
+        self.assertAlmostEqual((vx1 - vx0) / (vy1 - vy0), measured, delta=0.05)
+
+    def test_c_no_room_kept_above_the_data(self):
+        self.c_only()
+        fx0, fx1, fy0, fy1 = self.frame_line()
+        for panel, layout in (("retina", "full"), ("both", "both")):
+            vx0, vx1, vy0, vy1 = self.retina_view(panel)
+            pw, ph = self.lr.RETINA_PANEL_PX[layout]
+            px = (vx1 - vx0) / pw
+            self.assertAlmostEqual(px, (vy1 - vy0) / ph, delta=1e-6)
+            above = vy1 - fy1
+            below = (fy0 - self.lr.AXIS_BOTTOM_PX * px) - vy0
+            # Height to spare is split evenly; none of it is kept above.
+            self.assertGreaterEqual(above, -0.01, panel)
+            self.assertAlmostEqual(above, below, delta=0.01, msg=panel)
+            # The width to spare is on the right, at least the legend's room.
+            self.assertAlmostEqual(fx0 - vx0, self.lr.AXIS_LEFT_PX * px, delta=0.01, msg=panel)
+            self.assertGreaterEqual(vx1 - fx1, self.lr.LEGEND_PX * px - 0.01, panel)
+
+    def test_c_one_panel_layouts(self):
+        self.c_only()
+        import replay_view
+        want = {"retina": ["2D"], "closeup": ["3D"], "both": ["2D", "3D"]}
+        for panel, classes in want.items():
+            self.assertTrue(os.path.exists(replay_view.blueprint_file(RRD, panel)), panel)
+            lay = read_layout(replay_view.blueprint_file(RRD, panel))
+            caption, middle, clock = lay["rows"]
+            self.assertEqual((caption, clock), (["TextDocument"], ["TextDocument"]), panel)
+            self.assertEqual(middle, classes, panel)
+            # The retina view shows its own layout's labels, not the other's.
+            other = {"retina": "both", "both": "full"}.get(panel)
+            if other:
+                self.assertEqual(lay["retina_query"], ["$origin/**", "- $origin/%s/**" % other])
+        with self.assertRaises(lm.LaserReplayError):
+            self.lr.blueprint(EyeMovedStub(), [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], "retina")
 
     def test_c_the_close_up_says_the_rotation_is_drawn_larger(self):
         self.c_only()
