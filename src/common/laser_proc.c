@@ -488,6 +488,11 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
             memset(&ev, 0, sizeof ev);
             ev.kind = LASER_EV_RESUMED;
             ev.spot = i + 1;
+            ev.start_ns = now_ns;
+            if (lp->eye.n > 0) {
+                ev.eye_issued_ns = lp->eye.issued_ns[0];
+                ev.eye_arrived_ns = lp->eye_arrived_ns;
+            }
             emit(out, cap, &n, &ev);
         }
     }
@@ -737,7 +742,12 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
         }
         break;
     case LASER_EV_RESUMED:
-        w = snprintf(buf, cap, "sink: laser resumed at spot %02d\n", ev->spot);
+        w = snprintf(buf, cap,
+                     "sink: laser resumed at spot %02d\n"
+                     "sink: laser first pulse after the hold: spot %02d at_ns %lld, "
+                     "newest eye sample issued_ns %lld arrived_ns %lld\n",
+                     ev->spot, ev->spot, (long long)ev->start_ns,
+                     (long long)ev->eye_issued_ns, (long long)ev->eye_arrived_ns);
         break;
     case LASER_EV_ABORT:
         w = snprintf(buf, cap,

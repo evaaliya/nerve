@@ -98,6 +98,14 @@ struct laser_event {
     int64_t speed_um_s;
     /* LASER_EV_FAST: the expected miss that closed the gate, um. */
     double miss_um;
+    /*
+     * LASER_EV_RESUMED: when the pulse began, and the newest eye position
+     * it aims from: its URGENT's issue time and when it arrived (0 when
+     * there is none).
+     */
+    int64_t start_ns;
+    int64_t eye_issued_ns;
+    int64_t eye_arrived_ns;
 };
 
 #define LASER_EVENTS_MAX 8

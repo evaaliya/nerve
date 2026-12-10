@@ -549,7 +549,17 @@ static void test_state(void)
     expect_int("state: resumed at the next spot, 4", r >= 0 ? s.ev[r].spot : 0, 4);
     if (r >= 0) {
         laser_event_line(&s.lp, &s.ev[r], line, sizeof line);
-        expect_text("state: resumed line", line, "sink: laser resumed at spot 04\n");
+        char want[256];
+
+        snprintf(want, sizeof want,
+                 "sink: laser resumed at spot 04\n"
+                 "sink: laser first pulse after the hold: spot 04 at_ns %lld, "
+                 "newest eye sample issued_ns %lld arrived_ns %lld\n",
+                 (long long)s.ev[r].start_ns, (long long)s.ev[r].eye_issued_ns,
+                 (long long)s.ev[r].eye_arrived_ns);
+        expect_text("state: resumed line", line, want);
+        expect_int("state: the resumed pulse began after its eye sample arrived",
+                   s.ev[r].start_ns >= s.ev[r].eye_arrived_ns, 1);
     }
     expect_protocol("state", &s, LASER_SPOTS - 1, 1);
 }
@@ -662,10 +672,22 @@ static void test_silent_link(void)
                pulse_time_in(&s, dead + limit, dead + 1500 * MS), 0);
     expect_int("silent link: the shutter was held for the silence",
                count(&s, LASER_EV_SILENT), 1);
+    /* The link comes back with an eye sample every 2 ms. */
+    s.eye_on = 1;
+    s.samples = 1;
     s.link_up = 1;
     run_until(&s, s.t + 3000 * MS);
     expect_int("silent link: resumed once the tracker was heard again",
                count(&s, LASER_EV_RESUMED) >= 1, 1);
+    {
+        int r = find(&s, LASER_EV_RESUMED, 0);
+
+        expect_int("silent link: the first pulse after the silence aims from a sample issued after it",
+                   r >= 0 && s.ev[r].eye_issued_ns > dead + limit, 1);
+        expect_int("silent link: and began after that sample arrived",
+                   r >= 0 && s.ev[r].eye_arrived_ns > 0 &&
+                       s.ev[r].start_ns >= s.ev[r].eye_arrived_ns, 1);
+    }
     expect_protocol("silent link", &s, s.lp.full, s.lp.cut);
     expect_int("silent link: full + cut = 25", s.lp.full + s.lp.cut, LASER_SPOTS);
 }

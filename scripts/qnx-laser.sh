@@ -19,6 +19,13 @@
 #          second; "eye moved" is a 1000 um saccade in a random direction
 #          over 30 ms, and "eye steady" follows 300 ms later.
 #   shake-flood: as shake, with the flood on.
+#   shake-kill: the shake of shake and the kill of kill-move together:
+#          the eye shakes from "laser start", relay B is killed 600 ms
+#          after it and restarted 2 s later, and the 1000 um saccade comes
+#          650-1200 ms after the start, while relay B is dead. After the
+#          silence is closed by the shutter timer, no pulse may begin
+#          before the first new eye sample, and the first 3 full pulses
+#          after the restart must miss by at most 50 um.
 # The network runs under supervisor -L in every mode, so the modes
 # differ only in the load and the kill. Quiet logs (SIGNAL_QUIET=1).
 # The run fails when there is no "laser done", the laser stayed allowed
@@ -54,7 +61,7 @@
 # the pattern, so at least 5 moving shots are asked of the whole series
 # (make run-laser), not of one run. fast_closes counts the gate closing
 # because the expected miss went over the aim limit.
-#   qnx-laser.sh calm|flood|kill|kill-move|shake|shake-flood [run-number]
+#   qnx-laser.sh calm|flood|kill|kill-move|shake|shake-flood|shake-kill [run-number]
 set -eu
 
 # Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
@@ -66,16 +73,19 @@ nerve_on() {
 
 mode=${1:-calm}
 case "$mode" in
-    calm | flood | kill | kill-move | shake | shake-flood) ;;
+    calm | flood | kill | kill-move | shake | shake-flood | shake-kill) ;;
     *)
-        echo "laser: mode must be calm, flood, kill, kill-move, shake or shake-flood" >&2
+        echo "laser: mode must be calm, flood, kill, kill-move, shake, shake-flood or shake-kill" >&2
         exit 2
         ;;
 esac
 flood=0
 case "$mode" in flood | shake-flood) flood=1 ;; esac
 shake=0
-case "$mode" in shake | shake-flood) shake=1 ;; esac
+case "$mode" in shake | shake-flood | shake-kill) shake=1 ;; esac
+# The eye moves while relay B is dead (kill-move, shake-kill).
+dead_move=0
+case "$mode" in kill-move | shake-kill) dead_move=1 ;; esac
 run=${2:-1}
 bindir=/tmp
 LATE=/tmp/qnx-late-check.sh
@@ -164,10 +174,10 @@ if [ "$flood" -eq 1 ]; then
     sleep 1
 fi
 
-# 100..1200 ms after the start (kill-move: 650..1200 ms), from two bytes
-# of /dev/urandom.
+# 100..1200 ms after the start (kill-move, shake-kill: 650..1200 ms), from
+# two bytes of /dev/urandom.
 r=$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')
-if [ "$mode" = kill-move ]; then
+if [ "$dead_move" -eq 1 ]; then
     eye_ms=$((650 + r % 551))
 else
     eye_ms=$((100 + r % 1101))
@@ -177,7 +187,7 @@ echo "laser: eye moved planned $eye_ms ms after laser start"
 
 killer=
 kills=0
-case "$mode" in kill | kill-move) kills=1 ;; esac
+case "$mode" in kill | kill-move | shake-kill) kills=1 ;; esac
 if [ "$kills" -eq 1 ]; then
     victim=$(node_pid relay-b)
     [ -n "$victim" ] || fail "relay-b has no pid in the supervisor log"
@@ -329,7 +339,7 @@ late=$(awk '
     }
     END { print n + 0 }' /tmp/sink.out)
 [ "$late" -eq 0 ]; check $? "every silence closed the shutter within the URGENT deadline ($late lines over)"
-if [ "$mode" = kill-move ]; then
+if [ "$dead_move" -eq 1 ]; then
     [ "$silent" -ge 1 ]; check $? "the silence closed the shutter before the unheard move ($silent)"
 fi
 # The time the laser was allowed to fire after the move, from the
@@ -421,11 +431,57 @@ silent_unexcused=$(sed -n 's/^laser-closes: silence closes during the laser patt
 [ "$closes_rc" -eq 0 ]
 check $? "every silence close during the laser pattern inside a guest stall or a fault of this run (${silent_during:-none} during, ${silent_unexcused:-none} outside)"
 case "$mode" in
-    kill | kill-move)
+    kill | kill-move | shake-kill)
         [ "${silent_during:-0}" -ge 1 ]
         check $? "the silence closed the shutter during the laser pattern (${silent_during:-none})"
         ;;
 esac
+# shake-kill: the first close by the shutter timer during the pattern (the
+# silence), and the first pulse after it. That pulse must aim from an eye
+# sample issued after the silence's newest URGENT, and begin after it
+# arrived; no pulse begins between the close and that sample.
+resume_ns=
+if [ "$mode" = shake-kill ]; then
+    resume=$(awk '
+        /^sink: laser pulses limit_ns / {
+            for (i = 6; i <= NF; i++) {
+                split($i, a, ":"); split(a[2], b, "-")
+                np++; pst[np] = b[1] + 0
+            }
+        }
+        /^sink: shutter timer closes / {
+            start = $6; done = $8
+            for (i = 11; i <= NF; i++) {
+                if ($i == "overflow") continue
+                split($i, a, ":"); split(a[2], b, "/")
+                if (c == "" && start > 0 && b[1] + 0 >= start && (done == 0 || b[1] + 0 <= done)) {
+                    c = b[1] + 0; ci = b[2] + 0
+                }
+            }
+        }
+        /^sink: laser first pulse after the hold: / {
+            nr++; rat[nr] = $11 + 0; ris[nr] = $16 + 0; rar[nr] = $18 + 0
+        }
+        END {
+            if (c == "") { print "none none none none none"; exit }
+            for (k = 1; k <= nr; k++) if (rat[k] > c) { p = rat[k]; e = ris[k]; ea = rar[k]; break }
+            if (p == "") { print c, ci, "none none none"; exit }
+            n = 0
+            for (j = 1; j <= np; j++) if (pst[j] > c && pst[j] < ea) n++
+            print c, ci, p, e, ea, n
+        }' /tmp/sink.out)
+    echo "laser: silence close and the first pulse after it (close_ns, newest URGENT issued_ns, pulse_ns, eye sample issued_ns, arrived_ns, pulses between): $resume"
+    set -- $resume
+    if [ "$#" -eq 6 ]; then
+        resume_ns=$3
+        awk -v c="$1" -v ci="$2" -v p="$3" -v e="$4" -v a="$5" -v n="$6" \
+            'BEGIN { exit !(e + 0 > ci + 0 && a + 0 > c + 0 && p + 0 >= a + 0 && n + 0 == 0) }'
+        check $? "no pulse between the silence close and the first new eye sample; the first pulse after it aims from a new sample ($(awk -v p="$3" -v a="$5" 'BEGIN { printf "%.1f", (p - a) / 1e6 }') ms after it arrived)"
+    else
+        false
+        check $? "a silence close during the pattern and a pulse after it ($resume)"
+    fi
+fi
 # The aim against the source's eye model, for every full pulse: the aim
 # holds its last update, the eye is computed again every 0.1 ms with the
 # formulas of the source (src/common/eye_model.c).
@@ -440,7 +496,7 @@ grep '^sink: laser aim updates not kept 0 (at most [0-9]* per spot), lost from t
 check $? "every aim update kept ($(sed -n 's/^sink: laser aim updates not kept \([0-9]*\) .*lost from the receive thread \([0-9]*\)$/\1 not kept, \2 lost/p' /tmp/sink.out))"
 ! grep '^sink: laser aim line of spot .* did not fit' /tmp/sink.out >/dev/null
 check $? "every aim line printed"
-aim=$(awk '
+aim=$(awk -v rs="${resume_ns:-0}" '
     function sdone(s, d) { if (s <= 0) return 0; if (s >= d) return 1; return (1 - cos(PI * s / d)) / 2 }
     function srate(s, d) { if (s <= 0 || s >= d) return 0; return PI / (2 * d / 1e9) * sin(PI * s / d) }
     # Sets EX, EY (um) and EV (um/s): the eye at t.
@@ -501,7 +557,7 @@ aim=$(awk '
         found = 1
     }
     END {
-        if (!found || !model) { print "none none 0 0 0 none"; exit }
+        if (!found || !model) { print "none none 0 0 0 none none 0"; exit }
         for (n = 1; n <= 25; n++) {
             if (!(n in ps) || pe[n] - ps[n] < 20000000) continue
             full++
@@ -520,8 +576,10 @@ aim=$(awk '
             if (pw > err) err = pw
             # 20 samples 0.1 ms apart: at least 2 ms inside a saccade.
             if (fast >= 20) { moving++; if (pw > merr) merr = pw }
+            # The first 3 full pulses from the first pulse after the silence.
+            if (rs > 0 && ps[n] >= rs && after < 3) { after++; if (pw > aerr) aerr = pw }
         }
-        printf "%.1f %.1f %d %d %d %s\n", err, un, full, moving, noaim, (moving ? sprintf("%.1f", merr) : "none")
+        printf "%.1f %.1f %d %d %d %s %s %d\n", err, un, full, moving, noaim, (moving ? sprintf("%.1f", merr) : "none"), (after ? sprintf("%.1f", aerr) : "none"), after
     }' /tmp/source.out /tmp/sink.out)
 aim_err=$(echo "$aim" | awk '{ print $1 }')
 untracked=$(echo "$aim" | awk '{ print $2 }')
@@ -529,6 +587,8 @@ aim_full=$(echo "$aim" | awk '{ print $3 }')
 moving_shots=$(echo "$aim" | awk '{ print $4 }')
 no_aim=$(echo "$aim" | awk '{ print $5 }')
 moving_err=$(echo "$aim" | awk '{ print $6 }')
+after_err=$(echo "$aim" | awk '{ print $7 }')
+after_n=$(echo "$aim" | awk '{ print $8 }')
 if [ "$shake" -eq 1 ]; then aim_limit=50; else aim_limit=0; fi
 echo "laser: aim error max ${aim_err} um (limit ${aim_limit})"
 echo "laser: aim error without tracking max ${untracked} um"
@@ -541,6 +601,11 @@ if [ "$shake" -eq 1 ]; then
     { [ "${moving_err:-none}" = none ] && [ "${moving_shots:-0}" -eq 0 ]; } ||
         awk -v e="${moving_err:-none}" 'BEGIN { exit !(e != "none" && e + 0 <= 50) }'
     check $? "every moving shot within 50 um (max ${moving_err:-none} um over ${moving_shots:-none})"
+fi
+if [ "$mode" = shake-kill ]; then
+    echo "laser: after the restart, first 3 shots off by max ${after_err:-none} um"
+    [ "${after_n:-0}" -eq 3 ] && awk -v e="${after_err:-none}" 'BEGIN { exit !(e != "none" && e + 0 <= 50) }'
+    check $? "the first 3 full pulses after the restart within 50 um (max ${after_err:-none} um over ${after_n:-0})"
 fi
 fast_closes=$(grep -c '^sink: laser .*: eye moving fast, ' /tmp/sink.out || true)
 echo "laser: fast eye closes ${fast_closes}"
