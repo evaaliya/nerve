@@ -151,6 +151,8 @@ Linux, Windows (WSL2) or a real board: see [PLATFORMS.md](PLATFORMS.md).
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
 
+`make run-laser LASER_TRACE=1` also records the QNX kernel trace of each procedure with `tracelogger` and keeps it next to the run's log as `<mode>-NN.kev`; read it with `traceprinter -f <file>` from the SDP.
+
 ### The live network with the panel
 
 On the guest:

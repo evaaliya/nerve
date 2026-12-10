@@ -3186,3 +3186,47 @@ run-laser: moving shots over 6 shake runs 16 (need at least 5)
 ### Scenarios (`make scenarios`, 00:35:50)
 
 Logs in `build/scenarios/runs/20261211-003550-369`. `scenarios failed 0`; S2 URGENT 317 of 317 on time under flood, median 0.82 ms against a 31 ms deadline.
+
+## 2026-12-11 03:56 – 04:14 +06 · the kernel trace of calm laser runs
+
+Every millisecond in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+Why: the open case under "a calm laser run with shutter closures that no guest stop explains" (see "Known limitations" in the README): the shutter timer closed the shutter during the pattern, the stall probe saw no guest stop over 5 ms there, and the log could not say whether the source issued the URGENT late or the URGENT was held on its way. The QNX kernel trace records every thread switch, message and pulse with its time and the thread's priority, so `LASER_TRACE=1` now records it for the procedure: `tracelogger -w -r -k 384 -F1 -s 25 -S 20M` from just before "laser start" to "laser done" (wide events, so a thread's priority comes with every state change; ring mode, so the events stay in the kernel's buffers and the file is written only after the procedure; no kernel call events; at most 25 s and 20 MB). The guest already runs the instrumented kernel the trace needs and has `tracelogger`; the trace is read with `traceprinter` from the SDP. The trace clock (62.5 MHz cycles, 16 ns each) gives the same nanoseconds as the guest's CLOCK_MONOTONIC that the source and the sink print, so a close from the log is placed on the trace directly.
+
+```
+make test
+make upload
+make run-laser LASER_MODES=calm LASER_N=1 LASER_TRACE=1
+```
+
+`make test` just before: 1910 PASS, 0 FAIL. Source `c1546921…`, sink `ba763073…` (SHA-256), as in the entry before.
+
+### A first try (03:56, not counted)
+
+The first try wrote every event class to the guest's disk during the procedure (8.7 MB). That run failed with 29 closes outside a guest stop, but the probe saw guest stops of 35, 81 and 8 ms in it, which the open case never had: the trace was changing the run it recorded. The series below keeps the trace in memory until the procedure is over.
+
+### The series (30 runs, 04:00:58 – 04:14:43, one guest boot)
+
+Logs and traces in `build/laser/runs/20261211-0400*` to `20261211-0414*`, one folder per run, `calm-01.log` and `calm-01.kev` (2.7–3.5 MB each).
+
+30 of 30 pass; `silent_unexcused 0` in every run, so the open case did not come up in 30 runs. One run (04:07:23, `build/laser/runs/20261211-040723`) closed the shutter 3 times during the pattern, all inside guest stops the probe saw (7 and 5 ms), and its trace shows what those silences were.
+
+- Every URGENT that was issued arrived in time: `sink: summary URGENT received 1064, on time 1064, late 0, lost 0, dropped 0`. The silences (55.6, 30.7 and 38.7 ms from the newest URGENT to the close) were URGENTs not issued, not URGENTs held on their way.
+- The source's timer pulse came at 11995525.13 ms and made the source's main thread ready at priority 30 at 11995525.17 ms; the thread ran only at 11995555.82 ms, 30.7 ms later. Three more timer pulses came for it while it waited.
+- In those 30.7 ms the guest as a whole had 6 gaps of 2.1–4.8 ms with no event on either CPU, 19.2 ms in all; over the 78 ms of the three silences, 9 such gaps, 29.4 ms in all. Each is shorter than the 5 ms the stall probe counts. Between the gaps the network's threads ran on CPU 0 for at most 0.74 ms at a time, the stall probe (priority 31) for at most 2.4 ms (both counting gaps under 2 ms).
+- In the first run of the series (passed, no close during the pattern) the guest had no gap over 2 ms with no event on either CPU during the whole procedure.
+
+```text
+t:0xae8ed039f4 CPU:00 COMM            :SND_PULSE_EXE      scoid:0x00010001 pid:27475995
+t:0xae8ed043b8 CPU:00 THREAD          :THREADY            pid:27475995 tid:1 priority:30 policy:1
+t:0xae8ed67f6c CPU:00 COMM            :SND_PULSE_EXE      scoid:0x00010001 pid:27475995
+t:0xae8edeba5b CPU:00 COMM            :SND_PULSE_EXE      scoid:0x00010001 pid:27475995
+t:0xae8eed390c CPU:00 COMM            :SND_PULSE_EXE      scoid:0x00010001 pid:27475995
+t:0xae8eed7de5 CPU:00 THREAD          :THRUNNING          pid:27475995 tid:1 priority:30 policy:1
+```
+
+(`pid:27475995` is the source; `tid:1` its main thread, which waits for the timer pulse and issues URGENT. `t:` is in 16 ns cycles.)
+
+Over the 30 runs, gaps over 2 ms with no event on either CPU during the procedure: none in 14 runs, 1–7 in 15 runs (at most 14.7 ms in all), 14 (50.6 ms) in the run with the closes.
+
+What this shows: in the one run where silences came, the URGENT was issued late because the whole guest stood many times for 2–5 ms in a row, each time under the probe's threshold, not because a thread of ours held CPU 0. It is one run, and its closes were excused; the closes that no guest stop explains did not come up in this series, so their cause stays open.
