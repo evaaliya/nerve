@@ -8,7 +8,7 @@
         --faults replay/kept-laser/late-faults.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-kill-move.rrd
     build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene shake \\
-        --log replay/kept-laser/shake-02.txt \\
+        --log replay/kept-laser/shake-01.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-shake.rrd
 
 Scene "eye-moved" (calm run 2 of 2026-12-08 02:50): the arm holds the
@@ -23,7 +23,7 @@ no word from the eye tracker came for the URGENT deadline; the eye moves
 while relay B is dead, so the sink never hears it (the shutter is already
 closed); the supervisor restarts relay B and the pattern goes on.
 
-Scene "shake" (shake run 2 of 2026-12-10 02:24): the source's model eye
+Scene "shake" (shake run 1 of 2026-12-10 02:24): the source's model eye
 shakes the whole procedure (tremor, a wandering drift, microsaccades) and
 makes one large saccade; the source sends the eye's place every 2 ms and
 the sink sets the aim again on every sample, also during a pulse, so the
@@ -133,12 +133,49 @@ ROOT = "laser/scene"
 EYE_UM_PER_DEG = 290.0
 EYE_DRAW_GAIN = 5
 CLOSEUP_NOTE = "close-up: eye rotation drawn %d× larger; retina panel to scale" % EYE_DRAW_GAIN
+# Scene "shake", the close-up camera for the close-up opened full size
+# (PANEL_ASPECT wide): CLOSEUP_C_HEIGHT_MM seen top to bottom at the
+# target, the target CLOSEUP_C_DOWN_MM below the middle of the eye and
+# the tool tip, so the eye stands in the middle of the height and the
+# beam, the tip and the shutter indicator are in the picture.
+CLOSEUP_C_HEIGHT_MM = 25.0
+CLOSEUP_C_DOWN_MM = 3.0
 # A shot fired while the eye moved: its ring, its label and the contour
 # around the eye in the close-up.
 MOVING_COLOR = [90, 200, 255]
 # Scene "shake", the retina panel (um, the scanner's coordinates).
 RETINA = "retina"
-RETINA_MARGIN_UM = 200.0
+# The data frame: every ring and cross of the take, plus this.
+RETINA_MARGIN_UM = 100.0
+# The retina view's area between the caption and the clock, px, measured
+# on screenshots of the viewer full screen on a 1440x900 pt screen
+# (2880x1800 px): "full" opened alone (scripts/replay_view.py --panel
+# retina; the close-up alone has the same area), "both" beside the
+# close-up. Each layout's visible area has its view's shape, so the view
+# is filled.
+RETINA_PANEL_PX = {"full": (2880, 998), "both": (1870, 998)}
+PANEL_PX = RETINA_PANEL_PX["full"]
+PANEL_ASPECT = PANEL_PX[0] / PANEL_PX[1]
+# Text in a 2D view keeps its size in pixels, so the room for the axis
+# labels and the legend is set in pixels of the view and turned into um
+# by its scale (retina_layout). The axis labels, the legend and the speed
+# line are logged once per layout, under RETINA/<layout>; each layout's
+# view leaves out the other one's.
+AXIS_LEFT_PX = 150
+AXIS_BOTTOM_PX = 160
+TICK_LABEL_PX = 70
+TICK_LABEL_DOWN_PX = 20
+AXIS_TITLE_DOWN_PX = 90
+TICK_PX = 12
+# A label's box starts a little above its point.
+Y_TITLE_DOWN_PX = 14
+LEGEND_GAP_PX = 50
+LEGEND_TOP_PX = 40
+LEGEND_STEP_PX = 72
+LEGEND_SYMBOL_PX = 60
+LEGEND_TEXT_PX = 720
+LEGEND_RIGHT_PX = 40
+LEGEND_PX = LEGEND_GAP_PX + LEGEND_SYMBOL_PX + LEGEND_TEXT_PX + LEGEND_RIGHT_PX
 # Trails in screen points: in um, many very short segments stall the
 # viewer's renderer in the large panel.
 TRAIL_PT = 1.5
@@ -148,13 +185,9 @@ CROSS_COLOR = [190, 192, 200, 110]
 SPEED_COLOR = [150, 200, 255]
 AXIS_COLOR = [90, 94, 104]
 TICK_UM = 500
-# The legend right of the frame; its labels are centred on their points.
-LEGEND_GAP_UM = 200
-LEGEND_STEP_UM = 260
-LEGEND_TEXT_UM = 1500
-# A label is drawn below its point: the text points sit this much higher.
-LEGEND_TEXT_UP_UM = 110
-LEGEND_WIDTH_UM = 3050
+# The legend right of the frame; its labels are centred on their points
+# and drawn below them: the text points sit this much higher.
+LEGEND_TEXT_UP_PX = 30
 
 
 def treat_pose(pose_bin):
@@ -400,7 +433,7 @@ class Shake(Take):
     only when the expected miss is over the aim limit."""
 
     scene = "shake"
-    title = "the eye shakes the whole procedure (shake run 2, 2026-12-10), no fault injected"
+    title = "the eye shakes the whole procedure (shake run 1, 2026-12-10), no fault injected"
     note = CLOSEUP_NOTE
 
     def __init__(self, log, pose):
@@ -819,6 +852,12 @@ def retina_frames(take):
 def retina_bounds(take):
     """(x0, x1, y0, y1) um: every ring over the take and every cross, plus
     RETINA_MARGIN_UM. Fixed for the whole take."""
+    if getattr(take, "_retina_bounds", None) is None:
+        take._retina_bounds = _retina_bounds(take)
+    return take._retina_bounds
+
+
+def _retina_bounds(take):
     r = ring_radius(take)
     xs, ys = [], []
     for t in retina_frames(take):
@@ -836,6 +875,27 @@ def retina_bounds(take):
             ys += [y - ay + ey - CROSS_HALF_UM, y - ay + ey + CROSS_HALF_UM]
     m = RETINA_MARGIN_UM
     return (min(xs) - m, max(xs) + m, min(ys) - m, max(ys) + m)
+
+
+def retina_layout(take, layout="full"):
+    """The retina view in um: the data frame (retina_bounds), the visible
+    area of the layout's view shape around it and the um per pixel of
+    its view (RETINA_PANEL_PX).
+    The axis labels take AXIS_LEFT_PX and AXIS_BOTTOM_PX, the legend at
+    least LEGEND_PX on the right; the frame fills the height or the width
+    left, whichever is reached first. Width to spare goes to the right,
+    to the legend; height to spare is split evenly above and below, so
+    nothing is kept free above the data."""
+    x0, x1, y0, y1 = retina_bounds(take)
+    pw, ph = RETINA_PANEL_PX[layout]
+    a, s, b = AXIS_LEFT_PX / pw, LEGEND_PX / pw, AXIS_BOTTOM_PX / ph
+    w = max((x1 - x0) / (1.0 - a - s), pw / ph * (y1 - y0) / (1.0 - b))
+    h = w * ph / pw
+    left = x0 - a * w
+    spare = (h - (y1 - y0) - b * h) / 2.0
+    return {"frame": (x0, x1, y0, y1),
+            "view": (left, left + w, y0 - b * h - spare, y1 + spare),
+            "um_per_px": w / pw}
 
 
 def ring_radius(take):
@@ -876,56 +936,78 @@ LEGEND = ("spot on the retina, %d µm ring (aim limit)", "shot: where the beam w
           "without tracking", "fired while the eye moved")
 
 
-def legend_at(take, k):
-    """The text point of legend line k, right of the frame."""
-    _, x1, _, y1 = retina_bounds(take)
-    return scr(x1 + LEGEND_GAP_UM + LEGEND_TEXT_UM,
-               y1 - 150 - k * LEGEND_STEP_UM + LEGEND_TEXT_UP_UM)
+def legend_row(take, k, layout):
+    """(symbol x, row y) um of legend line k, right of the frame."""
+    lay = retina_layout(take, layout)
+    _, x1, _, y1 = lay["frame"]
+    px = lay["um_per_px"]
+    return x1 + LEGEND_GAP_PX * px, y1 - (LEGEND_TOP_PX + k * LEGEND_STEP_PX) * px
 
 
-def log_retina_static(take, bounds):
-    """The frame, the axes in um and the legend."""
-    x0, x1, y0, y1 = bounds
+def legend_at(take, k, layout):
+    """The text point of legend line k: its label centred in the room
+    LEGEND_TEXT_PX right of the symbols."""
+    px = retina_layout(take, layout)["um_per_px"]
+    x, y = legend_row(take, k, layout)
+    return scr(x + (LEGEND_SYMBOL_PX + LEGEND_TEXT_PX / 2.0) * px, y + LEGEND_TEXT_UP_PX * px)
+
+
+def log_retina_static(take):
+    """The frame, and for each layout the axes in um and the legend."""
+    x0, x1, y0, y1 = retina_bounds(take)
     rr.log(RETINA + "/axes/frame", rr.LineStrips2D(
         [[scr(x0, y0), scr(x1, y0), scr(x1, y1), scr(x0, y1), scr(x0, y0)]],
         radii=[3.0], colors=[AXIS_COLOR]), static=True)
+    for layout in RETINA_PANEL_PX:
+        log_retina_labels(take, layout)
+
+
+def log_retina_labels(take, layout):
+    lay = retina_layout(take, layout)
+    x0, x1, y0, y1 = lay["frame"]
+    px = lay["um_per_px"]
+    base = "%s/%s" % (RETINA, layout)
     ticks, pos, labels = [], [], []
     for v in range(int(math.ceil(x0 / TICK_UM)) * TICK_UM, int(x1) + 1, TICK_UM):
-        ticks.append([scr(v, y0), scr(v, y0 + 40)])
-        pos.append(scr(v, y0 - 80))
+        ticks.append([scr(v, y0), scr(v, y0 + TICK_PX * px)])
+        pos.append(scr(v, y0 - TICK_LABEL_DOWN_PX * px))
         labels.append("%d" % v)
     for v in range(int(math.ceil(y0 / TICK_UM)) * TICK_UM, int(y1) + 1, TICK_UM):
-        if v - y0 < 150 or y1 - v < 150:
+        if v - y0 < TICK_LABEL_PX * px or y1 - v < TICK_LABEL_PX * px:
             continue  # its label would sit on the x axis's first label or the axis title
-        ticks.append([scr(x0, v), scr(x0 + 40, v)])
-        pos.append(scr(x0 - 70, v))
+        ticks.append([scr(x0, v), scr(x0 + TICK_PX * px, v)])
+        pos.append(scr(x0 - TICK_LABEL_PX * px, v + LEGEND_TEXT_UP_PX * px))
         labels.append("%d" % v)
-    pos += [scr((x0 + x1) / 2, y0 - 330), scr(x0 - 70, y1 + 110)]
+    # The y title hangs from the top of the frame, left of the axis: no
+    # room is kept above the data for it.
+    pos += [scr((x0 + x1) / 2, y0 - AXIS_TITLE_DOWN_PX * px),
+            scr(x0 - TICK_LABEL_PX * px, y1 - Y_TITLE_DOWN_PX * px)]
     labels += ["x, µm (laser head's scanner)", "y, µm"]
-    rr.log(RETINA + "/axes/ticks", rr.LineStrips2D(ticks, radii=[3.0],
-                                                   colors=[AXIS_COLOR] * len(ticks)), static=True)
-    rr.log(RETINA + "/axes/labels", rr.Points2D(pos, radii=[0.1] * len(pos),
+    rr.log(base + "/axes/ticks", rr.LineStrips2D(ticks, radii=[3.0],
+                                                 colors=[AXIS_COLOR] * len(ticks)), static=True)
+    rr.log(base + "/axes/labels", rr.Points2D(pos, radii=[0.1] * len(pos),
                                                 colors=[[170, 174, 184]] * len(pos),
                                                 labels=labels, show_labels=True), static=True)
     # The legend, right of the frame (outside it, so nothing of the take
     # runs under it).
-    lx, ly, step = x1 + LEGEND_GAP_UM, y1 - 150, LEGEND_STEP_UM
+    lx, ly = legend_row(take, 0, layout)
+    step = LEGEND_STEP_PX * px
     r = ring_radius(take)
-    rr.log(RETINA + "/legend/ring", rr.LineStrips2D(
+    rr.log(base + "/legend/ring", rr.LineStrips2D(
         [ring(lx, ly, r), ring(lx, ly - 3 * step, r)], radii=[RING_LINE_UM],
         colors=[SPOT_FULL, MOVING_COLOR]), static=True)
-    rr.log(RETINA + "/legend/trail", rr.LineStrips2D(
+    rr.log(base + "/legend/trail", rr.LineStrips2D(
         [[scr(lx - 30, ly - step - 8), scr(lx + 30, ly - step + 8)]],
         radii=rr.Radius.ui_points(TRAIL_PT), colors=[SPOT_FULL]), static=True)
     c = (lx, ly - 2 * step)
     h = CROSS_HALF_UM
-    rr.log(RETINA + "/legend/cross", rr.LineStrips2D(
+    rr.log(base + "/legend/cross", rr.LineStrips2D(
         [[scr(c[0] - h, c[1] - h), scr(c[0] + h, c[1] + h)],
          [scr(c[0] - h, c[1] + h), scr(c[0] + h, c[1] - h)]],
         radii=[4.0], colors=[CROSS_COLOR] * 2), static=True)
     texts = [LEGEND[0] % int(r)] + list(LEGEND[1:])
-    rr.log(RETINA + "/legend/text", rr.Points2D(
-        [legend_at(take, k) for k in range(len(texts))], radii=[0.1] * len(texts),
+    rr.log(base + "/legend/text", rr.Points2D(
+        [legend_at(take, k, layout) for k in range(len(texts))], radii=[0.1] * len(texts),
         colors=[[200, 202, 210]] * len(texts), labels=texts, show_labels=True), static=True)
 
 
@@ -955,15 +1037,16 @@ def log_retina(take):
         cross[n] = (x - ex, y - ey)
     trails = {n: trail(take, n) for n, _, _ in take.pulses}
     h = CROSS_HALF_UM
-    speed_at = legend_at(take, len(LEGEND))
+    speed_at = {layout: legend_at(take, len(LEGEND), layout) for layout in RETINA_PANEL_PX}
     for t in retina_frames(take):
         at(take, t)
         ex, ey = take.eye(t)
         rr.log(RETINA + "/eye", rr.Transform3D(translation=[ex, -ey, 0.0]))
         text, red = speed_label(take, t)
-        rr.log(RETINA + "/speed", rr.Points2D(
-            [speed_at], radii=[0.1], colors=[ALERT_COLOR if red else SPEED_COLOR],
-            labels=[text], show_labels=True))
+        for layout, p in speed_at.items():
+            rr.log("%s/%s/speed" % (RETINA, layout), rr.Points2D(
+                [p], radii=[0.1], colors=[ALERT_COLOR if red else SPEED_COLOR],
+                labels=[text], show_labels=True))
         for n, a, b in take.pulses:
             if a <= t <= b:
                 pts = [scr(*p) for s, p in trails[n] if s <= t]
@@ -996,11 +1079,11 @@ def log_retina(take):
             strips, radii=[4.0], colors=[CROSS_COLOR] * len(strips), draw_order=20.0))
 
 
-def log_fixed_camera(close):
+def log_fixed_camera(close, aspect=rp.CLOSEUP_ASPECT):
     """The close-up camera, one place for the whole take (no camera move)."""
     path = ROOT + "/camera"
     rr.log(path, rr.Pinhole(
-        fov_y=math.radians(rp.FOV_Y_DEG), aspect_ratio=rp.CLOSEUP_ASPECT,
+        fov_y=math.radians(rp.FOV_Y_DEG), aspect_ratio=aspect,
         camera_xyz=rr.ViewCoordinates.RUB, image_plane_distance=0.001,
         line_width=0.0), static=True)
     rot = np.column_stack([close["right"], close["up"], close["back"]])
@@ -1029,11 +1112,13 @@ def blueprint(take, eye, toward):
         visual_bounds=rrb.VisualBounds2D(x_range=[-1.6, 11.2], y_range=[-0.9, 1.9]),
         background=[14, 15, 19])
     if take.scene == "shake":
-        x0, x1, y0, y1 = retina_bounds(take)
+        layout = "both"
+        vx0, vx1, vy0, vy1 = retina_layout(take, layout)["view"]
         retina = rrb.Spatial2DView(
             name="retina, µm (laser head's view)", origin="/" + RETINA,
-            visual_bounds=rrb.VisualBounds2D(x_range=[x0 - 250, x1 + LEGEND_WIDTH_UM],
-                                             y_range=[-y1 - 200, -y0 + 640]),
+            contents=["$origin/**"] + ["- $origin/%s/**" % other
+                                       for other in RETINA_PANEL_PX if other != layout],
+            visual_bounds=rrb.VisualBounds2D(x_range=[vx0, vx1], y_range=[-vy1, -vy0]),
             background=[14, 15, 19])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
@@ -1110,7 +1195,14 @@ def main(argv=None):
 
     mid = (np.array(eye) + np.array(tip)) / 2.0
     close = rp.closeup_frame(eye, toward, tool_dir, width_mm=CLOSEUP_WIDTH_MM, look_at=mid)
-    log_fixed_camera(close)
+    if take.scene == "shake":
+        # closeup_frame sets the distance from a width at rp.CLOSEUP_ASPECT.
+        close = rp.closeup_frame(eye, toward, tool_dir,
+                                 width_mm=CLOSEUP_C_HEIGHT_MM * rp.CLOSEUP_ASPECT,
+                                 look_at=mid - CLOSEUP_C_DOWN_MM * close["up"])
+        log_fixed_camera(close, PANEL_ASPECT)
+    else:
+        log_fixed_camera(close)
 
     side = shift_side(toward)
     spots = spot_points(take, eye, toward)
@@ -1123,7 +1215,7 @@ def main(argv=None):
     log_shutter(take, pts, close)
     log_chain(take)
     if take.scene == "shake":
-        log_retina_static(take, retina_bounds(take))
+        log_retina_static(take)
         log_retina(take)
     log_text(take)
     rr.disconnect()

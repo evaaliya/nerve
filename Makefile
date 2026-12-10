@@ -484,10 +484,10 @@ laser-replay-b-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 
 laser-replay-c-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene shake \
-		--log replay/kept-laser/shake-02.txt \
+		--log replay/kept-laser/shake-01.txt \
 		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_C_RRD)
 	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_C_RRD) \
-		replay/kept-laser/shake-02.txt
+		replay/kept-laser/shake-01.txt
 
 # Each opens its replay in a Rerun window (127.0.0.1 only), paused at the
 # start of the take, 0.1 s of real time before laser start; Space plays.
