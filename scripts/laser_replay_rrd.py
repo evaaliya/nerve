@@ -33,7 +33,10 @@ as the laser head's scanner sees it, to scale in um: the 25 spot rings
 ride on the model eye, each pulse leaves a trail where the beam really
 went on the retina, a shot fired during a microsaccade has a blue ring
 and its miss, and grey crosses show where an aim without tracking would
-have hit. The close-up beside it turns the eye by the model.
+have hit. The close-up beside it turns the eye by the model. Each of
+the two panels also opens alone, full size (scripts/replay_view.py
+--panel): the retina's visible area has the shape of that panel on a
+full screen, and so does the close-up's camera.
 
 All runs are on the emulated QNX guest (replay/kept-laser/README.md).
 Everything drawn comes from the run log (scripts/laser_replay_model.py),
@@ -1091,7 +1094,21 @@ def log_fixed_camera(close, aspect=rp.CLOSEUP_ASPECT):
            static=True)
 
 
-def blueprint(take, eye, toward):
+# Scene "shake": the panels that open alone (scripts/replay_view.py --panel).
+ONE_PANEL = ("retina", "closeup")
+
+
+def panel_rbl(rrd, panel):
+    """The layout file of one panel next to the recording: laser-shake-retina.rbl."""
+    return "%s-%s.rbl" % (os.path.splitext(rrd)[0], panel)
+
+
+def blueprint(take, eye, toward, panel="both"):
+    """The layout. Scene "shake" also has one-panel layouts (panel
+    "retina" or "closeup"): that panel alone between the caption and the
+    clock, for a full-screen take of it."""
+    if panel != "both" and take.scene != "shake":
+        raise lm.LaserReplayError("only scene shake has one-panel layouts, not %s" % take.scene)
     u, a, b = eye_axes(toward)
     tilt = math.radians(SPOTS_VIEW_TILT_DEG)
     back = -math.cos(tilt) * u + math.sin(tilt) * b
@@ -1112,7 +1129,7 @@ def blueprint(take, eye, toward):
         visual_bounds=rrb.VisualBounds2D(x_range=[-1.6, 11.2], y_range=[-0.9, 1.9]),
         background=[14, 15, 19])
     if take.scene == "shake":
-        layout = "both"
+        layout = "full" if panel == "retina" else "both"
         vx0, vx1, vy0, vy1 = retina_layout(take, layout)["view"]
         retina = rrb.Spatial2DView(
             name="retina, µm (laser head's view)", origin="/" + RETINA,
@@ -1120,9 +1137,11 @@ def blueprint(take, eye, toward):
                                        for other in RETINA_PANEL_PX if other != layout],
             visual_bounds=rrb.VisualBounds2D(x_range=[vx0, vx1], y_range=[-vy1, -vy0]),
             background=[14, 15, 19])
+        middle = {"retina": retina, "closeup": main}.get(panel) or rrb.Horizontal(
+            retina, main, column_shares=[65, 35])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
-            rrb.Horizontal(retina, main, column_shares=[65, 35]),
+            middle,
             rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
             row_shares=[3.6, 12, 1.8], name="close-up")
     else:
@@ -1183,7 +1202,15 @@ def main(argv=None):
     rr.init(APP_ID, spawn=False)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     bp = blueprint(take, eye, toward)
-    rr.save(a.out, default_blueprint=bp)
+    if take.scene == "shake":
+        # The viewer keeps a layout stored inside the .rrd over a .rbl
+        # opened with it, so scene C's .rrd carries none: its layouts are
+        # the .rbl files, and scripts/replay_view.py --panel opens one.
+        rr.save(a.out)
+        for panel in ONE_PANEL:
+            blueprint(take, eye, toward, panel).save(APP_ID, panel_rbl(a.out, panel))
+    else:
+        rr.save(a.out, default_blueprint=bp)
     bp.save(APP_ID, os.path.splitext(a.out)[0] + ".rbl")
 
     rr.log(ROOT, rr.ViewCoordinates.RIGHT_HAND_Y_UP, static=True)

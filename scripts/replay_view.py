@@ -12,6 +12,10 @@
         opens the window paused at that screen time; Space plays.
         Any recording with a "video" timeline and a .rbl next to it
         (the laser replay too) opens this way.
+    ... --rrd build/replay/laser-shake.rrd --panel retina (or closeup)
+        opens scene C with that one panel filling the space between the
+        caption and the clock (laser-shake-retina.rbl next to the .rrd),
+        for a full-screen take of it; the default "both" opens both.
 
 The window opens on the "close-up" tab; the UI zoom is set to
 100 % + UI_ZOOM_STEPS x 10 % so the text is readable on a 1080p video.
@@ -34,6 +38,7 @@ from rerun.experimental import ViewerClient
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import replay_rrd  # noqa: E402
+import laser_replay_rrd  # noqa: E402
 
 PORT = 9876
 # The whole interface (captions, clock, labels) larger for a 1080p
@@ -75,6 +80,14 @@ def connect(proc, limit_s=30.0):
             time.sleep(0.5)
 
 
+def blueprint_file(rrd, panel):
+    """The layout the window opens with: the .rbl next to the recording,
+    or for one panel of scene C its own (laser_replay_rrd.panel_rbl)."""
+    if panel == "both":
+        return os.path.splitext(rrd)[0] + ".rbl"
+    return laser_replay_rrd.panel_rbl(rrd, panel)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--rrd", required=True)
@@ -86,10 +99,15 @@ def main(argv=None):
                     help="cursor, seconds of screen time from the start of the take")
     ap.add_argument("--paused", action="store_true",
                     help="open paused at the cursor (Space plays)")
+    ap.add_argument("--panel", choices=("both",) + laser_replay_rrd.ONE_PANEL, default="both",
+                    help="scene C: open one panel alone (default both)")
     a = ap.parse_args(argv)
 
-    rbl = os.path.splitext(a.rrd)[0] + ".rbl"
+    rbl = blueprint_file(a.rrd, a.panel)
     if not os.path.exists(rbl):
+        if a.panel != "both":
+            sys.exit("replay_view: no %s; only scene C has one-panel layouts: run make "
+                     "laser-replay-c-rrd" % rbl)
         sys.exit("replay_view: no %s; run make replay-rrd, make laser-replay-a-rrd or make laser-replay-b-rrd" % rbl)
     if port_taken():
         sys.exit("replay_view: a viewer already listens on 127.0.0.1:%d; close that window "

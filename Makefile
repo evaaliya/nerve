@@ -35,7 +35,7 @@ endif
 # rule in this file.
 .DEFAULT_GOAL := default
 
-.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view laser-replay-c-rrd laser-replay-c-view
+.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view laser-replay-c-rrd laser-replay-c-view laser-replay-c-view-retina laser-replay-c-view-closeup
 
 build/latency-report: src/latency-report/latency_report.c \
 		src/common/latency_stats.c src/common/latency_stats.h
@@ -502,3 +502,13 @@ laser-replay-b-view: laser-replay-b-rrd
 laser-replay-c-view: laser-replay-c-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_C_RRD) \
 		--at-video-s=-1.5 --paused
+
+# Scene C with one panel alone, filling the space between the caption and
+# the clock: for a full-screen take of the retina or of the close-up.
+laser-replay-c-view-retina: laser-replay-c-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_C_RRD) \
+		--at-video-s=-1.5 --paused --panel retina
+
+laser-replay-c-view-closeup: laser-replay-c-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_C_RRD) \
+		--at-video-s=-1.5 --paused --panel closeup
