@@ -12,9 +12,10 @@
         opens the window paused at that screen time; Space plays.
         Any recording with a "video" timeline and a .rbl next to it
         (the laser replay too) opens this way.
-    ... --rrd build/replay/laser-shake.rrd --panel retina (or closeup)
-        opens scene C with that one panel filling the space between the
-        caption and the clock (laser-shake-retina.rbl next to the .rrd),
+    ... --rrd build/replay/laser-shake.rrd --panel retina (or spots)
+        opens scene C with the retina alone, or the spots view with the
+        signal path under it, filling the space between the caption and
+        the clock (laser-shake-retina.rbl next to the .rrd),
         for a full-screen take of it; the default "both" opens both.
 
 The window opens on the "close-up" tab; the UI zoom is set to
@@ -100,7 +101,7 @@ def main(argv=None):
     ap.add_argument("--paused", action="store_true",
                     help="open paused at the cursor (Space plays)")
     ap.add_argument("--panel", choices=("both",) + laser_replay_rrd.ONE_PANEL, default="both",
-                    help="scene C: open one panel alone (default both)")
+                    help="scene C: open the retina or the spots view and signal path alone (default both)")
     a = ap.parse_args(argv)
 
     rbl = blueprint_file(a.rrd, a.panel)

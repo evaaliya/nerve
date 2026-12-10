@@ -633,7 +633,9 @@ class EyeMovedStub:
 def read_layout(path):
     """A .rbl as the viewer reads it: the view classes of the rows of the
     "close-up" tab, a row that is a container giving its views in order,
-    and the 2D views' visual bounds {view: (x_range, y_range)}."""
+    the same rows as view names, the retina views' visual bounds
+    {view: (x_range, y_range)} and query, the views' queries by name, and
+    the column shares of the middle row's container."""
     import rerun.chunk as rc
     reader = rc.RrdReader(path)
     store, = reader.blueprints()
@@ -644,17 +646,25 @@ def read_layout(path):
         for n in rb.schema.names:
             if ":" in n:
                 d[n] = rb.column(n).to_pylist()[-1]
-    def views(ref):
+    def views(ref, key="ViewBlueprint:class_identifier"):
         d = data["/" + ref]
         if ref.startswith("view/"):
-            return d["ViewBlueprint:class_identifier"]
-        return [c for sub in d["ContainerBlueprint:contents"] for c in views(sub)]
+            return d[key]
+        return [c for sub in d["ContainerBlueprint:contents"] for c in views(sub, key)]
     tab = [d for d in data.values() if d.get("ContainerBlueprint:display_name") == ["close-up"]]
-    rows = [views(ref) for ref in tab[0]["ContainerBlueprint:contents"]]
+    refs = tab[0]["ContainerBlueprint:contents"]
+    rows = [views(ref) for ref in refs]
+    names = [views(ref, "ViewBlueprint:display_name") for ref in refs]
+    middle = data["/" + refs[1]] if len(refs) > 1 else {}
+    retina = [e for e, d in data.items() if d.get("ViewBlueprint:space_origin") == ["/retina"]]
     bounds = {e: (d["VisualBounds2D:range"][0]["x_range"], d["VisualBounds2D:range"][0]["y_range"])
-              for e, d in data.items() if "VisualBounds2D:range" in d}
+              for e, d in data.items() if "VisualBounds2D:range" in d and e.rsplit("/", 1)[0] in retina}
     query = [data[e.rsplit("/", 1)[0] + "/ViewContents"]["ViewContents:query"] for e in bounds]
-    return {"rows": rows, "bounds": bounds, "retina_query": query[0] if query else None}
+    queries = {d["ViewBlueprint:display_name"][0]: data.get(e + "/ViewContents", {}).get(
+        "ViewContents:query") for e, d in data.items() if "ViewBlueprint:display_name" in d}
+    return {"rows": rows, "names": names, "bounds": bounds,
+            "retina_query": query[0] if query else None, "queries": queries,
+            "columns": middle.get("ContainerBlueprint:col_shares")}
 
 
 def have_rerun():
@@ -845,6 +855,10 @@ class Recording(unittest.TestCase):
         if self.scene_a or self.scene_c:
             for t, _, d in rows:
                 self.assertEqual(d["Boxes2D:labels"][2], "relay B", t)
+                if self.scene_c:
+                    # Scene C shows the path too; nothing changes on it.
+                    self.assertEqual(d["Boxes2D:labels"][3], "sink · NORMAL", t)
+            self.assertTrue(rows)
             return
         killed = self.rel(self.log["killed_ns"])
         restart = self.rel(lm.restart_ns(self.log)[1])
@@ -1161,7 +1175,7 @@ class Recording(unittest.TestCase):
         self.c_only()
         # Measured on a 2880x1800 screenshot of --panel retina, the viewer
         # full screen: the retina view between the caption and the clock.
-        measured = 2880 / 998
+        measured = 2880 / 1016
         vx0, vx1, vy0, vy1 = self.retina_view()
         self.assertAlmostEqual((vx1 - vx0) / (vy1 - vy0), measured, delta=0.05)
 
@@ -1185,13 +1199,26 @@ class Recording(unittest.TestCase):
     def test_c_one_panel_layouts(self):
         self.c_only()
         import replay_view
-        want = {"retina": ["2D"], "closeup": ["3D"], "both": ["2D", "3D"]}
-        for panel, classes in want.items():
+        retina = "retina, µm (laser head's view)"
+        spots = "the 25 spots, seen from the laser head (eye rotation drawn 5× larger)"
+        right = [spots, "signal path"]
+        want = {"retina": [retina], "spots": right, "both": [retina] + right}
+        self.assertEqual(self.lr.ONE_PANEL, ("retina", "spots"))
+        for panel, names in want.items():
             self.assertTrue(os.path.exists(replay_view.blueprint_file(RRD, panel)), panel)
             lay = read_layout(replay_view.blueprint_file(RRD, panel))
             caption, middle, clock = lay["rows"]
             self.assertEqual((caption, clock), (["TextDocument"], ["TextDocument"]), panel)
-            self.assertEqual(middle, classes, panel)
+            self.assertEqual(lay["names"][1], names, panel)
+            # No side view of the eye and the tool in scene C.
+            self.assertNotIn("laser head and eye", lay["queries"], panel)
+            if spots in names:
+                # The contours are in the spots view; nothing left out.
+                self.assertEqual(lay["queries"][spots],
+                                 ["$origin/eye/**", "$origin/beam", "$origin/contour",
+                                  "$origin/contour_label"], panel)
+            if panel == "both":
+                self.assertEqual(lay["columns"], [60.0, 40.0])
             # The retina view shows its own layout's labels, not the other's.
             other = {"retina": "both", "both": "full"}.get(panel)
             if other:
@@ -1199,12 +1226,12 @@ class Recording(unittest.TestCase):
         with self.assertRaises(lm.LaserReplayError):
             self.lr.blueprint(EyeMovedStub(), [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], "retina")
 
-    def test_c_the_close_up_says_the_rotation_is_drawn_larger(self):
+    def test_c_the_caption_keeps_two_lines(self):
         self.c_only()
-        self.assertEqual(self.lr.CLOSEUP_NOTE,
-                         "close-up: eye rotation drawn 5× larger; retina panel to scale")
+        # "Replay of a recorded run ..." is in README.md; the ×5 note is in
+        # the spots view's title (test_c_one_panel_layouts).
         for _, _, d in self.rows["/caption"]:
-            self.assertIn(self.lr.CLOSEUP_NOTE, d["TextDocument:text"][0])
+            self.assertNotIn("Replay of a recorded run", d["TextDocument:text"][0])
 
 
 

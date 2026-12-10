@@ -33,10 +33,11 @@ as the laser head's scanner sees it, to scale in um: the 25 spot rings
 ride on the model eye, each pulse leaves a trail where the beam really
 went on the retina, a shot fired during a microsaccade has a blue ring
 and its miss, and grey crosses show where an aim without tracking would
-have hit. The close-up beside it turns the eye by the model. Each of
-the two panels also opens alone, full size (scripts/replay_view.py
---panel): the retina's visible area has the shape of that panel on a
-full screen, and so does the close-up's camera.
+have hit. Beside it, as in scenes A and B: the 25 spots seen from the
+laser head, the eye turned by the model, and the signal path under it.
+Each side also opens alone, full size (scripts/replay_view.py --panel
+retina or spots): the retina's visible area has the shape of its panel
+on a full screen.
 
 All runs are on the emulated QNX guest (replay/kept-laser/README.md).
 Everything drawn comes from the run log (scripts/laser_replay_model.py),
@@ -49,9 +50,9 @@ surface of the eye (they are really on the retina); the eye's move is
 drawn as a 3 mm shift sideways that starts at the source's "person-in"
 time and takes 20 ms, and a return that takes 20 ms and ends at its
 "person-out" time; sizes of spots, beam, indicator, contour and arrow.
-Scene "shake", close-up: the eye turns about its centre by the model's
-angle (offset / EYE_UM_PER_DEG) times EYE_DRAW_GAIN, and the screen says
-so; the beam ends where the aim held then points, turned the same way;
+Scene "shake", view from the laser head: the eye turns about its centre
+by the model's angle (offset / EYE_UM_PER_DEG) times EYE_DRAW_GAIN, and
+the screen says so; the beam ends where the aim held then points, turned the same way;
 the times of the "eye moving fast" closes, which the sink's lines do not
 carry, are placed on the model eye (lm.fast_closes). Retina panel: the
 ring radius is the 50 um aim limit; a trail is a burn on the retina, so
@@ -129,23 +130,21 @@ ALERT_COLOR = [255, 45, 35]
 STATE_COLOR = {"NORMAL": [70, 190, 120], "SAFE": [230, 120, 40],
                "RECOVERING": [230, 200, 60]}
 ROOT = "laser/scene"
-# Scene "shake", the close-up: the eye turns by the model, angle = the
-# eye's offset on the retina / EYE_UM_PER_DEG (src/common/eye_model.h),
-# drawn EYE_DRAW_GAIN times larger so the turn can be seen; the retina
-# panel is to scale.
+# Scene "shake", the eye seen from the laser head: the eye turns by the
+# model, angle = the eye's offset on the retina / EYE_UM_PER_DEG
+# (src/common/eye_model.h), drawn EYE_DRAW_GAIN times larger so the turn
+# can be seen; the retina panel is to scale.
 EYE_UM_PER_DEG = 290.0
 EYE_DRAW_GAIN = 5
-CLOSEUP_NOTE = "close-up: eye rotation drawn %d× larger; retina panel to scale" % EYE_DRAW_GAIN
-# Scene "shake", the close-up camera for the close-up opened full size
-# (PANEL_ASPECT wide): CLOSEUP_C_HEIGHT_MM seen top to bottom at the
-# target, the target CLOSEUP_C_DOWN_MM below the middle of the eye and
-# the tool tip, so the eye stands in the middle of the height and the
-# beam, the tip and the shutter indicator are in the picture.
-CLOSEUP_C_HEIGHT_MM = 25.0
-CLOSEUP_C_DOWN_MM = 3.0
+SPOTS_NAME = "the 25 spots, seen from the laser head"
+SPOTS_NOTE = "eye rotation drawn %d× larger" % EYE_DRAW_GAIN
 # A shot fired while the eye moved: its ring, its label and the contour
-# around the eye in the close-up.
+# in the view from the laser head.
 MOVING_COLOR = [90, 200, 255]
+# Scene "shake", that contour: a ring across the spots view's line of
+# sight through the eye's front point, inside the view's height.
+SPOTS_CONTOUR_MM = 2.0
+SPOTS_CONTOUR_WIDTH_MM = 0.06
 # Scene "shake", the retina panel (um, the scanner's coordinates).
 RETINA = "retina"
 # The data frame: every ring and cross of the take, plus this.
@@ -153,12 +152,11 @@ RETINA_MARGIN_UM = 100.0
 # The retina view's area between the caption and the clock, px, measured
 # on screenshots of the viewer full screen on a 1440x900 pt screen
 # (2880x1800 px): "full" opened alone (scripts/replay_view.py --panel
-# retina; the close-up alone has the same area), "both" beside the
-# close-up. Each layout's visible area has its view's shape, so the view
-# is filled.
-RETINA_PANEL_PX = {"full": (2880, 998), "both": (1870, 998)}
-PANEL_PX = RETINA_PANEL_PX["full"]
-PANEL_ASPECT = PANEL_PX[0] / PANEL_PX[1]
+# retina), "both" beside the spots view and the signal path. Each
+# layout's visible area has its view's shape, so the view is filled.
+RETINA_PANEL_PX = {"full": (2880, 1016), "both": (1726, 1016)}
+# Scene C's rows: the caption (two lines), the panels, the clock.
+CAPTION_ROWS_C = [3.3, 12, 1.8]
 # Text in a 2D view keeps its size in pixels, so the room for the axis
 # labels and the legend is set in pixels of the view and turned into um
 # by its scale (retina_layout). The axis labels, the legend and the speed
@@ -223,6 +221,8 @@ class Take:
     scene = None
     title = None
     note = "The spots are drawn on the visible surface of the eye."
+    # The caption's last line: "Replay of a recorded run ...".
+    head = True
 
     def __init__(self, log, pose):
         lm.check(log)
@@ -437,7 +437,9 @@ class Shake(Take):
 
     scene = "shake"
     title = "the eye shakes the whole procedure (shake run 1, 2026-12-10), no fault injected"
-    note = CLOSEUP_NOTE
+    # The caption keeps two lines: the line "Replay of a recorded run ..."
+    # is in README.md, the ×5 note in the spots view's title.
+    head = False
 
     def __init__(self, log, pose):
         # The scene's own conditions first, so a wrong log is refused with
@@ -703,21 +705,31 @@ def shake_frames(take):
     return sorted(t for t in out if take.start <= t <= take.end)
 
 
-def log_shake_eye(take, spots, tip, toward, eye, close):
-    """Scene shake, the close-up: the eye (ball and spots) turns about its
-    centre by the model; the beam ends where the aim held then points on
-    the eye (the same turn for the aim); a blue contour and a label while a
-    shot fires during a microsaccade, a red one while the gate is closed
-    for an expected miss over the limit."""
+def spots_camera(eye, toward):
+    """The view from the laser head (scenes A, B, C): its position and the
+    unit vector from the eye's front point back to it."""
+    u, _, b = eye_axes(toward)
+    tilt = math.radians(SPOTS_VIEW_TILT_DEG)
+    back = -math.cos(tilt) * u + math.sin(tilt) * b
+    return np.array(eye) + back * SPOTS_VIEW_DISTANCE_MM, back
+
+
+def log_shake_eye(take, spots, tip, toward, eye):
+    """Scene shake, the view from the laser head: the eye (ball and spots)
+    turns about its centre by the model; the beam ends where the aim held
+    then points on the eye (the same turn for the aim); a blue contour and
+    a label while a shot fires during a microsaccade, a red one while the
+    gate is closed for an expected miss over the limit. The contour is a
+    ring across the view's line of sight through the eye's front point; it
+    stays put while the eye turns."""
     centre = np.array(eye) + rp.unit(toward) * rp.EYE_RADIUS_MM
-    sight = centre - np.array(close["position"])
-    dist = float(np.linalg.norm(sight))
-    v = sight / dist
-    e1 = rp.unit(np.cross(v, close["up"]))
-    e2 = np.cross(e1, v)
-    outline = rp.EYE_RADIUS_MM * dist / math.sqrt(dist ** 2 - rp.EYE_RADIUS_MM ** 2)
-    contour = circle(centre, e1, e2, outline + CONTOUR_GAP_MM)
-    label_at = (centre + e1 * (outline + 9.0) + e2 * (outline * 0.75)).tolist()
+    _, back = spots_camera(eye, toward)
+    _, _, b = eye_axes(toward)
+    e1 = rp.unit(np.cross(b, back))
+    e2 = np.cross(back, e1)
+    front = np.array(eye) + back * 0.05
+    contour = circle(front, e1, e2, SPOTS_CONTOUR_MM)
+    label_at = (front + e2 * (SPOTS_CONTOUR_MM - 0.35)).tolist()
     for t in shake_frames(take):
         at(take, t)
         ex, ey = take.eye(t)
@@ -743,7 +755,7 @@ def log_shake_eye(take, spots, tip, toward, eye, close):
         else:
             color, text = None, None
         rr.log(ROOT + "/contour", rr.LineStrips3D([contour] if color else [],
-                                                  radii=[CONTOUR_WIDTH_MM],
+                                                  radii=[SPOTS_CONTOUR_WIDTH_MM],
                                                   colors=[color or MOVING_COLOR]))
         rr.log(ROOT + "/contour_label", rr.Points3D(
             [label_at] if text else [], radii=[0.05], colors=[color or MOVING_COLOR],
@@ -798,7 +810,7 @@ def caption_doc(take, upto):
     # The caption before this one.
     old = "  \n".join("· " + c for c in reversed(caps[:-1][-1:]))
     head = ("**Replay of a recorded run on the emulated QNX guest**: %s. Slowed down %d×. %s"
-            % (take.title, SLOWDOWN, take.note))
+            % (take.title, SLOWDOWN, take.note)) if take.head else ""
     stand_md = "".join("## %s\n\n" % s for s in stand)
     return "# %s\n\n%s%s\n\n%s" % (caps[-1], stand_md, old, head)
 
@@ -1095,7 +1107,7 @@ def log_fixed_camera(close, aspect=rp.CLOSEUP_ASPECT):
 
 
 # Scene "shake": the panels that open alone (scripts/replay_view.py --panel).
-ONE_PANEL = ("retina", "closeup")
+ONE_PANEL = ("retina", "spots")
 
 
 def panel_rbl(rrd, panel):
@@ -1105,24 +1117,28 @@ def panel_rbl(rrd, panel):
 
 def blueprint(take, eye, toward, panel="both"):
     """The layout. Scene "shake" also has one-panel layouts (panel
-    "retina" or "closeup"): that panel alone between the caption and the
-    clock, for a full-screen take of it."""
+    "retina", or "spots": the spots view with the signal path under it)
+    alone between the caption and the clock, for a full-screen take."""
     if panel != "both" and take.scene != "shake":
         raise lm.LaserReplayError("only scene shake has one-panel layouts, not %s" % take.scene)
-    u, a, b = eye_axes(toward)
-    tilt = math.radians(SPOTS_VIEW_TILT_DEG)
-    back = -math.cos(tilt) * u + math.sin(tilt) * b
+    _, _, b = eye_axes(toward)
     spots_cam = rrb.EyeControls3D(
-        kind=rrb.Eye3DKind.Orbital,
-        position=(np.array(eye) + back * SPOTS_VIEW_DISTANCE_MM).tolist(),
+        kind=rrb.Eye3DKind.Orbital, position=spots_camera(eye, toward)[0].tolist(),
         look_target=eye, eye_up=b.tolist())
     main = rrb.Spatial3DView(
-        name=CLOSEUP_NOTE if take.scene == "shake" else "laser head and eye", origin="/" + ROOT,
+        name="laser head and eye", origin="/" + ROOT,
         eye_controls=rrb.EyeControls3D(tracking_entity="/%s/camera" % ROOT),
         background=[14, 15, 19], line_grid=False)
+    if take.scene == "shake":
+        # Scene C draws its contours (log_shake_eye) for this view.
+        name = "%s (%s)" % (SPOTS_NAME, SPOTS_NOTE)
+        contents = ["$origin/eye/**", "$origin/beam", "$origin/contour",
+                    "$origin/contour_label"]
+    else:
+        name = SPOTS_NAME
+        contents = ["$origin/eye/**", "- $origin/eye/alert", "$origin/beam"]
     spots = rrb.Spatial3DView(
-        name="the 25 spots, seen from the laser head", origin="/" + ROOT,
-        contents=["$origin/eye/**", "- $origin/eye/alert", "$origin/beam"],
+        name=name, origin="/" + ROOT, contents=contents,
         eye_controls=spots_cam, background=[14, 15, 19], line_grid=False)
     chain = rrb.Spatial2DView(
         name="signal path", origin="/chain",
@@ -1137,13 +1153,14 @@ def blueprint(take, eye, toward, panel="both"):
                                        for other in RETINA_PANEL_PX if other != layout],
             visual_bounds=rrb.VisualBounds2D(x_range=[vx0, vx1], y_range=[-vy1, -vy0]),
             background=[14, 15, 19])
-        middle = {"retina": retina, "closeup": main}.get(panel) or rrb.Horizontal(
-            retina, main, column_shares=[65, 35])
+        right = rrb.Vertical(spots, chain, row_shares=[3, 2])
+        middle = {"retina": retina, "spots": right}.get(panel) or rrb.Horizontal(
+            retina, right, column_shares=[60, 40])
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
             middle,
             rrb.TextDocumentView(name="clock", origin="/clock", titlebar=False),
-            row_shares=[3.6, 12, 1.8], name="close-up")
+            row_shares=CAPTION_ROWS_C, name="close-up")
     else:
         closeup = rrb.Vertical(
             rrb.TextDocumentView(name="caption", origin="/caption", titlebar=False),
@@ -1222,20 +1239,13 @@ def main(argv=None):
 
     mid = (np.array(eye) + np.array(tip)) / 2.0
     close = rp.closeup_frame(eye, toward, tool_dir, width_mm=CLOSEUP_WIDTH_MM, look_at=mid)
-    if take.scene == "shake":
-        # closeup_frame sets the distance from a width at rp.CLOSEUP_ASPECT.
-        close = rp.closeup_frame(eye, toward, tool_dir,
-                                 width_mm=CLOSEUP_C_HEIGHT_MM * rp.CLOSEUP_ASPECT,
-                                 look_at=mid - CLOSEUP_C_DOWN_MM * close["up"])
-        log_fixed_camera(close, PANEL_ASPECT)
-    else:
-        log_fixed_camera(close)
+    log_fixed_camera(close)
 
     side = shift_side(toward)
     spots = spot_points(take, eye, toward)
     if take.scene == "shake":
         log_spots(take, spots, tip, side, beam=False)
-        log_shake_eye(take, spots, tip, toward, eye, close)
+        log_shake_eye(take, spots, tip, toward, eye)
     else:
         log_spots(take, spots, tip, side)
         log_eye_move(take, toward, eye, close, side)
