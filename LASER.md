@@ -240,20 +240,20 @@ Before drawing, `make laser-replay-d-rrd` checks everything scene C checks excep
 
 Our milliseconds were measured on QNX 8.0 in QEMU under software emulation on a MacBook and do not say how fast a real system is. This section estimates a real system instead, from published values for the devices a tracking laser is made of, and from our deadline as the network's guarantee. It is arithmetic on published numbers; nothing in it was measured by us. The references are in README.md, "Sources".
 
-The latency L is the time from the moment the camera sees the eye to the moment the beam points where the eye was then: "the time elapsed between the measurement moment and the end of effectors system adjustment to the new position is defined as latency", made of "the time required for performing the measurement, the communication time and the effectors" [14]. The aim misses by the eye's speed times L, so the aim stays within our 50 µm while the eye is slower than v = 50 µm / L.
+The latency L is the time from the moment the camera sees the eye to the moment the beam points where the eye was then: "the time elapsed between the measurement moment and the end of effectors system adjustment to the new position is defined as latency", made of "the time required for performing the measurement, the communication time and the effectors" [10]. The aim misses by the eye's speed times L, so the aim stays within our 50 µm while the eye is slower than v = 50 µm / L.
 
 | Part of the latency | Value | Source |
 |---|---|---|
-| Camera exposure (light integrated on the sensor) | 0.5 ms | [12]: "the lines integrate the light intensity for only a short time (for example 0.5 ms)" |
-| Readout and image processing of the eye position | 0.5 ms | [12]: "readout and processing of only a few video lines consumes only a small amount of time (say 0.5 ms)" |
-| Wait for the next frame, at 1000 frames a second | up to 1.0 ms | [13]: "the eye tracker 209 operating at a frame rate of 1000 Hz, with a latency time of less than 1.0 milliseconds" |
-| Scanner mirrors settling after a small step (0.1°, to 99%) | 0.1–0.2 ms | [15]: "Small Angle Step Response 100 μs – 200 μs", "0.1° step and settled to within 99%" |
+| Camera exposure (light integrated on the sensor) | 0.5 ms | [8]: "the lines integrate the light intensity for only a short time (for example 0.5 ms)" |
+| Readout and image processing of the eye position | 0.5 ms | [8]: "readout and processing of only a few video lines consumes only a small amount of time (say 0.5 ms)" |
+| Wait for the next frame, at 1000 frames a second | up to 1.0 ms | [9]: "the eye tracker 209 operating at a frame rate of 1000 Hz, with a latency time of less than 1.0 milliseconds" |
+| Scanner mirrors settling after a small step (0.1°, to 99%) | 0.1–0.2 ms | [11]: "Small Angle Step Response 100 μs – 200 μs", "0.1° step and settled to within 99%" |
 | Network, tracker to laser: our guarantee | 0–31 ms | our URGENT deadline: the sink closes the shutter when no eye sample issued within it has come |
 | Network on the emulator, for reference | median about 1 ms | `make measure`, URGENT median 0.81 ms calm (README.md, "Results"); not representative of hardware |
 
 Every part is counted whole, which errs on the safe side (the exposure, for one, catches the eye on average half way through). We have no published latency of QNX message passing on target hardware and did not measure one, so the network is counted at its two ends: not at all, and at the full deadline.
 
-| Case | L | Fastest eye the aim follows within 50 µm | in degrees a second (0.29 mm a degree [16]) |
+| Case | L | Fastest eye the aim follows within 50 µm | in degrees a second (0.29 mm a degree [12]) |
 |---|---|---|---|
 | Devices only, network 0 ms | 0.5 + 0.5 + 1.0 + 0.2 = 2.2 ms | 50 µm / 2.2 ms = 22.7 mm/s | 78 °/s |
 | Devices and the full 31 ms deadline | 2.2 + 31 = 33.2 ms | 50 µm / 33.2 ms = 1.5 mm/s | 5.2 °/s |
@@ -268,4 +268,4 @@ Against the motions of our eye model (above, "The eye model"; the top speed of a
 | Microsaccades, 50–250 µm in 15–30 ms | 2.6–26 mm/s | followed, except the fastest: over 22.7 mm/s, that is length / duration over 14.5 µm/ms (250 µm in under 17 ms): shutter closes | shutter closes on every one |
 | Large saccade, 1000 µm in 30 ms | 52 mm/s | shutter closes | shutter closes |
 
-So with the devices of these sources, a network that delivers the eye position in well under the deadline lets the laser fire through most microsaccades. A network that used the whole deadline would still be safe, because the shutter closes on its own rule, but the laser would then fire only through the tremor and the drift and would wait out every microsaccade. The 0.29 mm on the retina per degree of eye rotation is that of a schematic eye near the centre of the retina [16].
+So with the devices of these sources, a network that delivers the eye position in well under the deadline lets the laser fire through most microsaccades. A network that used the whole deadline would still be safe, because the shutter closes on its own rule, but the laser would then fire only through the tremor and the drift and would wait out every microsaccade. The 0.29 mm on the retina per degree of eye rotation is that of a schematic eye near the centre of the retina [12].
