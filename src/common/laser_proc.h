@@ -9,7 +9,8 @@
  * where the eye is predicted to be (eye_track), set again on every new
  * eye position (by the receive thread, at once) and on every model step;
  * the scanner holds the last aim until the next update. The shutter opens only while the gate is open, and
- * closes when the eye moves, when the aim may miss the eye by more
+ * closes when the eye moves, when the tracker cannot see the eye (a
+ * blink; it opens again only after two visible positions), when the aim may miss the eye by more
  * than LASER_AIM_TOL_UM before the next eye position comes, when no URGENT has told the eye was steady
  * within the URGENT deadline, or when the network leaves the states
  * that let the arm move. On silence
@@ -70,7 +71,12 @@ enum laser_event_kind {
     /* No URGENT told the eye was steady within the URGENT deadline. */
     LASER_EV_SILENT = 9,
     /* The expected miss went over LASER_AIM_TOL_UM (laser_expected_miss_um). */
-    LASER_EV_FAST = 10
+    LASER_EV_FAST = 10,
+    /*
+     * The tracker cannot see the eye (a blink): the gate closed when the
+     * position that said so arrived.
+     */
+    LASER_EV_BLINK = 11
 };
 
 struct laser_event {
@@ -79,7 +85,10 @@ struct laser_event {
     int spot;
     /* 1 when a pulse was cut by this event. */
     int cut;
-    /* LASER_EV_EYE: when the shutter closed and how long a pulse ran after the move. */
+    /*
+     * LASER_EV_EYE: when the shutter closed and how long a pulse ran after
+     * the move. LASER_EV_FAST, LASER_EV_BLINK: when the gate closed.
+     */
     int64_t close_ns;
     int64_t exposure_ns;
     /*
@@ -157,6 +166,8 @@ struct laser_proc {
     int64_t eye_arrived_ns;
     /* 1 while the expected miss is over LASER_AIM_TOL_UM. */
     int last_fast;
+    /* 1 while the tracker cannot see the eye, or the track restarts after it. */
+    int last_blind;
     /* The pulse now open. */
     int pulse_on;
     int64_t pulse_start_ns;
@@ -177,6 +188,10 @@ struct laser_proc {
     int while_eye_moved;
     int while_state_bad;
     int while_fast;
+    /* Pulses begun while the eye was not visible (the gate makes it 0). */
+    int while_blind;
+    /* Times a blink closed the gate (LASER_EV_BLINK). */
+    int blink_closes;
     /* Times the speed closed the gate (LASER_EV_FAST). */
     int fast_closes;
     int eye_events;
@@ -238,9 +253,15 @@ double laser_expected_miss_um(const struct laser_proc *lp, int64_t now_ns);
 int laser_eye_fast(const struct laser_proc *lp, int64_t now_ns);
 
 /*
+ * 1 while the newest eye sample said the eye is not visible, and after
+ * it until two visible samples came (eye_track_blind).
+ */
+int laser_eye_blind(const struct laser_proc *lp);
+
+/*
  * 1 when a pulse may go on: the head is in place, the eye has not moved
- * (zone clear), the expected miss is within LASER_AIM_TOL_UM, the
- * tracker was heard, and
+ * (zone clear), the eye is visible (laser_eye_blind 0), the expected
+ * miss is within LASER_AIM_TOL_UM, the tracker was heard, and
  * the state is ok. A pulse
  * begins only if, in addition, the tracker stays heard until the next
  * step, so the shutter timer does not cut a pulse just begun.

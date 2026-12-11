@@ -84,11 +84,17 @@ int laser_eye_fast(const struct laser_proc *lp, int64_t now_ns)
     return laser_expected_miss_um(lp, now_ns) > (double)LASER_AIM_TOL_UM;
 }
 
+int laser_eye_blind(const struct laser_proc *lp)
+{
+    return lp != NULL && eye_track_blind(&lp->eye);
+}
+
 int laser_gate(const struct laser_proc *lp, const struct arm_link_view *view,
                const struct arm_state *arm, int64_t now_ns)
 {
     return laser_head_in_place(arm) && !view->person_in && view->state_ok &&
-           !laser_eye_fast(lp, now_ns) && laser_tracker_heard(view, now_ns);
+           !laser_eye_blind(lp) && !laser_eye_fast(lp, now_ns) &&
+           laser_tracker_heard(view, now_ns);
 }
 
 static int32_t round_um(double um)
@@ -272,6 +278,9 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
     int fast;
     int fast_now;
     int64_t fast_ns = -1;
+    int blind;
+    int blind_now;
+    int64_t blind_ns = -1;
 
     /* A failed read of the target (seq 0) says nothing about the laser. */
     if (view->target_seq != 0) {
@@ -343,6 +352,19 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         }
         if (fast_ns < close_ns) {
             close_ns = fast_ns;
+        }
+    }
+    /* A blink closes the gate when the sample that told it arrived. */
+    blind = laser_eye_blind(lp);
+    blind_now = blind && !lp->last_blind;
+    lp->last_blind = blind;
+    if (blind_now) {
+        blind_ns = lp->eye_arrived_ns;
+        if (blind_ns <= 0 || blind_ns > now_ns) {
+            blind_ns = now_ns;
+        }
+        if (blind_ns < close_ns) {
+            close_ns = blind_ns;
         }
     }
     /*
@@ -441,6 +463,19 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         lp->held = 1;
         emit(out, cap, &n, &ev);
     }
+    if (blind_now) {
+        memset(&ev, 0, sizeof ev);
+        ev.kind = LASER_EV_BLINK;
+        ev.spot = lp->next + 1;
+        ev.close_ns = blind_ns;
+        if (lp->pulse_on) {
+            ev.cut = 1;
+            end_pulse(lp, blind_ns, 0);
+        }
+        lp->blink_closes++;
+        lp->held = 1;
+        emit(out, cap, &n, &ev);
+    }
     if (lp->pulse_on && !laser_gate(lp, view, arm, now_ns)) {
         /* Neither the eye nor the state: the head left its place. */
         memset(&ev, 0, sizeof ev);
@@ -482,6 +517,9 @@ int laser_update(struct laser_proc *lp, const struct arm_link_view *view,
         }
         if (laser_eye_fast(lp, now_ns)) {
             lp->while_fast++;
+        }
+        if (laser_eye_blind(lp)) {
+            lp->while_blind++;
         }
         if (lp->held) {
             lp->held = 0;
@@ -741,6 +779,22 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                          (long long)ev->speed_um_s);
         }
         break;
+    case LASER_EV_BLINK:
+        if (ev->cut) {
+            w = snprintf(buf, cap,
+                         "sink: laser shutter closed during spot %02d: eye not "
+                         "visible (blink)\n"
+                         "sink: laser held: eye not visible (blink)\n"
+                         "sink: laser blink closed_ns %lld\n",
+                         ev->spot, (long long)ev->close_ns);
+        } else {
+            w = snprintf(buf, cap,
+                         "sink: laser held before spot %02d: eye not visible "
+                         "(blink)\n"
+                         "sink: laser blink closed_ns %lld\n",
+                         ev->spot, (long long)ev->close_ns);
+        }
+        break;
     case LASER_EV_RESUMED:
         w = snprintf(buf, cap,
                      "sink: laser resumed at spot %02d\n"
@@ -759,6 +813,7 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
         char twice[32];
         char eye[48];
         char state[64];
+        char blink[64];
         char exposure[96];
 
         if (lp->twice == 0) {
@@ -776,6 +831,14 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
             snprintf(state, sizeof state, ", %d while the network was not normal",
                      lp->while_state_bad);
         }
+        /* Said only when a blink came, so a run without one reads as before. */
+        blink[0] = '\0';
+        if (lp->blink_closes > 0 && lp->while_blind == 0) {
+            snprintf(blink, sizeof blink, ", none while the eye was not visible");
+        } else if (lp->blink_closes > 0 || lp->while_blind > 0) {
+            snprintf(blink, sizeof blink, ", %d while the eye was not visible",
+                     lp->while_blind);
+        }
         if (lp->eye_events == 0) {
             snprintf(exposure, sizeof exposure, "no eye movement reached the sink");
         } else {
@@ -784,8 +847,9 @@ int laser_event_line(const struct laser_proc *lp, const struct laser_event *ev,
                      ms(lp->max_exposure_ns), limit);
         }
         w = snprintf(buf, cap,
-                     "sink: laser done: %d spots, %d full, %d cut, %s, %s%s; %s\n",
-                     LASER_SPOTS, lp->full, lp->cut, twice, eye, state, exposure);
+                     "sink: laser done: %d spots, %d full, %d cut, %s, %s%s%s; %s\n",
+                     LASER_SPOTS, lp->full, lp->cut, twice, eye, state, blink,
+                     exposure);
         break;
     }
     default:

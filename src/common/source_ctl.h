@@ -115,6 +115,10 @@ int source_ctl_apply(struct source_control *ctl, const char *text);
  * microsaccades laid out from seed (0..4294967295); it needs "laser
  * start" first and is rejected while the eye already shakes.
  * "eye shake off" stops it where it is.
+ * "eye shake <seed> blink" is the same shake plus one blink laid out from
+ * the same seed (eye_model_shake_blink). "eye blink <ms>" starts a blink
+ * of 1..EYE_BLINK_CMD_MAX_MS ms now; it needs "laser start" and is
+ * rejected while a blink is on.
  */
 int source_ctl_apply_at(struct source_control *ctl, const char *text,
                         int64_t now_ns);
@@ -132,7 +136,8 @@ void source_ctl_arm_payload(struct source_control *ctl, uint32_t class_id,
 
 /*
  * An URGENT payload with SIGNAL_ARM_EYE gets the eye at issued_ns from
- * eye (a copy taken with the payload). Other payloads are unchanged.
+ * eye (a copy taken with the payload); while a blink is on then, it gets
+ * SIGNAL_ARM_EYE_HIDDEN and no position. Other payloads are unchanged.
  */
 void source_ctl_stamp_eye(const struct eye_model *eye, int64_t issued_ns,
                           struct signal_arm *arm);

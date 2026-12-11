@@ -16,6 +16,15 @@ struct eye_track {
     int64_t issued_ns[2];
     int32_t x_um[2];
     int32_t y_um[2];
+    /*
+     * A blink: hidden is 1 while the newest sample says the tracker
+     * cannot see the eye (issued at hidden_ns); blind is 1 from that
+     * sample until two visible samples came after it, so the track is
+     * made again from fresh positions only.
+     */
+    int hidden;
+    int blind;
+    int64_t hidden_ns;
 };
 
 void eye_track_init(struct eye_track *tr);
@@ -26,9 +35,21 @@ void eye_track_init(struct eye_track *tr);
  * race, so an older one can arrive later). When the newest sample held
  * was issued more than the URGENT deadline before this one (a silence),
  * it is dropped: the speed is 0 until the next fresh sample.
+ * After a hidden sample only newer ones are taken; the second of them
+ * ends blind.
  */
 int eye_track_add(struct eye_track *tr, int32_t x_um, int32_t y_um,
                   int64_t issued_ns);
+
+/*
+ * A sample issued at issued_ns that says the eye is not visible. 1 when
+ * taken: the positions held are dropped, hidden and blind become 1. 0
+ * when it is not newer than the newest sample.
+ */
+int eye_track_hide(struct eye_track *tr, int64_t issued_ns);
+
+/* 1 while the track may not be used to fire: hidden, or blind after a blink. */
+int eye_track_blind(const struct eye_track *tr);
 
 /* Speed in um/s; 0,0 with fewer than two samples. */
 void eye_track_velocity(const struct eye_track *tr, double *vx, double *vy);

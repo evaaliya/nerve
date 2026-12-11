@@ -165,22 +165,51 @@ int source_ctl_apply_at(struct source_control *ctl, const char *text,
             snprintf(ctl->error, sizeof ctl->error, "the eye is not shaking");
             return -1;
         }
+    } else if (strcmp(cmd, "eye blink") == 0 || strncmp(cmd, "eye blink ", 10) == 0) {
+        char *end = NULL;
+        long ms = 0;
+        int ok = cmd[9] != '\0' && cmd[10] >= '0' && cmd[10] <= '9';
+
+        if (ok) {
+            errno = 0;
+            ms = strtol(cmd + 10, &end, 10);
+            ok = errno == 0 && end != NULL && *end == '\0' && ms >= 1 &&
+                 ms <= EYE_BLINK_CMD_MAX_MS;
+        }
+        if (!ok) {
+            snprintf(ctl->error, sizeof ctl->error, "eye blink needs <ms 1..%d>",
+                     EYE_BLINK_CMD_MAX_MS);
+            return -1;
+        }
+        if (eye_model_blink(&ctl->eye, now_ns, ms) != 0) {
+            snprintf(ctl->error, sizeof ctl->error,
+                     ctl->eye.started ? "the eye is already blinking"
+                                      : "eye blink needs laser start first");
+            return -1;
+        }
     } else if (strcmp(cmd, "eye shake") == 0 || strncmp(cmd, "eye shake ", 10) == 0) {
         char *end = NULL;
         unsigned long seed = 0;
+        int blink = 0;
         int ok = cmd[9] != '\0' && cmd[10] >= '0' && cmd[10] <= '9';
 
         if (ok) {
             errno = 0;
             seed = strtoul(cmd + 10, &end, 10);
+            if (end != NULL && strcmp(end, " blink") == 0) {
+                blink = 1;
+                end += 6;
+            }
             ok = errno == 0 && end != NULL && *end == '\0' && seed <= UINT32_MAX;
         }
         if (!ok) {
             snprintf(ctl->error, sizeof ctl->error,
-                     "eye shake needs <seed 0..%lu> or off", (unsigned long)UINT32_MAX);
+                     "eye shake needs <seed 0..%lu> [blink] or off",
+                     (unsigned long)UINT32_MAX);
             return -1;
         }
-        if (eye_model_shake(&ctl->eye, (uint32_t)seed, now_ns) != 0) {
+        if ((blink ? eye_model_shake_blink(&ctl->eye, (uint32_t)seed, now_ns)
+                   : eye_model_shake(&ctl->eye, (uint32_t)seed, now_ns)) != 0) {
             snprintf(ctl->error, sizeof ctl->error,
                      ctl->eye.started ? "the eye is already shaking"
                                       : "eye shake needs laser start first");
@@ -414,6 +443,13 @@ void source_ctl_stamp_eye(const struct eye_model *eye, int64_t issued_ns,
     double y;
 
     if (eye == NULL || arm == NULL || (arm->flags & SIGNAL_ARM_EYE) == 0) {
+        return;
+    }
+    if (!eye_model_visible(eye, issued_ns)) {
+        /* The lid is down: the tracker sends that it cannot see the eye. */
+        arm->flags |= SIGNAL_ARM_EYE_HIDDEN;
+        arm->eye_um[0] = 0;
+        arm->eye_um[1] = 0;
         return;
     }
     eye_model_at(eye, issued_ns, &x, &y);

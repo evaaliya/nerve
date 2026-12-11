@@ -14,9 +14,11 @@ void eye_track_init(struct eye_track *tr)
 int eye_track_add(struct eye_track *tr, int32_t x_um, int32_t y_um,
                   int64_t issued_ns)
 {
-    if (tr == NULL || (tr->n > 0 && issued_ns <= tr->issued_ns[0])) {
+    if (tr == NULL || (tr->n > 0 && issued_ns <= tr->issued_ns[0]) ||
+        (tr->blind && issued_ns <= tr->hidden_ns)) {
         return 0;
     }
+    tr->hidden = 0;
     /* A sample past the URGENT deadline takes no part in the speed. */
     if (tr->n > 0 && issued_ns - tr->issued_ns[0] > SIGNAL_DEADLINE_URGENT_NS) {
         tr->n = 0;
@@ -30,7 +32,28 @@ int eye_track_add(struct eye_track *tr, int32_t x_um, int32_t y_um,
     if (tr->n < 2) {
         tr->n++;
     }
+    if (tr->n >= 2) {
+        tr->blind = 0;
+    }
     return 1;
+}
+
+int eye_track_hide(struct eye_track *tr, int64_t issued_ns)
+{
+    if (tr == NULL || (tr->n > 0 && issued_ns <= tr->issued_ns[0]) ||
+        (tr->blind && issued_ns <= tr->hidden_ns)) {
+        return 0;
+    }
+    tr->n = 0;
+    tr->hidden = 1;
+    tr->blind = 1;
+    tr->hidden_ns = issued_ns;
+    return 1;
+}
+
+int eye_track_blind(const struct eye_track *tr)
+{
+    return tr != NULL && (tr->hidden || tr->blind);
 }
 
 void eye_track_velocity(const struct eye_track *tr, double *vx, double *vy)

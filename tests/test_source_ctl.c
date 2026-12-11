@@ -799,13 +799,63 @@ int main(void)
         expect_int("the largest seed is taken", ctl.eye.seed == 4294967295u, 1);
         (void)source_ctl_apply_at(&ctl, "eye shake off", 1600000000LL);
         expect_int("eye shake with no seed is refused", source_ctl_apply(&ctl, "eye shake"), -1);
-        expect_text("it says what it needs", ctl.error, "eye shake needs <seed 0..4294967295> or off");
+        expect_text("it says what it needs", ctl.error, "eye shake needs <seed 0..4294967295> [blink] or off");
         expect_int("eye shake x is refused", source_ctl_apply(&ctl, "eye shake x"), -1);
         expect_int("eye shake -1 is refused", source_ctl_apply(&ctl, "eye shake -1"), -1);
         expect_int("eye shake 4294967296 is refused",
                    source_ctl_apply(&ctl, "eye shake 4294967296"), -1);
         expect_int("eye shake 5 6 is refused", source_ctl_apply(&ctl, "eye shake 5 6"), -1);
         expect_int("a refused shake leaves none running", ctl.eye.shake_end_ns >= 0, 1);
+    }
+
+    /* A blink: the URGENT says the eye is not visible, with no position. */
+    {
+        static struct source_control ctl;
+        struct signal_arm arm;
+
+        source_ctl_init(&ctl, 1);
+        expect_int("eye blink before laser start is refused",
+                   source_ctl_apply_at(&ctl, "eye blink 250", 900000000LL), -1);
+        expect_text("blink: it says why", ctl.error, "eye blink needs laser start first");
+        (void)source_ctl_apply(&ctl, "arm treat");
+        (void)source_ctl_apply_at(&ctl, "laser start", 1000000000LL);
+        (void)source_ctl_apply(&ctl, "eye drift 1000 0");
+        expect_int("eye blink 250", source_ctl_apply_at(&ctl, "eye blink 250", 1100000000LL), 0);
+        expect_int("the blink starts at the command and lasts 250 ms",
+                   ctl.eye.blink_start_ns == 1100000000LL && ctl.eye.blink_ns == 250000000LL, 1);
+        expect_int("a second blink while one is on is refused",
+                   source_ctl_apply_at(&ctl, "eye blink 100", 1200000000LL), -1);
+        expect_text("blink: it says it blinks", ctl.error, "the eye is already blinking");
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        source_ctl_stamp_eye(&ctl.eye, 1200000000LL, &arm);
+        expect_u32("during the blink: eye flag and hidden flag",
+                   arm.flags & (SIGNAL_ARM_EYE | SIGNAL_ARM_EYE_HIDDEN),
+                   SIGNAL_ARM_EYE | SIGNAL_ARM_EYE_HIDDEN);
+        expect_int("during the blink: no position", arm.eye_um[0] == 0 && arm.eye_um[1] == 0, 1);
+        source_ctl_arm_payload(&ctl, SIGNAL_CLASS_URGENT, &arm);
+        source_ctl_stamp_eye(&ctl.eye, 1350000000LL, &arm);
+        expect_u32("after the blink: not hidden", arm.flags & SIGNAL_ARM_EYE_HIDDEN, 0);
+        expect_int("after the blink: the eye moved on under the lid (350 um)",
+                   arm.eye_um[0], 350);
+        expect_int("a blink after the last one is over",
+                   source_ctl_apply_at(&ctl, "eye blink 2000", 1400000000LL), 0);
+        expect_int("eye blink 0 is refused", source_ctl_apply(&ctl, "eye blink 0"), -1);
+        expect_text("blink: it says what it needs", ctl.error, "eye blink needs <ms 1..2000>");
+        expect_int("eye blink 2001 is refused", source_ctl_apply(&ctl, "eye blink 2001"), -1);
+        expect_int("eye blink with no ms is refused", source_ctl_apply(&ctl, "eye blink"), -1);
+        expect_int("eye blink 5x is refused", source_ctl_apply(&ctl, "eye blink 5x"), -1);
+
+        source_ctl_init(&ctl, 1);
+        (void)source_ctl_apply(&ctl, "arm treat");
+        (void)source_ctl_apply_at(&ctl, "laser start", 1000000000LL);
+        expect_int("eye shake 7 blink", source_ctl_apply_at(&ctl, "eye shake 7 blink", 1100000000LL), 0);
+        expect_int("the blink comes 300-1000 ms after the shake",
+                   ctl.eye.blink_start_ns >= 1400000000LL && ctl.eye.blink_start_ns < 2100000000LL, 1);
+        expect_int("and lasts 200-320 ms",
+                   ctl.eye.blink_ns >= 200000000LL && ctl.eye.blink_ns < 320000000LL, 1);
+        expect_int("eye shake 7 blinker is refused",
+                   source_ctl_apply_at(&ctl, "eye shake off", 1200000000LL) == 0 &&
+                   source_ctl_apply_at(&ctl, "eye shake 7 blinker", 1300000000LL) == -1, 1);
     }
 
     if (failures != 0) {

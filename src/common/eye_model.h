@@ -12,7 +12,9 @@
  *  - with "eye shake <seed>", from that command on: a tremor, a drift
  *    that wanders (a new random direction now and then) and
  *    microsaccades all the time. Every number of the shake comes from
- *    the seed, so a run can be computed again outside the source.
+ *    the seed, so a run can be computed again outside the source;
+ *  - blinks: while the lid is down the eye goes on moving by the same
+ *    formulas, but the tracker cannot see it (eye_model_visible).
  * A saccade of length L and duration D moves L * (1 - cos(pi s / D)) / 2
  * at s = 0..D, so its top speed is pi L / (2 D), at its middle.
  * No QNX headers and no clock: the caller passes the time.
@@ -51,6 +53,20 @@
 #define EYE_SHAKE_SPAN_NS 30000000000LL
 #define EYE_TURNS_MAX ((int)(EYE_SHAKE_SPAN_NS / EYE_TURN_MIN_NS) + 1)
 #define EYE_MICROS_MAX ((int)(EYE_SHAKE_SPAN_NS / EYE_MICRO_GAP_MIN_NS) + 1)
+
+/*
+ * A blink. A spontaneous blink lasts about 320 ms from the lid going down
+ * to it being up again (Nakamura et al. 2008, 1 kHz camera) or about
+ * 200 ms (Schuhmann et al. 2024); the blink laid out from the shake seed
+ * ("eye shake <seed> blink") takes a length between the two, and starts
+ * 300-1000 ms after the shake. "eye blink <ms>" starts one at once.
+ */
+#define EYE_BLINK_MIN_NS 200000000LL
+#define EYE_BLINK_MAX_NS 320000000LL
+#define EYE_BLINK_AT_MIN_NS 300000000LL
+#define EYE_BLINK_AT_MAX_NS 1000000000LL
+/* "eye blink <ms>" takes 1..this many ms. */
+#define EYE_BLINK_CMD_MAX_MS 2000
 
 /* A piece of the wandering drift from t_ns (after "eye shake") on. */
 struct eye_turn {
@@ -97,6 +113,9 @@ struct eye_model {
     struct eye_turn turn[EYE_TURNS_MAX];
     int micros;
     struct eye_micro micro[EYE_MICROS_MAX];
+    /* The blink: the eye is not visible from blink_start_ns for blink_ns; -1 before one. */
+    int64_t blink_start_ns;
+    int64_t blink_ns;
 };
 
 /* No drift, no jump, no shake, not started. */
@@ -126,6 +145,32 @@ int eye_model_eye_moved(struct eye_model *m, int64_t now_ns);
  * laid out from seed. -1 before "laser start" or while a shake runs.
  */
 int eye_model_shake(struct eye_model *m, uint32_t seed, int64_t now_ns);
+
+/*
+ * "eye shake <seed> blink" at now_ns: the shake of eye_model_shake and
+ * one blink laid out from the same seed (after the shake's own numbers,
+ * so the shake is the same as without the blink): it starts
+ * EYE_BLINK_AT_MIN_NS..EYE_BLINK_AT_MAX_NS after now_ns and lasts
+ * EYE_BLINK_MIN_NS..EYE_BLINK_MAX_NS. -1 as eye_model_shake.
+ */
+int eye_model_shake_blink(struct eye_model *m, uint32_t seed, int64_t now_ns);
+
+/*
+ * "eye blink <ms>" at now_ns: a blink of ms milliseconds starts now.
+ * -1 before "laser start", for ms outside 1..EYE_BLINK_CMD_MAX_MS, or
+ * while a blink is on (one that is over is replaced).
+ */
+int eye_model_blink(struct eye_model *m, int64_t now_ns, int64_t ms);
+
+/* 1 when the tracker can see the eye at t_ns: no blink is on then. */
+int eye_model_visible(const struct eye_model *m, int64_t t_ns);
+
+/*
+ * The blink for a check outside the source: "source: eye model blink
+ * start_ns S blink_ns D", ending in a newline. -1 without a blink or
+ * when it does not fit.
+ */
+int eye_model_blink_line(const struct eye_model *m, char *buf, size_t cap);
 
 /* "eye shake off" at now_ns: the shake part stays where it is. -1 without a running shake. */
 int eye_model_shake_off(struct eye_model *m, int64_t now_ns);

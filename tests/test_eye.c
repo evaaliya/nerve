@@ -421,6 +421,92 @@ static void test_shake_lines(void)
     expect_int("lines: head plus the turns and microsaccades up to then", n > 1 + 6 + 5 && n < 1 + 21 + 14, 1);
 }
 
+/* A blink: the eye goes on moving, the tracker cannot see it, the track restarts. */
+static void test_blink(void)
+{
+    static struct eye_model a;
+    static struct eye_model b;
+    struct eye_track tr;
+    char line[128];
+    double xa;
+    double ya;
+    double xb;
+    double yb;
+    int k;
+    int same = 1;
+
+    eye_model_init(&a);
+    eye_model_init(&b);
+    expect_int("blink: none before laser start", eye_model_blink(&a, T0, 250), -1);
+    expect_int("blink: visible without a blink", eye_model_visible(&a, T0), 1);
+    expect_int("blink: no line without a blink", eye_model_blink_line(&a, line, sizeof line), -1);
+    eye_model_start(&a, T0);
+    eye_model_start(&b, T0);
+    expect_int("blink: shake 7", eye_model_shake(&a, 7, T0), 0);
+    expect_int("blink: shake 7 with a blink", eye_model_shake_blink(&b, 7, T0), 0);
+    for (k = 0; k <= 3000; k++) {
+        eye_model_at(&a, T0 + k * MS, &xa, &ya);
+        eye_model_at(&b, T0 + k * MS, &xb, &yb);
+        if (xa != xb || ya != yb) {
+            same = 0;
+        }
+    }
+    expect_int("blink: the eye moves the same with and without the blink (3 s)", same, 1);
+    expect_int("blink: starts 300-1000 ms after the shake",
+               b.blink_start_ns >= T0 + 300 * MS && b.blink_start_ns < T0 + 1000 * MS, 1);
+    expect_int("blink: lasts 200-320 ms", b.blink_ns >= 200 * MS && b.blink_ns < 320 * MS, 1);
+    expect_int("blink: visible just before", eye_model_visible(&b, b.blink_start_ns - 1), 1);
+    expect_int("blink: not visible at its start", eye_model_visible(&b, b.blink_start_ns), 0);
+    expect_int("blink: not visible at its last ns",
+               eye_model_visible(&b, b.blink_start_ns + b.blink_ns - 1), 0);
+    expect_int("blink: visible again at its end",
+               eye_model_visible(&b, b.blink_start_ns + b.blink_ns), 1);
+    eye_model_start(&a, T0);
+    expect_int("blink: the same seed lays out the same blink",
+               eye_model_shake_blink(&a, 7, T0) == 0 &&
+               a.blink_start_ns == b.blink_start_ns && a.blink_ns == b.blink_ns, 1);
+    eye_model_start(&a, T0);
+    expect_int("blink: another seed, another blink",
+               eye_model_shake_blink(&a, 8, T0) == 0 && a.blink_start_ns != b.blink_start_ns, 1);
+    snprintf(line, sizeof line, "source: eye model blink start_ns %lld blink_ns %lld\n",
+             (long long)b.blink_start_ns, (long long)b.blink_ns);
+    {
+        char got[128];
+
+        expect_int("blink: model line written", eye_model_blink_line(&b, got, sizeof got) > 0, 1);
+        expect_int("blink: model line text", strcmp(got, line), 0);
+    }
+    eye_model_start(&b, T0 + 5000 * MS);
+    expect_int("blink: a new laser start drops the old blink", b.blink_start_ns, -1);
+    expect_int("blink: eye blink 250", eye_model_blink(&b, T0 + 5100 * MS, 250), 0);
+    expect_int("blink: a second one while it is on is refused",
+               eye_model_blink(&b, T0 + 5200 * MS, 100), -1);
+    expect_int("blink: 0 ms is refused", eye_model_blink(&b, T0 + 6000 * MS, 0), -1);
+    expect_int("blink: over the limit is refused",
+               eye_model_blink(&b, T0 + 6000 * MS, EYE_BLINK_CMD_MAX_MS + 1), -1);
+
+    /* The track: a hidden sample empties it; two visible ones make it again. */
+    eye_track_init(&tr);
+    expect_int("track: blind at first", eye_track_blind(&tr), 0);
+    eye_track_add(&tr, 10, 0, T0);
+    eye_track_add(&tr, 12, 0, T0 + 2 * MS);
+    expect_int("track: a hidden sample is taken", eye_track_hide(&tr, T0 + 4 * MS), 1);
+    expect_int("track: hidden empties the positions", tr.n, 0);
+    expect_int("track: blind while hidden", eye_track_blind(&tr), 1);
+    expect_near("track: no speed while hidden", eye_track_speed(&tr), 0.0, 1e-9);
+    expect_int("track: an older visible sample after it is not taken",
+               eye_track_add(&tr, 50, 0, T0 + 3 * MS), 0);
+    expect_int("track: an older hidden one neither", eye_track_hide(&tr, T0 + 4 * MS), 0);
+    expect_int("track: still hidden", tr.hidden, 1);
+    expect_int("track: the first visible sample after it", eye_track_add(&tr, 300, 0, T0 + 300 * MS), 1);
+    expect_int("track: not hidden any more", tr.hidden, 0);
+    expect_int("track: still blind with one fresh position", eye_track_blind(&tr), 1);
+    expect_int("track: the second visible sample", eye_track_add(&tr, 302, 0, T0 + 302 * MS), 1);
+    expect_int("track: two fresh positions: not blind", eye_track_blind(&tr), 0);
+    expect_near("track: the speed is from the fresh positions only (um/s)",
+                eye_track_speed(&tr), 1000.0, 1e-6);
+}
+
 int main(void)
 {
     test_model_drift();
@@ -432,6 +518,7 @@ int main(void)
     test_seed();
     test_wander();
     test_shake_lines();
+    test_blink();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

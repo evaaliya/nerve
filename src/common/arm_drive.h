@@ -109,8 +109,10 @@ void arm_link_init(struct arm_link *link);
  * the one that last set the zone is ignored (two source threads may
  * race). 1 when this URGENT turned the zone on (the brake time is
  * now_ns), 0 otherwise. An URGENT with SIGNAL_ARM_EYE adds its eye
- * position to the track; a newer one without it empties the track (the
- * positions are offsets from one laser start).
+ * position to the track; one that also has SIGNAL_ARM_EYE_HIDDEN (a
+ * blink) empties the track and marks it blind (eye_track_hide); a newer
+ * one without SIGNAL_ARM_EYE empties the track (the positions are
+ * offsets from one laser start).
  */
 int arm_link_on_urgent(struct arm_link *link, const struct signal *sig,
                        int64_t now_ns);

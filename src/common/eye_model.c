@@ -14,6 +14,7 @@ void eye_model_init(struct eye_model *m)
     memset(m, 0, sizeof *m);
     m->jump_start_ns = -1;
     m->shake_end_ns = -1;
+    m->blink_start_ns = -1;
 }
 
 void eye_model_start(struct eye_model *m, int64_t now_ns)
@@ -30,6 +31,8 @@ void eye_model_start(struct eye_model *m, int64_t now_ns)
     m->shake_end_ns = -1;
     m->turns = 0;
     m->micros = 0;
+    m->blink_start_ns = -1;
+    m->blink_ns = 0;
 }
 
 int eye_model_set_drift(struct eye_model *m, double um_per_s, double angle_deg)
@@ -88,7 +91,65 @@ static int64_t next_ns(uint64_t *state, int64_t lo, int64_t hi)
     return lo + (int64_t)(next_unit(state) * (double)(hi - lo));
 }
 
+/* Lays out the shake from seed; the state is left after the shake's numbers. */
+static int shake_layout(struct eye_model *m, uint32_t seed, int64_t now_ns,
+                        uint64_t *state_out);
+
 int eye_model_shake(struct eye_model *m, uint32_t seed, int64_t now_ns)
+{
+    uint64_t state;
+
+    return shake_layout(m, seed, now_ns, &state);
+}
+
+int eye_model_shake_blink(struct eye_model *m, uint32_t seed, int64_t now_ns)
+{
+    uint64_t state;
+
+    if (shake_layout(m, seed, now_ns, &state) != 0) {
+        return -1;
+    }
+    m->blink_start_ns = now_ns + next_ns(&state, EYE_BLINK_AT_MIN_NS, EYE_BLINK_AT_MAX_NS);
+    m->blink_ns = next_ns(&state, EYE_BLINK_MIN_NS, EYE_BLINK_MAX_NS);
+    return 0;
+}
+
+int eye_model_blink(struct eye_model *m, int64_t now_ns, int64_t ms)
+{
+    if (m == NULL || !m->started || now_ns < m->start_ns || ms < 1 ||
+        ms > EYE_BLINK_CMD_MAX_MS || !eye_model_visible(m, now_ns)) {
+        return -1;
+    }
+    m->blink_start_ns = now_ns;
+    m->blink_ns = ms * 1000000LL;
+    return 0;
+}
+
+int eye_model_visible(const struct eye_model *m, int64_t t_ns)
+{
+    if (m == NULL || m->blink_start_ns < 0) {
+        return 1;
+    }
+    return t_ns < m->blink_start_ns || t_ns >= m->blink_start_ns + m->blink_ns;
+}
+
+int eye_model_blink_line(const struct eye_model *m, char *buf, size_t cap)
+{
+    int w;
+
+    if (m == NULL || buf == NULL || cap == 0 || m->blink_start_ns < 0) {
+        return -1;
+    }
+    w = snprintf(buf, cap, "source: eye model blink start_ns %lld blink_ns %lld\n",
+                 (long long)m->blink_start_ns, (long long)m->blink_ns);
+    if (w < 0 || (size_t)w >= cap) {
+        return -1;
+    }
+    return w;
+}
+
+static int shake_layout(struct eye_model *m, uint32_t seed, int64_t now_ns,
+                        uint64_t *state_out)
 {
     uint64_t state = seed;
     int64_t t = 0;
@@ -144,6 +205,7 @@ int eye_model_shake(struct eye_model *m, uint32_t seed, int64_t now_ns)
         k++;
     }
     m->micros = k;
+    *state_out = state;
     return 0;
 }
 

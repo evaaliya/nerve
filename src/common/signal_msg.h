@@ -48,6 +48,11 @@ enum signal_verdict {
  */
 #define SIGNAL_ARM_EYE 16u
 /*
+ * With SIGNAL_ARM_EYE: the tracker could not see the eye when the URGENT
+ * was issued (a blink); eye_um is 0,0 and holds no position.
+ */
+#define SIGNAL_ARM_EYE_HIDDEN 32u
+/*
  * While the laser is asked for, the source also issues an URGENT with
  * SIGNAL_ARM_EYE this often, on its own timer, so the sink knows where
  * the eye is between the scheduled URGENT. The eye moves fast in a

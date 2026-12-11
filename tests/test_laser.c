@@ -93,6 +93,9 @@ struct sim {
     double eye_vy[8];
     /* 1: an eye sample every step (2 ms), as the source's eye sample timer. */
     int samples;
+    /* A blink: URGENT issued in [blink_from, blink_to) say the eye is not visible. */
+    int64_t blink_from;
+    int64_t blink_to;
 };
 
 static void eye_at(const struct sim *s, int64_t t, double *x, double *y)
@@ -174,6 +177,11 @@ static void send_urgent(struct sim *s, int64_t issued, int64_t now_ns)
         sig.arm.flags |= SIGNAL_ARM_EYE;
         sig.arm.eye_um[0] = um(x);
         sig.arm.eye_um[1] = um(y);
+        if (issued >= s->blink_from && issued < s->blink_to) {
+            sig.arm.flags |= SIGNAL_ARM_EYE_HIDDEN;
+            sig.arm.eye_um[0] = 0;
+            sig.arm.eye_um[1] = 0;
+        }
     }
     (void)arm_link_on_urgent(&s->link, &sig, now_ns);
 }
@@ -1306,6 +1314,136 @@ static void test_aim_ring(void)
     expect_int("ring: empty after the take", arm_link_take_aim(&link, out, ARM_AIM_RING), 0);
 }
 
+/*
+ * (blink) The eye blinks during a pulse: the gate closes when the first
+ * sample that says "not visible" arrives, the pulse is cut, no pulse
+ * begins until two visible samples came after the blink, and the
+ * procedure goes on from the next spot.
+ */
+static void run_blink(struct sim *s, int in_pulse, int64_t *from, int64_t *to)
+{
+    int64_t t0;
+
+    setup(s);
+    t0 = s->t;
+    s->eye_on = 1;
+    s->samples = 1;
+    eye_speed(s, t0, 300.0, 0.0);
+    command_treat(s, 1, t0);
+    run_until(s, t0 + 300 * MS);
+    if (in_pulse) {
+        while (!s->lp.pulse_on || s->t - s->lp.pulse_start_ns < 6 * MS) {
+            step(s);
+        }
+    } else {
+        while (s->lp.pulse_on || !s->lp.have_last || s->t - s->lp.last_end_ns < 4 * MS) {
+            step(s);
+        }
+    }
+    *from = s->t;
+    *to = s->t + 250 * MS;
+    s->blink_from = *from;
+    s->blink_to = *to;
+    run_until(s, t0 + 4000 * MS);
+}
+
+static void test_blink_cut(void)
+{
+    static struct sim s;
+    char line[512];
+    int64_t from;
+    int64_t to;
+    int64_t first_after = 0;
+    int b;
+    int cut_spot;
+    int i;
+    int during = 0;
+
+    run_blink(&s, 1, &from, &to);
+    b = find(&s, LASER_EV_BLINK, 0);
+    expect_int("blink: one blink closure", s.lp.blink_closes, 1);
+    expect_int("blink: the event came", b >= 0, 1);
+    if (b < 0) {
+        return;
+    }
+    cut_spot = s.ev[b].spot;
+    expect_int("blink: it cut the pulse", s.ev[b].cut, 1);
+    expect_int("blink: the gate closed when the first hidden sample arrived",
+               s.ev[b].close_ns > from && s.ev[b].close_ns <= from + 2 * STEP, 1);
+    expect_int("blink: the cut spot is CUT", s.lp.spot_state[cut_spot - 1], LASER_SPOT_CUT);
+    expect_int("blink: the cut spot ended at that close",
+               s.lp.spot_end_ns[cut_spot - 1] == s.ev[b].close_ns, 1);
+    for (i = 0; i < s.pulses; i++) {
+        if (s.pulse_s[i] >= s.ev[b].close_ns && s.pulse_s[i] < to) {
+            during++;
+        }
+        if (s.pulse_s[i] >= to && first_after == 0) {
+            first_after = s.pulse_s[i];
+        }
+    }
+    expect_int("blink: no pulse began while the eye was not visible", during, 0);
+    expect_int("blink: no pulse counted while not visible", s.lp.while_blind, 0);
+    /* Samples are issued 1 ms before they arrive, one per 2 ms step. */
+    expect_int("blink: the first pulse after it waits for two visible samples",
+               first_after >= to + MS + STEP, 1);
+    expect_int("blink: and comes soon after them",
+               first_after > 0 && first_after <= to + MS + 3 * STEP + LASER_GAP_NS, 1);
+    expect_int("blink: allowed to fire nowhere in the blink",
+               laser_allowed_between(&s.lp, s.ev[b].close_ns, to + MS + STEP), 0);
+    expect_int("blink: resumed at the next spot",
+               find(&s, LASER_EV_RESUMED, b) >= 0 &&
+               s.ev[find(&s, LASER_EV_RESUMED, b)].spot == cut_spot + 1, 1);
+    expect_protocol("blink", &s, LASER_SPOTS - 1, 1);
+    expect_near("blink: every full pulse within 6 + 2 um of the eye (um)",
+                aim_error(&s, 1, 0), 0.0, 8.0);
+    laser_event_line(&s.lp, &s.ev[b], line, sizeof line);
+    {
+        char want[256];
+
+        snprintf(want, sizeof want,
+                 "sink: laser shutter closed during spot %02d: eye not visible (blink)\n"
+                 "sink: laser held: eye not visible (blink)\n"
+                 "sink: laser blink closed_ns %lld\n",
+                 cut_spot, (long long)s.ev[b].close_ns);
+        expect_text("blink: cut line", line, want);
+    }
+    i = find(&s, LASER_EV_DONE, 0);
+    expect_int("blink: done came", i >= 0, 1);
+    if (i >= 0) {
+        laser_event_line(&s.lp, &s.ev[i], line, sizeof line);
+        expect_int("blink: done says none while the eye was not visible",
+                   strstr(line, "none while the eye moved, none while the eye was not visible;") != NULL,
+                   1);
+    }
+}
+
+static void test_blink_pause(void)
+{
+    static struct sim s;
+    char line[256];
+    char want[256];
+    int64_t from;
+    int64_t to;
+    int b;
+
+    run_blink(&s, 0, &from, &to);
+    b = find(&s, LASER_EV_BLINK, 0);
+    expect_int("blink in a pause: the event came", b >= 0, 1);
+    if (b < 0) {
+        return;
+    }
+    expect_int("blink in a pause: no pulse to cut", s.ev[b].cut, 0);
+    expect_protocol("blink in a pause", &s, LASER_SPOTS, 0);
+    laser_event_line(&s.lp, &s.ev[b], line, sizeof line);
+    snprintf(want, sizeof want,
+             "sink: laser held before spot %02d: eye not visible (blink)\n"
+             "sink: laser blink closed_ns %lld\n",
+             s.ev[b].spot, (long long)s.ev[b].close_ns);
+    expect_text("blink in a pause: held line", line, want);
+    expect_int("blink in a pause: not blind once the track is made again",
+               laser_eye_blind(&s.lp), 0);
+}
+
 int main(void)
 {
     test_pattern();
@@ -1329,6 +1467,8 @@ int main(void)
     test_aim_follows();
     test_gate_rule();
     test_aim_ring();
+    test_blink_cut();
+    test_blink_pause();
     if (failures != 0) {
         printf("%d test(s) failed\n", failures);
         return EXIT_FAILURE;

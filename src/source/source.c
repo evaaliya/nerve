@@ -1793,6 +1793,14 @@ static int end_live(int failed)
         (void)eye_model_shake_lines(&g_ctl.eye,
                                     g_ctl.stop_ns != 0 ? g_ctl.stop_ns : monotonic_ns(),
                                     print_line, NULL);
+        /* The blink, when there was one: when the tracker could not see the eye. */
+        {
+            char blink[128];
+
+            if (eye_model_blink_line(&g_ctl.eye, blink, sizeof blink) > 0) {
+                fputs(blink, stdout);
+            }
+        }
     }
     ctl_unlock();
     print_person_plan();

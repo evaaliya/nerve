@@ -25,6 +25,9 @@ static void eye_store(struct arm_link *link, const struct eye_track *tr,
         __atomic_store_n(&link->eye.x_um[i], tr->x_um[i], __ATOMIC_RELAXED);
         __atomic_store_n(&link->eye.y_um[i], tr->y_um[i], __ATOMIC_RELAXED);
     }
+    __atomic_store_n(&link->eye.hidden, tr->hidden, __ATOMIC_RELAXED);
+    __atomic_store_n(&link->eye.blind, tr->blind, __ATOMIC_RELAXED);
+    __atomic_store_n(&link->eye.hidden_ns, tr->hidden_ns, __ATOMIC_RELAXED);
     __atomic_store_n(&link->eye_arrived_ns, arrived_ns, __ATOMIC_RELAXED);
     __atomic_store_n(&link->eye_seq, seq + 2, __ATOMIC_RELEASE);
 }
@@ -87,7 +90,13 @@ static void eye_on_urgent(struct arm_link *link, const struct signal *sig,
 {
     struct eye_track tr = link->eye;
 
-    if ((sig->arm.flags & SIGNAL_ARM_EYE) != 0) {
+    if ((sig->arm.flags & (SIGNAL_ARM_EYE | SIGNAL_ARM_EYE_HIDDEN)) ==
+        (SIGNAL_ARM_EYE | SIGNAL_ARM_EYE_HIDDEN)) {
+        /* A blink: no position, the aim keeps its last setting. */
+        if (eye_track_hide(&tr, sig->issued_ns)) {
+            eye_store(link, &tr, now_ns);
+        }
+    } else if ((sig->arm.flags & SIGNAL_ARM_EYE) != 0) {
         if (eye_track_add(&tr, sig->arm.eye_um[0], sig->arm.eye_um[1],
                           sig->issued_ns)) {
             eye_store(link, &tr, now_ns);
@@ -275,6 +284,9 @@ static void eye_read(const struct arm_link *link, struct arm_link_view *view)
             tr.x_um[i] = __atomic_load_n(&link->eye.x_um[i], __ATOMIC_RELAXED);
             tr.y_um[i] = __atomic_load_n(&link->eye.y_um[i], __ATOMIC_RELAXED);
         }
+        tr.hidden = __atomic_load_n(&link->eye.hidden, __ATOMIC_RELAXED);
+        tr.blind = __atomic_load_n(&link->eye.blind, __ATOMIC_RELAXED);
+        tr.hidden_ns = __atomic_load_n(&link->eye.hidden_ns, __ATOMIC_RELAXED);
         arrived = __atomic_load_n(&link->eye_arrived_ns, __ATOMIC_RELAXED);
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         if (__atomic_load_n(&link->eye_seq, __ATOMIC_RELAXED) != s0) {
