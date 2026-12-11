@@ -76,7 +76,7 @@ ARM_DIR := build/arm/runs/$(RUN_STAMP)
 # Laser series: LASER_N runs in each of LASER_MODES.
 LASER_N ?= 1
 LASER_LIMIT_S ?= 120
-LASER_MODES ?= calm flood kill kill-move shake shake-flood shake-kill
+LASER_MODES ?= calm flood kill kill-move shake shake-flood shake-kill shake-blink
 LASER_DIR := build/laser/runs/$(RUN_STAMP)
 # LASER_TRACE=1: each laser run records the QNX kernel trace of the
 # procedure on the guest and the run folder gets it as <mode>-NN.kev.
@@ -379,7 +379,8 @@ run-arm-stop: upload
 # kill-move (the eye moves while relay B is dead), shake and shake-flood
 # (the eye shakes all the time; the aim follows it through every pulse),
 # shake-kill (the eye shakes, relay B dies mid-procedure and the eye makes
-# a saccade while it is dead).
+# a saccade while it is dead), shake-blink (the eye shakes and blinks once;
+# the laser holds while the eye is not visible).
 # Logs in
 # build/laser/runs/<time>/; build/laser/latest points there.
 run-laser: upload
@@ -411,7 +412,7 @@ run-laser: upload
 	grep -h '^laser-run: ' $(LASER_DIR)/*.log | tee $(LASER_DIR)/table.txt
 	@# A run has only about 5 microsaccades over its pattern, so the
 	@# moving shots are asked of the series: at least 5 over all shake runs.
-	@awk '$$3 == "shake" || $$3 == "shake-flood" || $$3 == "shake-kill" { n++; for (i = 1; i < NF; i++) if ($$i == "moving_shots") sum += $$(i + 1) } \
+	@awk '$$3 == "shake" || $$3 == "shake-flood" || $$3 == "shake-kill" || $$3 == "shake-blink" { n++; for (i = 1; i < NF; i++) if ($$i == "moving_shots") sum += $$(i + 1) } \
 	  END { if (!n) exit 0; \
 	        printf "run-laser: moving shots over %d shake runs %d (need at least 5)\n", n, sum; \
 	        if (sum < 5) { print "run-laser: FAIL the series fired fewer than 5 full pulses while the eye moved"; exit 1 } }' \

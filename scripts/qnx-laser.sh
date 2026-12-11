@@ -26,6 +26,15 @@
 #          silence is closed by the shutter timer, no pulse may begin
 #          before the first new eye sample, and the first 3 full pulses
 #          after the restart must miss by at most 50 um.
+#   shake-blink: as shake, and the eye blinks once: "eye shake <seed>
+#          blink" lays out, from the same seed, a blink 300-1000 ms after
+#          "laser start", 200-320 ms long. While the lid is down the eye
+#          goes on moving, but its samples say "not visible". The sink
+#          must close the gate when the first such sample arrives (within
+#          the URGENT deadline of the blink's start), cut a pulse that was
+#          on, begin no pulse until two visible samples came after the
+#          blink, and the first 3 full pulses after the blink must miss by
+#          at most 50 um.
 # The network runs under supervisor -L in every mode, so the modes
 # differ only in the load and the kill. Quiet logs (SIGNAL_QUIET=1).
 # The run fails when there is no "laser done", the laser stayed allowed
@@ -65,7 +74,7 @@
 # mode, no kernel call events) is recorded from just before "laser start"
 # until "laser done" into /tmp/laser-trace.kev, at most 20 MB and 25 s;
 # read it with traceprinter. Without it the run is the same as before.
-#   qnx-laser.sh calm|flood|kill|kill-move|shake|shake-flood|shake-kill [run-number]
+#   qnx-laser.sh calm|flood|kill|kill-move|shake|shake-flood|shake-kill|shake-blink [run-number]
 set -eu
 
 # Prints "on -T TYPE" when a QNX security policy is in use, else nothing.
@@ -77,16 +86,19 @@ nerve_on() {
 
 mode=${1:-calm}
 case "$mode" in
-    calm | flood | kill | kill-move | shake | shake-flood | shake-kill) ;;
+    calm | flood | kill | kill-move | shake | shake-flood | shake-kill | shake-blink) ;;
     *)
-        echo "laser: mode must be calm, flood, kill, kill-move, shake, shake-flood or shake-kill" >&2
+        echo "laser: mode must be calm, flood, kill, kill-move, shake, shake-flood, shake-kill or shake-blink" >&2
         exit 2
         ;;
 esac
 flood=0
 case "$mode" in flood | shake-flood) flood=1 ;; esac
 shake=0
-case "$mode" in shake | shake-flood | shake-kill) shake=1 ;; esac
+case "$mode" in shake | shake-flood | shake-kill | shake-blink) shake=1 ;; esac
+# The eye blinks once (shake-blink).
+blink=0
+[ "$mode" = shake-blink ] && blink=1
 # The eye moves while relay B is dead (kill-move, shake-kill).
 dead_move=0
 case "$mode" in kill-move | shake-kill) dead_move=1 ;; esac
@@ -267,7 +279,10 @@ fi
 
 echo 'laser start' > /dev/signal-source
 echo "laser: laser start"
-if [ "$shake" -eq 1 ]; then
+if [ "$blink" -eq 1 ]; then
+    echo "eye shake $seed blink" > /dev/signal-source
+    echo "laser: eye shake seed $seed with a blink"
+elif [ "$shake" -eq 1 ]; then
     echo "eye shake $seed" > /dev/signal-source
     echo "laser: eye shake seed $seed"
 fi
@@ -531,6 +546,76 @@ if [ "$mode" = shake-kill ]; then
         check $? "a silence close during the pattern and a pulse after it ($resume)"
     fi
 fi
+# shake-blink: the blink as the source laid it out, against the sink's
+# gate and pulses (one guest clock). The sink learns of the blink from the
+# first sample that says "not visible", so a pulse may begin between the
+# blink's start and that sample's arrival; it must then be cut when the
+# sample arrives (a pulse that ended whole before it is not cut, but
+# counted as on at the blink). From that arrival until two visible samples came after
+# the blink (the second is issued at least 2 ms after its end) no pulse
+# may begin and the laser may not be allowed to fire.
+if [ "$blink" -eq 1 ]; then
+    bline=$(grep '^source: eye model blink start_ns ' /tmp/source.out | tail -1)
+    [ -n "$bline" ]; check $? "the source told its blink"
+    blink_start=$(echo "$bline" | awk '{ print $6 }')
+    blink_len=$(echo "$bline" | awk '{ print $8 }')
+    blink_end=$((${blink_start:-0} + ${blink_len:-0}))
+    nclose=$(grep -c '^sink: laser blink closed_ns ' /tmp/sink.out || true)
+    [ "$nclose" -eq 1 ]; check $? "the sink closed the gate for the blink once ($nclose)"
+    bres=$(awk -v bs="${blink_start:-0}" -v be="$blink_end" -v sample=2000000 '
+        /^sink: laser blink closed_ns / { if (c == "") c = $5 + 0 }
+        /^sink: laser pulses limit_ns / {
+            lim = $5
+            for (i = 6; i <= NF; i++) {
+                split($i, a, ":"); split(a[2], b, "-")
+                np++; ps[np] = b[1] + 0; pe[np] = b[2] + 0
+            }
+        }
+        /^sink: laser allowed limit_ns / {
+            for (i = 6; i <= NF; i++) {
+                if ($i == "overflow") continue
+                split($i, a, ":"); split(a[2], b, "-")
+                na++; as[na] = b[1] + 0; ae[na] = b[2] + 0
+            }
+        }
+        END {
+            if (c == "" || bs == 0) { print "none"; exit }
+            hold = be + sample
+            for (j = 1; j <= np; j++) {
+                if (ps[j] >= c && ps[j] < hold) bad++
+                # A pulse on when the blink began may not run past the close.
+                if (ps[j] < c && pe[j] > bs) { on++; if (pe[j] > c) uncut++ }
+            }
+            for (j = 1; j <= na; j++) {
+                lo = as[j] > c ? as[j] : c; hi = ae[j] < hold ? ae[j] : hold
+                if (hi > lo) allowed += hi - lo
+            }
+            printf "%.1f %d %d %d %.1f %.1f %s\n", (c - bs) / 1e6, bad + 0, on + 0, uncut + 0, allowed / 1e6, lim / 1e6, c
+        }' /tmp/sink.out)
+    echo "laser: blink at source start_ns ${blink_start:-none} for $(awk -v l="${blink_len:-0}" 'BEGIN { printf "%.1f", l / 1e6 }') ms; sink (gate close after the start ms, pulses begun while not visible, pulses on at the start, of them not cut, allowed ms while not visible, limit ms, close_ns): $bres"
+    set -- $bres
+    if [ "$#" -eq 7 ]; then
+        awk -v d="$1" -v l="$6" 'BEGIN { exit !(d + 0 >= 0 && d + 0 <= l + 0) }'
+        check $? "the gate closed $1 ms after the blink began (limit $6 ms)"
+        [ "$2" -eq 0 ] && awk -v a="$5" 'BEGIN { exit !(a + 0 == 0) }'
+        check $? "no pulse began and the laser was not allowed while the eye was not visible ($2 pulses, $5 ms allowed)"
+        # The result first: the if below would overwrite $?.
+        [ "$4" -eq 0 ]
+        past=$?
+        if [ "$3" -eq 0 ]; then
+            check "$past" "no pulse was on when the blink began, nothing to cut"
+        else
+            check "$past" "no pulse on at the blink ran past the moment the sink learned of it ($3 on, $4 ran past)"
+        fi
+    else
+        false
+        check $? "the sink closed the gate for the blink ($bres)"
+    fi
+    grep '^sink: laser done: .* none while the eye was not visible' /tmp/sink.out >/dev/null
+    check $? "no spot fired while the eye was not visible (sink protocol)"
+    # The aim of the first 3 full pulses after the blink (below).
+    resume_ns=$blink_end
+fi
 # The aim against the source's eye model, for every full pulse: the aim
 # holds its last update, the eye is computed again every 0.1 ms with the
 # formulas of the source (src/common/eye_model.c).
@@ -625,7 +710,8 @@ aim=$(awk -v rs="${resume_ns:-0}" '
             if (pw > err) err = pw
             # 20 samples 0.1 ms apart: at least 2 ms inside a saccade.
             if (fast >= 20) { moving++; if (pw > merr) merr = pw }
-            # The first 3 full pulses from the first pulse after the silence.
+            # The first 3 full pulses from the first pulse after the silence
+            # (shake-blink: after the blink).
             if (rs > 0 && ps[n] >= rs && after < 3) { after++; if (pw > aerr) aerr = pw }
         }
         printf "%.1f %.1f %d %d %d %s %s %d\n", err, un, full, moving, noaim, (moving ? sprintf("%.1f", merr) : "none"), (after ? sprintf("%.1f", aerr) : "none"), after
@@ -650,6 +736,11 @@ if [ "$shake" -eq 1 ]; then
     { [ "${moving_err:-none}" = none ] && [ "${moving_shots:-0}" -eq 0 ]; } ||
         awk -v e="${moving_err:-none}" 'BEGIN { exit !(e != "none" && e + 0 <= 50) }'
     check $? "every moving shot within 50 um (max ${moving_err:-none} um over ${moving_shots:-none})"
+fi
+if [ "$mode" = shake-blink ]; then
+    echo "laser: after the blink, first 3 shots off by max ${after_err:-none} um"
+    [ "${after_n:-0}" -eq 3 ] && awk -v e="${after_err:-none}" 'BEGIN { exit !(e != "none" && e + 0 <= 50) }'
+    check $? "the first 3 full pulses after the blink within 50 um (max ${after_err:-none} um over ${after_n:-0})"
 fi
 if [ "$mode" = shake-kill ]; then
     echo "laser: after the restart, first 3 shots off by max ${after_err:-none} um"
