@@ -69,6 +69,8 @@ Details of each scene: [LASER.md](LASER.md), "Replay".
 | RECOVERING | a node was restarted; waiting for several URGENT in time in a row |
 | LOCKED_SAFE | restart limit reached; the path stays broken until an operator acts |
 
+The sink marks the path broken (SAFE) after 1.5 s without an URGENT. The laser does not wait for that: its own timer closes the shutter when no URGENT has come for 29 ms.
+
 Any fault leads to SAFE, and only URGENT signals arriving in time lead out of it.
 
 ### Books that survive a kill
@@ -208,6 +210,14 @@ All on the emulated guest; each item gives the date of its series (+06) and the 
 - **URGENT never waits behind a send already under way** (since 2026-11-25): each relay sends URGENT from its own thread.
 - `make test` (2026-12-10): 1886 checks pass.
 
+## What's next
+
+- Use more of QNX in the network itself: the High Availability Manager (ham) to watch and restart the nodes in place of our own supervisor, and slogger2 for the nodes' logs in place of text files. The kernel trace (tracelogger) is already used for diagnosis (LASER_TRACE=1).
+- Brake the arm on silence by its own timer, as the laser's shutter does, instead of waiting for the network state.
+- Model the scanner's settle time (the mirrors that aim the beam take a fraction of a millisecond) in the aim and the shutter rule.
+- Run on real hardware (a Raspberry Pi with QNX 8.0); steps in [PLATFORMS.md](PLATFORMS.md).
+- Replace the simulated eye tracker with a real camera.
+
 ## Known limitations
 
 - The guest runs under software emulation and stops as a whole when the Mac does not give QEMU a core: over 300 s idle the stall probe saw 115–1126 stops over 5 ms depending on what else the Mac was doing, the worst 78 ms; with all Mac cores busy, 626 in 60 s (`scripts/stall-host.sh`). A late URGENT or COMMAND is excused only when the stops on its way can cover how late it was; any other late signal fails the check.
@@ -215,8 +225,8 @@ All on the emulated guest; each item gives the date of its series (+06) and the 
 - A shutter closure in a kill run is excused for the whole time the run's fault is marked, from the kill of relay B until its restart is seen after the pattern, whether or not the kill caused it; late signals in that window are excused the same way.
 - COMMAND still waits behind a BACKGROUND send already under way in a relay; only URGENT has its own forward thread.
 - If the next node takes a signal and then never answers (stopped, not dead), the sending thread of source cannot be freed by its time limit. source still ends its run and gives up on the manifest; the process finishes exiting when that node dies.
-- Sometimes a laser run fails on shutter closures during the pattern that no guest stop seen by the stall probe explains: 5 of 73 laser tries recorded since 2026-12-08 02:50, when the check began excusing guest stops: 1 of 4 calm runs on 2026-12-09 00:51, the first try and the first repeat of one drift run on 2026-12-09 22:38, and 2 of 24 runs on 2026-12-10 02:24 (both passed on their first repeat). In the first three tries every URGENT arrived in time; in the last two 5 of 995 and 6 of 1053 came late. The cause is not known: the log does not keep each URGENT's issue and arrival time.
-- Tested only on macOS with QEMU. Linux, Windows (WSL2) and real boards are described in [PLATFORMS.md](PLATFORMS.md) and not tested; no times were measured on hardware.
+- Sometimes a laser run fails on shutter closures during the pattern that no guest stop seen by the stall probe explains: 5 of 121 laser tries recorded since 2026-12-08 02:50, when the check began excusing guest stops: 1 of 4 calm runs on 2026-12-09 00:51, the first try and the first repeat of one drift run on 2026-12-09 22:38, and 2 of 24 runs on 2026-12-10 02:24 (both passed on their first repeat). In the first three tries every URGENT arrived in time; in the last two 5 of 995 and 6 of 1053 came late. The likely cause, not confirmed on such a run itself: a kernel trace of another run (LASER_TRACE=1) showed the guest pausing several times in a row for 2–5 ms, below the 5 ms threshold of the pause probe, so the probe could not excuse them. The sink now logs each URGENT's issue-to-arrival time (`sink: URGENT issued->arrived`).
+- Tested only on macOS with QEMU. Linux, Windows (WSL2) and real boards are described in [PLATFORMS.md](PLATFORMS.md) and not tested. Times on real hardware are expected to be steadier, with pauses absent or far fewer than on a MacBook.
 
 ## Repository layout
 
