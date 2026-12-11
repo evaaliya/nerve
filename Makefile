@@ -35,7 +35,7 @@ endif
 # rule in this file.
 .DEFAULT_GOAL := default
 
-.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view laser-replay-c-rrd laser-replay-c-view laser-replay-c-view-retina laser-replay-c-view-spots laser-replay-d-rrd laser-replay-d-view laser-replay-d-view-retina laser-replay-d-view-spots
+.PHONY: default all clean upload run test scenarios run-kill run-lock run-stop run-source run-flood run-dev run-telemetry run-long-flood run-long-live run-live-restart run-flood-hang run-hold-urgent panel-check measure stall-check run-arm-stop run-laser arm-telemetry-check replay-venv replay-rrd replay-view laser-replay-a-rrd laser-replay-a-view laser-replay-b-rrd laser-replay-b-view laser-replay-c-rrd laser-replay-c-view laser-replay-c-view-retina laser-replay-c-view-spots laser-replay-d-rrd laser-replay-d-view laser-replay-d-view-retina laser-replay-d-view-spots laser-replay-e-rrd laser-replay-e-view laser-replay-e-view-retina laser-replay-e-view-spots
 
 build/latency-report: src/latency-report/latency_report.c \
 		src/common/latency_stats.c src/common/latency_stats.h
@@ -460,7 +460,7 @@ replay-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 replay-view: replay-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(REPLAY_RRD)
 
-# Replays of three real laser procedure runs from replay/kept-laser/, all
+# Replays of five real laser procedure runs from replay/kept-laser/, all
 # slowed down 15 times. Each target fails if the run log breaks one of the
 # replay's checks, then reads the recording back and checks it.
 # Scene A: the eye moves while a spot is being fired; the shutter closes,
@@ -477,6 +477,10 @@ LASER_REPLAY_C_RRD := build/replay/laser-shake.rrd
 # shutter timer closes the laser, the eye makes a saccade the sink never
 # hears, relay B is restarted and the first shots after it hit again.
 LASER_REPLAY_D_RRD := build/replay/laser-shake-kill.rrd
+# Scene E: the eye shakes the whole procedure and blinks once; the lid
+# hides the eye, the shutter closes and cuts the pulse that was on, the
+# laser waits and after the blink aims at the eye where it is now.
+LASER_REPLAY_E_RRD := build/replay/laser-shake-blink.rrd
 
 laser-replay-a-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene eye-moved \
@@ -508,6 +512,13 @@ laser-replay-d-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
 	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_D_RRD) \
 		replay/kept-laser/shake-kill-01.txt
 
+laser-replay-e-rrd: $(REPLAY_VENV)/bin/rerun build/replay/arm-replay-pose
+	$(REPLAY_VENV)/bin/python scripts/laser_replay_rrd.py --scene shake-blink \
+		--log replay/kept-laser/shake-blink-01.txt \
+		--pose build/replay/arm-replay-pose --out $(LASER_REPLAY_E_RRD)
+	$(REPLAY_VENV)/bin/python tests/test_laser_replay.py $(LASER_REPLAY_E_RRD) \
+		replay/kept-laser/shake-blink-01.txt
+
 # Each opens its replay in a Rerun window (127.0.0.1 only), paused at the
 # start of the take, 0.1 s of real time before laser start; Space plays.
 laser-replay-a-view: laser-replay-a-rrd
@@ -526,7 +537,11 @@ laser-replay-d-view: laser-replay-d-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_D_RRD) \
 		--at-video-s=-1.5 --paused
 
-# Scene C with one panel alone, filling the space between the caption and
+laser-replay-e-view: laser-replay-e-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_E_RRD) \
+		--at-video-s=-1.5 --paused
+
+# Scenes C, D and E with one panel alone, filling the space between the caption and
 # the clock: for a full-screen take of the retina, or of the spots view
 # with the signal path under it.
 laser-replay-c-view-retina: laser-replay-c-rrd
@@ -543,4 +558,12 @@ laser-replay-d-view-retina: laser-replay-d-rrd
 
 laser-replay-d-view-spots: laser-replay-d-rrd
 	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_D_RRD) \
+		--at-video-s=-1.5 --paused --panel spots
+
+laser-replay-e-view-retina: laser-replay-e-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_E_RRD) \
+		--at-video-s=-1.5 --paused --panel retina
+
+laser-replay-e-view-spots: laser-replay-e-rrd
+	$(REPLAY_VENV)/bin/python scripts/replay_view.py --rrd $(LASER_REPLAY_E_RRD) \
 		--at-video-s=-1.5 --paused --panel spots

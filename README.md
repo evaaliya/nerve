@@ -25,7 +25,7 @@ In a laser eye procedure everything depends on one message: where the eye is now
 
 ## Watch it
 
-Four real runs of the laser procedure, recorded on the emulated guest and replayed in Rerun 15 times slower than real time. Every time and number on screen comes from the run's log. The replays run on the Mac alone (Python 3 and `cc`; Rerun is installed into a venv under `build/replay/` on first use).
+Five real runs of the laser procedure, recorded on the emulated guest and replayed in Rerun 15 times slower than real time. Every time and number on screen comes from the run's log. The replays run on the Mac alone (Python 3 and `cc`; Rerun is installed into a venv under `build/replay/` on first use).
 
 | Scene | What you see | Command |
 |---|---|---|
@@ -33,6 +33,7 @@ Four real runs of the laser procedure, recorded on the emulated guest and replay
 | B | Relay B is killed; after 30.2 ms with no word from the eye tracker the sink's QNX timer closes the shutter; the eye then moves unheard and nothing is fired on it | `make laser-replay-b-view` |
 | C | The eye shakes the whole procedure; the aim follows it and three spots are fired mid-twitch, the worst 29.8 µm off | `make laser-replay-c-view`, or `make laser-replay-c-view-spots` / `make laser-replay-c-view-retina` for one panel full screen |
 | D | The eye shakes and relay B dies mid-procedure; after 29.9 ms with no word from the eye tracker the QNX timer closes the shutter, the eye makes a 1001 µm saccade the sink never hears, relay B is restarted, and the first three shots after it land in their rings again, the worst 7.8 µm off | `make laser-replay-d-view`, or `make laser-replay-d-view-spots` / `make laser-replay-d-view-retina` for one panel full screen |
+| E | The eye shakes and blinks; the lid hides it for 241.2 ms, the tracker reports it not visible and the shutter closes 1.3 ms after the blink began, cutting the spot being fired; the laser waits under the lid, and after the blink the first three shots land in their rings, the worst 3.2 µm off | `make laser-replay-e-view`, or `make laser-replay-e-view-spots` / `make laser-replay-e-view-retina` for one panel full screen |
 
 ![Scene C: spot 04 fired while the eye is in a microsaccade; left the retina with the beam's trail inside the 50 µm ring, right the spots seen from the laser head and the signal path](evidence/laser-replay-c-moving.png)
 
@@ -156,6 +157,10 @@ Linux, Windows (WSL2) or a real board: see [PLATFORMS.md](PLATFORMS.md).
 | `make laser-replay-d-view` | Opens that replay the same way |
 | `make laser-replay-d-view-retina` | Opens scene D with the retina panel alone between the caption and the clock, for a full-screen take |
 | `make laser-replay-d-view-spots` | The same with the spots seen from the laser head and the signal path under them alone |
+| `make laser-replay-e-rrd` | The same for `build/replay/laser-shake-blink.rrd`: one real run in which the eye shakes and blinks once; also fails unless the log has the blink, a line "eye not visible (blink)", no close for silence, the gate closed within the URGENT deadline of the blink's start, no pulse begun while the eye was not visible, the pulse cut by the blink the one the sink names, and the miss of the first 3 shots after the blink recomputed from the eye model agrees with the run's own check |
+| `make laser-replay-e-view` | Opens that replay the same way |
+| `make laser-replay-e-view-retina` | Opens scene E with the retina panel alone between the caption and the clock, for a full-screen take |
+| `make laser-replay-e-view-spots` | The same with the spots seen from the laser head and the signal path under them alone |
 
 Other targets (`run`, `run-flood`, `run-kill`, `run-lock`, `run-stop`, `run-source`, `run-dev`, `run-telemetry`, `run-flood-hang`, `run-hold-urgent`, `run-long-flood`) each check one fault or load case. `scripts/series.sh N TARGET` runs a target N times and keeps every run's log under `build/series/`. Every target prints `PASS` or `FAIL` and exits non-zero on failure.
 

@@ -1,6 +1,6 @@
 # The laser runs kept for the replay video
 
-This folder holds four real runs of the laser procedure on the emulated QNX 8.0 guest (QEMU, `aarch64le`), so that every laser replay can be rebuilt from a clean clone. Everything in the runs happened on the emulated guest; their timings are the emulator's, not a real machine's.
+This folder holds five real runs of the laser procedure on the emulated QNX 8.0 guest (QEMU, `aarch64le`), so that every laser replay can be rebuilt from a clean clone. Everything in the runs happened on the emulated guest; their timings are the emulator's, not a real machine's.
 
 ## Scene A: the eye moves during a pulse (`calm-02.txt`)
 
@@ -63,12 +63,25 @@ ba763073571610ae01d80350ff5dd543d207c7f1387e41e9465f8015e2bf023e  build/sink
 
 Everything in the run happened on the emulated guest.
 
+## Scene E: the eye shakes and blinks (`shake-blink-01.txt`)
+
+The run is `shake-blink` run 1 of the laser series of 2026-12-11 22:20, and it passed every check of the laser script (`result PASS`) on its first try; runs 2 and 3 of the series passed too (their summary lines are at the end of the log). No fault is injected and no node restarts. The arm holds the laser head at the treatment pose, 30.07 mm from the eye. The pattern is 25 spots, 5 x 5, 400 µm apart, each fired with a 20 ms pulse.
+
+The source's model eye shakes from just after laser start (seed 515954984, with a blink): a tremor of 80 Hz and 1 µm, a drift of 300 µm/s that wanders with 11 turns, and 9 microsaccades. "Eye moved" is one large saccade of -276, 961 µm (1000 µm) in 30 ms, 342.1 ms after laser start (the script planned 311 ms; the time is the source's), between the pulses of spots 7 and 8. The sink closed the gate twice before spot 8 for the expected miss: 119.0 µm at 45993 µm/s, then 53.7 µm at 16356 µm/s. The eye is steady again 661.1 ms after laser start, and the pattern resumes at spot 8.
+
+The blink, as the source laid it out: it starts 825.1 ms after laser start (`start_ns 77572489203888`) and lasts 241.2 ms (`blink_ns 241249144`), to 1066.3 ms. Spot 11's pulse started 4.8 ms before it. The sink learned of the blink from the first eye sample that said "not visible" and closed the gate 1.3 ms after the blink began (`closed_ns 77572490488000`, 826.4 ms after laser start; limit 31 ms): "shutter closed during spot 11: eye not visible (blink)". Spot 11's pulse ended there, after 6.1 ms of its 20 ms, and it was not fired again. No pulse began and the laser was not allowed while the eye was not visible (0 pulses, 0.0 ms). The pattern resumes at spot 12, whose pulse starts 1072.1 ms after laser start, 5.8 ms after the blink ended. It ends with 25 spots: 24 full, 1 cut, none twice, none while the eye moved, none while the eye was not visible, and `unaccounted 0`. No silence closed the shutter during the pattern; the shutter timer closed it once 613.4 ms after laser done, after the source stopped.
+
+The laser script's check of the aim, from the source's model, every 0.1 ms of every full pulse: the miss over all 24 full pulses at most 34.7 µm (limit 50 µm), against 1122.5 µm for an aim that does not follow the eye; 5 moving shots, the miss over them at most 34.7 µm; the first 3 full pulses after the blink at most 3.2 µm.
+
+Everything in the run happened on the emulated guest.
+
 ## Files
 
 - `calm-02.txt`: the scene A run log, a byte-for-byte copy of `build/laser/runs/20261208-025043/calm-02.log` (not in the repository), renamed for the same reason as the next one.
 - `kill-move-01.txt`: the run log, a byte-for-byte copy of `build/laser/runs/20261208-173153/kill-move-01.log` (not in the repository). It is renamed because the commit hook blocks `*.log`; the content is unchanged.
 - `shake-01.txt`: the scene C run log, a byte-for-byte copy of `build/laser/runs/20261210-022417/shake-01.log` (not in the repository), renamed for the same reason.
 - `shake-kill-01.txt`: the scene D run log, a byte-for-byte copy of `build/laser/runs/20261211-004804/shake-kill-01.log` (not in the repository), renamed for the same reason.
+- `shake-blink-01.txt`: the scene E run log, a byte-for-byte copy of `build/laser/runs/20261211-222020/shake-blink-01.log` (not in the repository), renamed for the same reason.
 - `shake-kill-01-faults.txt`: the fault marks of the scene D run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run.
 - `late-faults.txt`: the fault marks of the scene B run, copied unchanged from the guest's `/tmp/late-faults.txt` right after the run. `scripts/qnx-late-check.sh fault-begin` writes the `begin` line just before the kill.
 
@@ -80,6 +93,7 @@ ac8d60be16792ce2c71af09e75c706e27fb16f21b3b5bd344f9f1f65d36484dc  kill-move-01.t
 9b1d3990bda6babd6aa5207ca2fe5f7ba00ccc7c08ab3c0d4f0d3f98a564855c  shake-01.txt
 a731cdfc8ccc99de754fcec6061a4c4864af8c949c0479fa937244ebf3f9ed47  shake-kill-01.txt
 752cc822814346ce8ba568f2a182cb4c9a6124437fd1e9b6f05e26ef2cb09d44  shake-kill-01-faults.txt
+2305d680f7fd2707de71389ca4272057440ab749cd764e252fd7984d0ccf649e  shake-blink-01.txt
 ```
 
 ## Lines the replay uses
@@ -129,6 +143,9 @@ The cut spot 14 has no "fired" line, so its place, (400 µm, 0), comes from the 
 - Scene C, close-up: the eye turns about its centre by the model's angle (the offset on the retina over 290 µm per degree) times 5, and the view's title says so; the beam ends where the aim held then points, turned the same way. The blue and red contours and their labels.
 - Scene C, the two closes for the expected miss: the sink's lines carry no time. Each is placed on the model eye where its mean speed over 2 ms (what the sink measures from two samples) first rises through the speed the sink logged after the previous close, plus the newest sample's age (the logged miss over the logged speed, less 2 ms); it is drawn as long as that mean speed times the same reaction time stays over 50 µm. Here: 404.5–423.3 ms and 501.1–506.1 ms after laser start, both before spot 9, as the lines say.
 - Scene D, the closes for the expected miss: not placed on the model eye. The hold before spot 19 is the gap the sink logged between allowed intervals 2 and 3 (2987.98–2991.62 ms after laser start), which ends where spot 19's pulse starts. The hold before spot 12 fell in the silence close, when the shutter was closed anyway; its line has no time, so it is named in the event log and not drawn. Relay B is drawn dead, and the legend says "sink is blind: relay B dead", from the kill (36400 ms) to RECOVERING (38417 ms), as in scene B.
+- Scene E, the eyelid: a flat skin-coloured sheet across the view from the laser head, 0.6 mm in front of the eye, wider than the view; its lower edge goes straight down in the first quarter of the blink and back up in the last quarter. The blink's start and length are the source's; the shape and the quarters are drawing. The legend line "eye not visible (blink)" is shown for the source's blink.
+- Scene E, the two closes for the expected miss before spot 8: placed on the model eye as in scene C, except that the mean speed may pass the logged speed going down as well as up. The second close came while the large saccade slowed down; a rise through 16356 µm/s is not found after the first close. Here: 354.2–369.6 ms after laser start, and 371.5 ms, where the expected miss is already under 50 µm, so that close is drawn with no length; both are inside the wait for the eye to be steady.
+- Scene E, the labels under the rings of spots 11 to 14 are wider than the rings are apart: spot 12's hangs one text line lower and spot 13's stands above its ring.
 - Scene C, retina panel: a ring's radius is the 50 µm aim limit. A trail is a burn on the retina, so it rides with the retina; a grey cross ("× without tracking: where it would hit") appears at the spot's own place at the start of its pulse and rides with the retina too. The widths of trails and lines and the size of crosses. Positions and times are to scale; the eye's place is the source's model, not a measurement.
 
 ## From these files to the replay
@@ -138,6 +155,7 @@ make laser-replay-a-rrd
 make laser-replay-b-rrd
 make laser-replay-c-rrd
 make laser-replay-d-rrd
+make laser-replay-e-rrd
 ```
 
 build `build/replay/arm-replay-pose` from the sink's own arm model and get the treatment pose from it. The source sends that pose in whole milliradians, so the arm rests 30.073 mm from the eye, and the replay checks this against the log within 0.01 mm. The script then checks the log:
@@ -148,15 +166,17 @@ build `build/replay/arm-replay-pose` from the sink's own arm model and get the t
 - `unaccounted 0`;
 - when no pulse ran into the move, the allowed interval may end after the move by the "shutter forbidden" time the sink logged (to its 0.1 ms) and less than the URGENT deadline (scene C: 1.961 ms, logged as 2.0 ms);
 - scene C: an aim line for every pulse, no aim update dropped, an aim at every moment of every full pulse; the eye computed again from the source's lines with the source's formulas, every 0.1 ms over every full pulse against the aim held then, gives the miss, the miss without tracking, the moving shots and the miss over them; they agree with the script's lines (here 26.35 µm against 26.3, 1476.79 µm against 1476.8, 4 moving shots, 26.35 µm against 26.3); the run has the shake, a moving shot, no close for silence and no change of the network state;
-- scene D: the same aim checks; one close for silence, by the shutter timer and inside the fault mark; relay B restarted once; no pulse between the silence close and the first new eye sample; the miss of the first 3 full pulses from the first pulse after the close agrees with the script's line (here 7.78 µm against 7.8).
+- scene D: the same aim checks; one close for silence, by the shutter timer and inside the fault mark; relay B restarted once; no pulse between the silence close and the first new eye sample; the miss of the first 3 full pulses from the first pulse after the close agrees with the script's line (here 7.78 µm against 7.8);
+- scene E: the same aim checks; the source's blink, a sink line "eye not visible (blink)", no close for silence; the sink closed the gate once, within the URGENT deadline of the blink's start (here 1.284 ms, logged as 1.3); the pulse on at that moment ended there and is the one the sink names as cut (spot 11); no pulse began and the laser was not allowed from the close until one eye sample (2 ms) after the blink's end; the laser script's blink line agrees; the pattern resumed after the blink at the first full pulse after it; the miss of the first 3 full pulses from the blink's end agrees with the script's line (here 3.19 µm against 3.2).
 
-If all of that holds, it writes the recording (`build/replay/laser-eye-moved.rrd`, `build/replay/laser-kill-move.rrd`, `build/replay/laser-shake.rrd`, `build/replay/laser-shake-kill.rrd`), checks that every frame is at 15 times its real time on screen, and reads the recording back to check it against the log.
+If all of that holds, it writes the recording (`build/replay/laser-eye-moved.rrd`, `build/replay/laser-kill-move.rrd`, `build/replay/laser-shake.rrd`, `build/replay/laser-shake-kill.rrd`, `build/replay/laser-shake-blink.rrd`), checks that every frame is at 15 times its real time on screen, and reads the recording back to check it against the log.
 
 ```
 make laser-replay-a-view
 make laser-replay-b-view
 make laser-replay-c-view
 make laser-replay-d-view
+make laser-replay-e-view
 ```
 
 open them in a Rerun window, paused just before laser start; Space plays.
