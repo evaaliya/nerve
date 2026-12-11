@@ -6,9 +6,9 @@
         check; standard library only (make test runs this);
     build/replay/venv/bin/python tests/test_laser_replay.py RRD LOG
         the same, and the written recording read back with Rerun: what the
-        viewer shows against its run log (make laser-replay-a-rrd,
-        make laser-replay-b-rrd and make laser-replay-c-rrd run this with
-        their recording and log), and scene C's own conditions on its log.
+        viewer shows against its run log (make laser-replay-a-rrd to
+        make laser-replay-e-rrd run this with their recording and log),
+        and the shake scenes' own conditions on their logs.
 
 The small logs follow the line formats of the sink, source, supervisor
 and the laser script; their numbers are made up and chosen so the story
@@ -753,6 +753,170 @@ class KeptRunD(unittest.TestCase):
         self.assertIn("hold before spot 20: no gap", str(e.exception))
 
 
+# Scene E, shake-blink run 1 (replay/kept-laser/README.md): numbers read
+# off the log by hand.
+E_LASER_START_NS = 77571664120992
+E_MOVED_NS = 77572006230000
+E_STEADY_NS = 77572325260992
+E_BLINK_START_NS = 77572489203888
+E_BLINK_NS = 241249144
+E_BLINK_END_NS = E_BLINK_START_NS + E_BLINK_NS
+# The sink closed the gate for the blink then; pulse 11 was on and ends there.
+E_CLOSE_NS = 77572490488000
+E_PULSE11 = (77572484386992, 77572490488000)
+E_PULSE12_NS = 77572736252000
+E_MOVING = [6, 10, 16, 21, 25]
+E_AFTER = [12, 13, 14]
+
+
+class KeptRunE(unittest.TestCase):
+    """Scene E: shake-blink run 1, the eye shakes and blinks once
+    (replay/kept-laser/README.md)."""
+
+    @classmethod
+    def setUpClass(cls):
+        with open(os.path.join(KEPT, "shake-blink-01.txt"), encoding="utf-8") as f:
+            cls.lines = f.read().splitlines()
+        cls.log = lm.parse_lines(cls.lines)
+
+    def edited(self, start, new):
+        return lm.parse_lines(replace(self.lines, start, new))
+
+    def blink_fails(self, log, text):
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.blink_of(log)
+        self.assertIn(text, str(e.exception))
+
+    def test_passes_the_checks(self):
+        self.assertTrue(lm.check(self.log))
+
+    def test_the_blink_as_its_log_says(self):
+        log = self.log
+        self.assertEqual(log["laser_start_ns"], E_LASER_START_NS)
+        self.assertEqual(log["blink"], {"start_ns": E_BLINK_START_NS, "blink_ns": E_BLINK_NS})
+        self.assertEqual(log["blink_closed"], [E_CLOSE_NS])
+        self.assertEqual((log["blink_cuts"], log["blink_holds"], log["cut"]), ([11], [], [11]))
+        # "shutter closed during spot 11: eye not visible (blink)" and
+        # "laser held: eye not visible (blink)".
+        self.assertEqual(log["not_visible_lines"], 2)
+        self.assertEqual(log["blink_check"], {
+            "start_ns": E_BLINK_START_NS, "length_ms": "241.2", "delay_ms": "1.3", "begun": 0,
+            "on": 1, "uncut": 0, "allowed_ms": "0.0", "limit_ms": "31.0", "close_ns": E_CLOSE_NS})
+        self.assertEqual(log["after_blink_um"], "3.2")
+        self.assertEqual(log["resumed"], [8, 12])
+        self.assertEqual(lm.moves_of(log), [(E_MOVED_NS, E_STEADY_NS)])
+        self.assertEqual(log["silences"], [])
+
+    def test_blink_of_the_kept_run(self):
+        b = lm.blink_of(self.log)
+        self.assertEqual((b["start_ns"], b["end_ns"], b["close_ns"]),
+                         (E_BLINK_START_NS, E_BLINK_END_NS, E_CLOSE_NS))
+        self.assertEqual((b["length_ms"], b["delay_ms"], b["cut"], b["on"]),
+                         ("241.2", "1.3", [11], [11]))
+
+    def test_the_cut_pulse_ends_where_the_sink_closed_the_gate(self):
+        n, a, b = self.log["pulses"][10]
+        self.assertEqual((n, a, b), (11,) + E_PULSE11)
+        self.assertTrue(a < E_BLINK_START_NS < b == E_CLOSE_NS)
+        self.assertNotIn(11, self.log["fired"])
+
+    def test_no_pulse_and_no_allowed_time_while_the_eye_is_not_visible(self):
+        hold = E_BLINK_END_NS + 2 * MS
+        self.assertEqual([n for n, a, _ in self.log["pulses"] if E_CLOSE_NS <= a < hold], [])
+        self.assertEqual([(a, b) for a, b in self.log["allowed"] if a < hold and b > E_CLOSE_NS],
+                         [])
+        self.assertEqual(min(a for _, a, _ in self.log["pulses"] if a > E_CLOSE_NS),
+                         E_PULSE12_NS)
+
+    def test_a_pulse_past_the_close_fails(self):
+        log = lm.parse_lines(pulses_line(
+            self.lines, lambda p: p.update({11: (E_PULSE11[0], E_CLOSE_NS + 1 * MS)})))
+        self.blink_fails(log, "ran past the gate close for the blink")
+
+    def test_a_pulse_begun_while_not_visible_fails(self):
+        log = lm.parse_lines(pulses_line(
+            self.lines, lambda p: p.update({12: (E_BLINK_END_NS - 30 * MS,
+                                                 E_BLINK_END_NS - 10 * MS)})))
+        self.blink_fails(log, "pulses [12] began while the eye was not visible")
+
+    def test_a_late_gate_close_fails(self):
+        log = self.edited("sink: laser blink closed_ns",
+                          "sink: laser blink closed_ns %d" % (E_BLINK_START_NS + 32 * MS))
+        self.blink_fails(log, "the gate closed 32.0 ms after the blink began")
+
+    def test_a_cut_the_sink_did_not_name_fails(self):
+        log = lm.parse_lines([l for l in self.lines if not l.startswith(
+            "sink: laser shutter closed during spot 11: eye not visible")])
+        self.blink_fails(log, "the sink cut [] for the blink")
+
+    def test_a_laser_line_that_disagrees_fails(self):
+        line = [l for l in self.lines if l.startswith("laser: blink at source")][0]
+        log = self.edited("laser: blink at source", line.replace("): 1.3 0 1", "): 1.5 0 1"))
+        self.blink_fails(log, "the laser script's blink line says")
+
+    def test_no_blink_fails(self):
+        log = lm.parse_lines([l for l in self.lines
+                              if not l.startswith("source: eye model blink")])
+        self.blink_fails(log, "the source told no blink")
+
+    def test_aim_check_agrees_with_the_log(self):
+        c = lm.aim_check(self.log)
+        self.assertEqual((c["full"], c["moving"], c["no_aim"]), (24, 5, 0))
+        self.assertEqual([n for n in sorted(c["pulses"]) if c["pulses"][n]["moving"]], E_MOVING)
+        self.assertLessEqual(abs(c["err"] - 34.7), 0.1)
+        self.assertLessEqual(abs(c["moving_err"] - 34.7), 0.1)
+        self.assertLessEqual(abs(c["untracked"] - 1122.5), 0.1)
+
+    def test_the_first_3_shots_after_the_blink_by_hand(self):
+        worst = 0.0
+        for n in E_AFTER:
+            _, a, b = self.log["pulses"][n - 1]
+            self.assertGreaterEqual(a, E_BLINK_END_NS)
+            ups = self.log["aim"][n]
+            for t in range(a, b + 1, 100_000):
+                ax, ay = [u for u in ups if u[0] <= t][-1][1:]
+                ex, ey = lm.eye_at(self.log, t)
+                worst = max(worst, math.hypot(ax - ex, ay - ey))
+        self.assertAlmostEqual(worst, 3.2, delta=0.05)
+        spots, miss = lm.after_blink(self.log, lm.aim_check(self.log))
+        self.assertEqual(spots, E_AFTER)
+        self.assertAlmostEqual(miss, worst, places=9)
+
+    def test_an_after_blink_line_that_disagrees_fails(self):
+        log = self.edited("laser: after the blink,",
+                          "laser: after the blink, first 3 shots off by max 9.0 um")
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.after_blink(log, lm.aim_check(log))
+        self.assertIn("the first 3 shots after the blink miss by 3.19", str(e.exception))
+
+    def test_no_after_blink_line_fails(self):
+        log = lm.parse_lines([l for l in self.lines if not l.startswith("laser: after the blink,")])
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.after_blink(log, lm.aim_check(log))
+        self.assertIn("no 'laser: after the blink", str(e.exception))
+
+    def test_both_fast_closes_fall_in_the_saccade_either_way(self):
+        # The second close is on the saccade's slowing side: only found
+        # when the speed may pass the logged one going down.
+        with self.assertRaises(lm.LaserReplayError) as e:
+            lm.fast_closes(self.log)
+        self.assertIn("never reaches it", str(e.exception))
+        closes = lm.fast_closes(self.log, either_way=True)
+        self.assertEqual([(c["spot"], c["um_s"]) for c in closes], [(8, 45993), (8, 16356)])
+        for c in closes:
+            self.assertTrue(E_MOVED_NS <= c["close_ns"] <= c["open_ns"] <= E_STEADY_NS, c)
+        # Scene C's close is the same either way.
+        c = lm.parse_log(os.path.join(KEPT, "shake-01.txt"))
+        self.assertEqual(lm.fast_closes(c), lm.fast_closes(c, either_way=True))
+
+    def test_older_runs_have_no_blink(self):
+        for name in ("calm-02.txt", "kill-move-01.txt", "shake-01.txt", "shake-kill-01.txt"):
+            log = lm.parse_log(os.path.join(KEPT, name))
+            self.assertIsNone(log["blink"], name)
+            self.assertIsNone(log["after_blink_um"], name)
+            self.assertEqual(log["not_visible_lines"], 0, name)
+
+
 def rgba(c):
     return (c[0] << 24) | (c[1] << 16) | (c[2] << 8) | 0xFF
 
@@ -926,6 +1090,87 @@ class ShakeKillScene(unittest.TestCase):
         self.refused(lines, "between the silence close and the first new eye sample")
 
 
+@unittest.skipUnless(have_rerun(), "no rerun (make laser-replay-e-rrd runs this in its venv)")
+class ShakeBlinkScene(unittest.TestCase):
+    """Scene E's own conditions on its log: the shake with a blink, a line
+    "eye not visible (blink)", the line about the first shots after the
+    blink, no close for silence."""
+
+    @classmethod
+    def setUpClass(cls):
+        import laser_replay_rrd as lr
+        cls.lr = lr
+        with open(os.path.join(KEPT, "shake-blink-01.txt"), encoding="utf-8") as f:
+            cls.lines = f.read().splitlines()
+        cls.pose = {"eye_um": 30073, "joints": [], "eye_point": (0.0, 0.0)}
+
+    def take(self, lines):
+        return self.lr.ShakeBlink(lm.parse_lines(lines), self.pose)
+
+    def refused(self, lines, text):
+        with self.assertRaises(lm.LaserReplayError) as e:
+            self.take(lines)
+        self.assertIn(text, str(e.exception))
+
+    def test_the_kept_run_is_scene_e(self):
+        t = self.take(self.lines)
+        z = E_LASER_START_NS
+        self.assertEqual((t.blink_start, t.blink_end, t.blink_close),
+                         (E_BLINK_START_NS - z, E_BLINK_END_NS - z, E_CLOSE_NS - z))
+        self.assertEqual((t.moving, t.after_spots, t.blink_cut, t.resumed_spot),
+                         (E_MOVING, E_AFTER, [11], 8))
+        self.assertEqual(t.blink_resumed, E_PULSE12_NS - z)
+        self.assertAlmostEqual(t.after_miss, 3.19, delta=0.01)
+        self.assertEqual([c["spot"] for c in t.closes], [8, 8])
+
+    def test_the_lid_is_closed_exactly_in_the_blink(self):
+        t = self.take(self.lines)
+        s, e = t.blink_start, t.blink_end
+        q = (e - s) / 4.0
+        self.assertEqual((t.lid(s - 1), t.lid(s), t.lid(e), t.lid(e + MS)), (0.0, 0.0, 0.0, 0.0))
+        self.assertAlmostEqual(t.lid(s + q / 2), 0.5, delta=1e-6)
+        self.assertAlmostEqual(t.lid(e - q / 2), 0.5, delta=1e-6)
+        for k in range(0, 101):
+            u = s + q + (e - s - 2 * q) * k / 100.0
+            self.assertEqual(t.lid(u), 1.0, u)
+        self.assertTrue(t.not_visible(s) and t.not_visible(e - 1))
+        self.assertFalse(t.not_visible(s - 1) or t.not_visible(e))
+
+    def test_no_blink_refused(self):
+        lines = [l for l in self.lines if not l.startswith("source: eye model blink")]
+        self.refused(lines, "scene shake-blink needs the source's shake with a blink")
+
+    def test_no_shake_refused(self):
+        lines = [l for l in self.lines if not l.startswith(("source: eye model shake",
+                                                            "source: eye shake "))]
+        self.refused(lines, "scene shake-blink needs the source's shake with a blink")
+
+    def test_no_not_visible_line_refused(self):
+        lines = [l for l in self.lines if "eye not visible (blink)" not in l]
+        self.refused(lines, "needs a line 'eye not visible (blink)'")
+
+    def test_no_after_blink_line_refused(self):
+        lines = [l for l in self.lines if not l.startswith("laser: after the blink,")]
+        self.refused(lines, "needs the line 'laser: after the blink")
+
+    def test_a_silence_close_refused(self):
+        k = self.lines.index("sink: laser resumed at spot 12")
+        lines = self.lines[:k] + [
+            "sink: laser held before spot 12: no word from the eye tracker for 30.2 ms "
+            "(limit 31 ms), closed by the shutter timer"] + self.lines[k:]
+        self.refused(lines, "scene shake-blink: a silence closed the shutter")
+
+    def test_a_third_resume_refused(self):
+        k = self.lines.index("sink: laser resumed at spot 12")
+        lines = self.lines[:k + 1] + ["sink: laser resumed at spot 13"] + self.lines[k + 1:]
+        self.refused(lines, "laser resumed 3 times")
+
+    def test_resumed_after_the_blink_not_at_the_first_shot_refused(self):
+        lines = replace(self.lines, "sink: laser resumed at spot 12", "sink: laser resumed at spot 13")
+        self.refused(lines, "resumed at spot 13 after the blink, the first full pulse after it is "
+                            "spot 12")
+
+
 @unittest.skipUnless(RRD or (len(sys.argv) > 2 and not sys.argv[1].startswith("-")),
                      "no .rrd and log given (make laser-replay-a-rrd / -b-rrd check them)")
 class Recording(unittest.TestCase):
@@ -943,7 +1188,9 @@ class Recording(unittest.TestCase):
         # Scenes C and D have the shaking eye; D also has relay B killed.
         cls.shake = cls.log["shake"] is not None
         cls.scene_d = cls.shake and cls.log["killed_ns"] is not None
-        cls.scene_c = cls.shake and not cls.scene_d
+        # Scene E: the shaking eye with a blink.
+        cls.scene_e = cls.shake and cls.log["blink"] is not None
+        cls.scene_c = cls.shake and not cls.scene_d and not cls.scene_e
         cls.scene_a = bool(cls.log["eye_cuts"]) and not cls.shake
         cls.zero = cls.log["laser_start_ns"]
         cls.rows = {}
@@ -1052,10 +1299,10 @@ class Recording(unittest.TestCase):
 
     def test_relay_b_dead_from_the_kill_to_the_restart(self):
         rows = self.rows["/chain/nodes"]
-        if self.scene_a or self.scene_c:
+        if self.scene_a or self.scene_c or self.scene_e:
             for t, _, d in rows:
                 self.assertEqual(d["Boxes2D:labels"][2], "relay B", t)
-                if self.scene_c:
+                if self.scene_c or self.scene_e:
                     # Scene C shows the path too; nothing changes on it.
                     self.assertEqual(d["Boxes2D:labels"][3], "sink · NORMAL", t)
             self.assertTrue(rows)
@@ -1133,6 +1380,40 @@ class Recording(unittest.TestCase):
             self.assertEqual(caps["first shots after the restart: off by max 7.8 µm (limit 50)"],
                              self.pulses()[13][2])
             return
+        if self.scene_e:
+            for c in ("the eye shakes all the time: tremor, drift, microsaccades; eye position "
+                      "every 2 ms; the aim follows every sample",
+                      "saccade 1000 µm in 30 ms", "eye steady after the saccade",
+                      "resumed at spot 08",
+                      "eye too fast: expected miss 119.0 µm over 50, shutter closed",
+                      "eye too fast: expected miss 53.7 µm over 50, shutter closed",
+                      "blink: the eyelid hides the eye for 241.2 ms",
+                      "the tracker reports the eye not visible: shutter closed 1.3 ms after the "
+                      "blink began",
+                      "eye visible again: aiming at its new position",
+                      "first shots after the blink: off by max 3.2 µm (limit 50)",
+                      "spot 06 fired while the eye moved 3847 µm/s: miss 9.0 µm (limit 50)",
+                      "spot 25 fired while the eye moved 13770 µm/s: miss 34.7 µm (limit 50)",
+                      "done: 25 spots, 24 full, 1 cut, none during the large saccade · moving "
+                      "shots 5, off by max 34.7 µm"):
+                self.assertIn("# " + c, text)
+            # The cut is named at the same moment, as the second line under
+            # the gate close.
+            self.assertIn("· spot 11 cut by the blink, not fired again", text)
+            # Each at its time from the log.
+            caps = dict((c, t) for t, c in self.take().captions())
+            self.assertEqual(caps["blink: the eyelid hides the eye for 241.2 ms"],
+                             self.rel(E_BLINK_START_NS))
+            self.assertEqual(caps["spot 11 cut by the blink, not fired again"],
+                             self.rel(E_CLOSE_NS))
+            self.assertEqual(caps["eye visible again: aiming at its new position"],
+                             self.rel(E_BLINK_END_NS))
+            self.assertEqual(caps["first shots after the blink: off by max 3.2 µm (limit 50)"],
+                             self.pulses()[13][2])
+            for n in E_MOVING:
+                key = [c for c in caps if c.startswith("spot %02d fired while" % n)][0]
+                self.assertEqual(caps[key], self.pulses()[n - 1][1])
+            return
         self.assertIn("laser start: 25 spots, 20 ms each", text)
         self.assertIn("done: 25 spots, %d full, %d cut, none while the eye moved"
                       % (d["full"], d["cut"]), text)
@@ -1153,7 +1434,7 @@ class Recording(unittest.TestCase):
             n = self.log["eye_cuts"][0]["spot"]
             line, a = "## waiting for the eye to be steady", self.pulses()[n - 1][2]
             b = self.move()[1]
-        elif self.scene_c:
+        elif self.scene_c or self.scene_e:
             line = "## waiting for the eye to be steady"
             a, b = self.move()
         else:
@@ -1180,8 +1461,12 @@ class Recording(unittest.TestCase):
         if not self.scene_d:
             self.skipTest("scene D only")
 
+    def e_only(self):
+        if not self.scene_e:
+            self.skipTest("scene E only")
+
     def moving(self):
-        return D_MOVING if self.scene_d else C_MOVING
+        return D_MOVING if self.scene_d else E_MOVING if self.scene_e else C_MOVING
 
     def take(self):
         if not hasattr(self, "_take"):
@@ -1189,6 +1474,8 @@ class Recording(unittest.TestCase):
             if self.scene_d:
                 faults = lm.parse_faults(RRD_LOG[:-len(".txt")] + "-faults.txt")
                 type(self)._take = self.lr.ShakeKill(self.log, pose, faults)
+            elif self.scene_e:
+                type(self)._take = self.lr.ShakeBlink(self.log, pose)
             else:
                 type(self)._take = self.lr.Shake(self.log, pose)
         return self._take
@@ -1250,6 +1537,7 @@ class Recording(unittest.TestCase):
 
     def test_c_ring_colours_and_the_moving_shots(self):
         self.shake_only()
+        cut = set(self.log["cut"])
         for t, _, d in self.rows["/retina/eye/rings"]:
             want = []
             for n, a, b in self.pulses():
@@ -1260,7 +1548,7 @@ class Recording(unittest.TestCase):
                 elif t < b:
                     want.append(self.lr.SPOT_FIRING)
                 else:
-                    want.append(self.lr.SPOT_FULL)
+                    want.append(self.lr.SPOT_CUT if n in cut else self.lr.SPOT_FULL)
             self.assertEqual(d["LineStrips2D:colors"], [rgba(c) for c in want], t)
         last = self.rows["/retina/eye/moving"][-1][2]["Points2D:labels"]
         c = lm.aim_check(self.log)
@@ -1271,6 +1559,21 @@ class Recording(unittest.TestCase):
             self.assertEqual(last, [want[n] for n in sorted(want)])
             self.assertEqual(last[2:5], ["7.8 µm off target", "2.3 µm off target",
                                          "2.4 µm off target"])
+            return
+        if self.scene_e:
+            # The ring of the pulse the blink cut, and the first 3 after it.
+            want = {n: "miss %.1f µm" % c["pulses"][n]["miss"] for n in E_MOVING}
+            want[11] = "cut by the blink"
+            want.update({n: "%.1f µm off target" % c["pulses"][n]["miss"] for n in E_AFTER})
+            self.assertEqual(last, [want[n] for n in sorted(want)])
+            self.assertEqual(last[2:6], ["cut by the blink", "3.2 µm off target",
+                                         "2.5 µm off target", "2.2 µm off target"])
+            colors = self.rows["/retina/eye/moving"][-1][2]["Points2D:colors"]
+            self.assertEqual(colors[2], rgba(self.lr.SPOT_CUT))
+            # The label of spot 11 appears when its pulse starts.
+            for t, _, d in self.rows["/retina/eye/moving"]:
+                self.assertEqual("cut by the blink" in d["Points2D:labels"],
+                                 t >= self.rel(E_PULSE11[0]), t)
             return
         self.assertEqual(last, ["miss %.1f µm" % c["pulses"][n]["miss"] for n in C_MOVING])
         self.assertEqual(last[0], "miss 29.8 µm")
@@ -1285,9 +1588,12 @@ class Recording(unittest.TestCase):
             self.assertGreaterEqual(rows[0][0], a, n)
             self.assertEqual(rows[-1][0], b, n)
             pts = rows[-1][2]["LineStrips2D:strips"][0]
-            self.assertEqual(len(pts), 201, n)
+            # 201 points for a full pulse of 20 ms; fewer for a cut one.
+            self.assertEqual(len(pts), (b - a) // 100_000 + 1, n)
             sx, sy = self.spot(n)
             for k in (0, 50, 100, 150, 200):
+                if k >= len(pts):
+                    continue
                 t = a + k * 100_000
                 ax, ay = self.aim(n, t)
                 ex, ey = self.eye_c(t)
@@ -1329,7 +1635,8 @@ class Recording(unittest.TestCase):
             angle = math.degrees(math.atan2(skew, (m[0] + m[4] + m[8] - 1) / 2))
             ex, ey = self.eye_c(t)
             self.assertAlmostEqual(angle, math.hypot(ex, ey) / 290.0 * 5, delta=1e-3, msg=t)
-            big += angle > 20
+            # Scene E's eye turns less (its largest offset is 1122 um).
+            big += angle > (15 if self.scene_e else 20)
         self.assertGreater(big, 100)
 
     def test_c_contour_blue_for_a_moving_shot_red_for_a_fast_close(self):
@@ -1471,9 +1778,11 @@ class Recording(unittest.TestCase):
             self.assertNotIn("laser head and eye", lay["queries"], panel)
             if spots in names:
                 # The contours are in the spots view; nothing left out.
+                # Scene E adds the eyelid (test_e_the_lid_is_in_the_spots_view).
                 self.assertEqual(lay["queries"][spots],
                                  ["$origin/eye/**", "$origin/beam", "$origin/contour",
-                                  "$origin/contour_label"], panel)
+                                  "$origin/contour_label"] +
+                                 (["$origin/lid"] if self.scene_e else []), panel)
             if panel == "both":
                 self.assertEqual(lay["columns"], [60.0, 40.0])
             # The retina view shows its own layout's labels, not the other's.
@@ -1550,6 +1859,122 @@ class Recording(unittest.TestCase):
         # No pulse from the kill to the restart.
         self.assertEqual([n for n, s, e in self.pulses()
                           if self.rel(D_KILLED_NS) <= e and s < self.rel(D_RESTART_NS)], [])
+
+
+    # Scene E.
+
+    def lid_rows(self):
+        return self.rows["/laser/scene/lid"]
+
+    def lid_down(self, verts):
+        """How far the lid's lower edge is down, 0..1, from its 4 corners."""
+        import numpy as np
+        top, edge = np.array(verts[0]), np.array(verts[3])
+        return float(np.linalg.norm(top - edge)) / (self.lr.LID_TOP_MM - self.lr.LID_BOTTOM_MM)
+
+    def test_e_the_lid_comes_down_in_the_blink_by_the_model(self):
+        self.e_only()
+        s, e = self.rel(E_BLINK_START_NS), self.rel(E_BLINK_END_NS)
+        q = (e - s) / 4.0
+        rows = self.lid_rows()
+        times = [t for t, _, _ in rows]
+        for edge in (s, int(s + q), e):
+            self.assertIn(edge, times)
+        closed = 0
+        for t, _, d in rows:
+            down = self.lid_down(d["Mesh3D:vertex_positions"])
+            want = 0.0 if t < s or t >= e else min(1.0, (t - s) / q, (e - t) / q)
+            self.assertAlmostEqual(down, want, delta=1e-3, msg=t)
+            self.assertEqual(len(d["Mesh3D:vertex_colors"]), 4)
+            self.assertTrue(all(c == rgba(self.lr.LID_COLOR) for c in d["Mesh3D:vertex_colors"]))
+            closed += down > 0.999
+        # Closed for the middle half of the blink, a frame every 0.5 ms.
+        self.assertGreater(closed, (e - s) / 2 / self.lr.FRAME_NS - 2)
+
+    def test_e_the_spots_are_hidden_under_the_closed_lid(self):
+        """A ray from the spots view's camera to each spot of the turned eye
+        meets the closed lid before the spot."""
+        self.e_only()
+        import numpy as np
+        lr = self.lr
+        pose = lr.treat_pose(os.path.join(ROOT, "build", "replay", "arm-replay-pose"))
+        pts = lr.rp.arm_points(pose["joints"])
+        eye = lr.rp.mm(pose["eye_point"])
+        tip = pts[3]
+        toward = [eye[0] - tip[0], eye[1] - tip[1], 0.0]
+        cam = lr.spots_camera(eye, toward)[0]
+        spots = lr.spot_points(self.take(), eye, toward)
+        centre = np.array(eye) + lr.rp.unit(toward) * lr.rp.EYE_RADIUS_MM
+        checked = 0
+        for t, _, d in self.lid_rows()[::20]:
+            v = [np.array(p) for p in d["Mesh3D:vertex_positions"]]
+            if self.lid_down(v) < 0.999:
+                continue
+            ex, ey = self.eye_c(t)
+            rot = lr.eye_rotation(toward, ex, ey)
+            u1, u2 = v[1] - v[0], v[3] - v[0]
+            normal = np.cross(u1, u2)
+            for n in range(1, 26):
+                p = rot @ (np.array(spots[n]) - centre) + centre
+                k = normal.dot(v[0] - cam) / normal.dot(p - cam)
+                self.assertTrue(0.0 < k < 1.0, (t, n, k))
+                x = cam + k * (p - cam) - v[0]
+                a = x.dot(u1) / u1.dot(u1)
+                b = x.dot(u2) / u2.dot(u2)
+                self.assertTrue(0.0 <= a <= 1.0 and 0.0 <= b <= 1.0, (t, n, a, b))
+                checked += 1
+        self.assertGreater(checked, 25 * 5)
+
+    def test_e_no_shot_while_the_eye_is_not_visible(self):
+        self.e_only()
+        close, hold = self.rel(E_CLOSE_NS), self.rel(E_BLINK_END_NS) + 2 * MS
+        beam = [t for t, _, d in self.rows["/laser/scene/beam"]
+                if close <= t < hold and d["LineStrips3D:strips"]]
+        self.assertEqual(beam, [])
+        self.assertEqual([n for n, a, _ in self.pulses() if close <= a < hold], [])
+        # The cut pulse's trail ends at the close.
+        self.assertEqual(self.rows["/retina/eye/trails/11"][-1][0], close)
+
+    def test_e_eye_not_visible_in_the_legend_only_in_the_blink(self):
+        self.e_only()
+        s, e = self.rel(E_BLINK_START_NS), self.rel(E_BLINK_END_NS)
+        for layout in ("full", "both"):
+            rows = self.rows["/retina/%s/blink" % layout]
+            times = [t for t, _, _ in rows]
+            self.assertIn(s, times)
+            self.assertIn(e, times)
+            shown = 0
+            for t, _, d in rows:
+                hidden = s <= t < e
+                self.assertEqual(d["Points2D:labels"],
+                                 ["eye not visible (blink)"] if hidden else [], (layout, t))
+                if hidden:
+                    self.assertEqual(d["Points2D:colors"], [rgba(self.lr.ALERT_COLOR)])
+                shown += hidden
+            self.assertGreater(shown, 400, layout)
+
+    def test_e_the_eye_moves_on_under_the_lid(self):
+        self.e_only()
+        s, e = self.rel(E_BLINK_START_NS), self.rel(E_BLINK_END_NS)
+        # Every frame under the lid is the model eye of that moment.
+        rows = [(t, d) for t, _, d in self.rows["/retina/eye"] if s <= t < e]
+        self.assertGreater(len(rows), 400)
+        for t, d in rows:
+            x, y, _ = d["Transform3D:translation"][0]
+            ex, ey = self.eye_c(t)
+            self.assertAlmostEqual(x, ex, delta=0.01, msg=t)
+            self.assertAlmostEqual(-y, ey, delta=0.01, msg=t)
+        ex0, ey0 = self.eye_c(s)
+        ex1, ey1 = self.eye_c(e)
+        self.assertGreater(math.hypot(ex1 - ex0, ey1 - ey0), 20.0)
+
+    def test_e_the_lid_is_in_the_spots_view(self):
+        self.e_only()
+        spots = "the 25 spots, seen from the laser head (eye rotation drawn 5× larger)"
+        for panel in ("spots", "both"):
+            self.assertEqual(self.layout(panel)["queries"][spots],
+                             ["$origin/eye/**", "$origin/beam", "$origin/contour",
+                              "$origin/contour_label", "$origin/lid"], panel)
 
 
 if __name__ == "__main__":
