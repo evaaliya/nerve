@@ -1,4 +1,4 @@
-"""Replay of one real laser procedure run as a Rerun recording; four scenes.
+"""Replay of one real laser procedure run as a Rerun recording; five scenes.
 
     build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene eye-moved \\
         --log replay/kept-laser/calm-02.txt \\
@@ -14,6 +14,9 @@
         --log replay/kept-laser/shake-kill-01.txt \\
         --faults replay/kept-laser/shake-kill-01-faults.txt \\
         --pose build/replay/arm-replay-pose --out build/replay/laser-shake-kill.rrd
+    build/replay/venv/bin/python scripts/laser_replay_rrd.py --scene shake-blink \\
+        --log replay/kept-laser/shake-blink-01.txt \\
+        --pose build/replay/arm-replay-pose --out build/replay/laser-shake-blink.rrd
 
 Scene "eye-moved" (calm run 2 of 2026-12-08 02:50): the arm holds the
 laser head at the treatment pose; 25 spots are fired one by one; the eye
@@ -52,6 +55,21 @@ restart carry how far off target they were. The layout is scene
 "shake"'s. Its closes for the expected miss are the gaps between the
 sink's allowed intervals (lm.held_in_gaps), not placed on the model.
 
+Scene "shake-blink" (shake-blink run 1 of 2026-12-11 22:20): the eye
+shakes as in scene "shake" and blinks once. In the view from the laser
+head the eyelid comes down over the eye in the first quarter of the
+blink, stays, and goes up in the last quarter; the spots under it are
+hidden. On the retina the eye goes on moving under the lid by the model,
+no shot is fired, and the legend says "eye not visible (blink)" in red
+for the blink. The pulse that was on when the tracker reported the eye
+not visible is cut ("cut by the blink" at its ring) and not fired again;
+the first 3 shots after the blink say how far off target they were. The
+layout is scene "shake"'s. The blink, the gate close and the cut are
+checked against the log first (lm.blink_of). Its two closes for the
+expected miss fall in the large saccade; the second one while the
+saccade slows down, so they are placed on the model eye where its speed
+passes the logged one either way (lm.fast_closes, either_way).
+
 All runs are on the emulated QNX guest (replay/kept-laser/README.md).
 Everything drawn comes from the run log (scripts/laser_replay_model.py),
 which is checked first; the arm pose is the sink's own model
@@ -67,7 +85,10 @@ Scene "shake", view from the laser head: the eye turns about its centre
 by the model's angle (offset / EYE_UM_PER_DEG) times EYE_DRAW_GAIN, and
 the screen says so; the beam ends where the aim held then points, turned the same way;
 the times of the "eye moving fast" closes, which the sink's lines do not
-carry, are placed on the model eye (lm.fast_closes). Retina panel: the
+carry, are placed on the model eye (lm.fast_closes). Scene
+"shake-blink": the eyelid, a flat skin-coloured sheet across the view
+from the laser head just in front of the eye, its edge moving straight
+down and up (the blink's start and length are the source's). Retina panel: the
 ring radius is the 50 um aim limit; a trail is a burn on the retina, so
 it rides with the retina, and so does a cross; widths and sizes.
 The panel's y axis points up: y is logged negated, because a Rerun 2D
@@ -205,7 +226,24 @@ LEGEND_TEXT_UP_PX = 30
 
 
 # Scenes with the retina panel and the eye turned by the model.
-SHAKE_SCENES = ("shake", "shake-kill")
+SHAKE_SCENES = ("shake", "shake-kill", "shake-blink")
+# Scene shake-blink, the eyelid in the view from the laser head: a sheet
+# across the view's line of sight, LID_FRONT_MM in front of the eye's
+# front point (in front of every spot of the turned eye), wider than the
+# view; its lower edge comes down from LID_TOP_MM to LID_BOTTOM_MM in the
+# first quarter of the blink and goes back up in the last quarter. After
+# the large saccade the eye is turned about 17 degrees (drawn 5x), so the
+# spots sit up to 3.8 mm above the view's centre: the lid reaches below.
+LID_FRONT_MM = 0.6
+LID_HALF_WIDTH_MM = 20.0
+LID_TOP_MM = 6.0
+LID_BOTTOM_MM = -4.0
+LID_COLOR = [122, 84, 68]
+# The legend line while the eye is not visible, where scene shake-kill
+# has its "sink is blind" line.
+BLINK_TEXT = "eye not visible (blink)"
+# One line of a label on the retina, px (measured on the 2880x1800 shots).
+LABEL_LINE_PX = 46
 
 
 def treat_pose(pose_bin):
@@ -559,6 +597,24 @@ class Shake(Take):
         """Scene shake-kill: the sink hears nothing (relay B dead)."""
         return False
 
+    def lid(self, t):
+        """Scene shake-blink: how far the eyelid is down, 0..1."""
+        return 0.0
+
+    def extra_frames(self):
+        """More real times at which the retina and the eye are logged."""
+        return set()
+
+    def label_color(self, n):
+        """The colour of the label beside ring n on the retina."""
+        return MOVING_COLOR if n in self.moving else SPOT_FULL
+
+    def label_at(self, n):
+        """Where the label of ring n hangs from, um: between two rows of
+        rings, under its own (a label hangs below its point)."""
+        x, y = spot_um(self, n)
+        return x, y - ring_radius(self) - 5
+
     def moving_caption(self, n):
         p = self.aim["pulses"][n]
         return ("spot %02d fired while the eye moved %.0f µm/s: miss %.1f µm (limit %d)"
@@ -719,6 +775,135 @@ class ShakeKill(RelayB, Shake):
                 "time" % (h["spot"], h["miss_um"], h["um_s"]), "INFO")
                for h in self.silent_holds]
         return sorted(ev, key=lambda e: e[0])
+
+
+class ShakeBlink(Shake):
+    """The eye shakes the whole procedure, as in scene shake, and blinks
+    once: the lid hides the eye, the tracker reports it not visible, the
+    sink closes the gate (cutting the pulse that was on), waits, and after
+    the blink aims at the eye where it is now."""
+
+    scene = "shake-blink"
+    title = "the eye shakes and blinks (shake-blink run 1, 2026-12-11), no fault injected"
+    head = False
+
+    def __init__(self, log, pose):
+        super().__init__(log, pose)
+        rel = self.rel
+        b = lm.blink_of(log)
+        self.blink_info = b
+        self.blink_start, self.blink_end = rel(b["start_ns"]), rel(b["end_ns"])
+        self.blink_close = rel(b["close_ns"])
+        self.blink_cut = b["cut"]
+        self.after_spots, self.after_miss = lm.after_blink(log, self.aim)
+        ends = dict((n, e) for n, _, e in self.pulses)
+        starts = dict((n, a) for n, a, _ in self.pulses)
+        self.after_end = ends[self.after_spots[-1]]
+        self.blink_resumed = starts[log["resumed"][1]]
+        if self.blink_resumed != starts[self.after_spots[0]]:
+            raise lm.LaserReplayError("resumed at spot %02d after the blink, the first full pulse "
+                                      "after it is spot %02d"
+                                      % (log["resumed"][1], self.after_spots[0]))
+        if not self.blink_start < self.blink_end <= self.end:
+            raise lm.LaserReplayError("the blink %.1f..%.1f ms is not inside the take"
+                                      % (self.blink_start / 1e6, self.blink_end / 1e6))
+        self.check_order([("steady", self.steady), ("blink", self.blink_start),
+                          ("gate close", self.blink_close), ("blink end", self.blink_end),
+                          ("resumed", self.blink_resumed), ("done", self.done)])
+        for c in self.closes:
+            if not self.moved <= c["close"] <= c["open"] <= self.steady:
+                raise lm.LaserReplayError("the close before spot %02d at %.1f ms is outside the "
+                                          "large saccade's wait" % (c["spot"], c["close"] / 1e6))
+
+    def scene_checks(self, log):
+        if log.get("shake") is None or log.get("blink") is None:
+            raise lm.LaserReplayError("scene shake-blink needs the source's shake with a blink "
+                                      "('source: eye model shake', 'source: eye model blink'); "
+                                      "this run has %s" % ("no shake" if log.get("shake") is None
+                                                           else "no blink"))
+        if not log["not_visible_lines"]:
+            raise lm.LaserReplayError("scene shake-blink needs a line 'eye not visible (blink)' "
+                                      "from the sink; the log has none")
+        if log["after_blink_um"] in (None, "none"):
+            raise lm.LaserReplayError("scene shake-blink needs the line 'laser: after the blink, "
+                                      "first 3 shots off by max …'; this run has none")
+        if log["silences"]:
+            raise lm.LaserReplayError("scene shake-blink: a silence closed the shutter: %s"
+                                      % log["silences"])
+        Shake.scene_checks(self, log)
+
+    def check_resumed(self, resumed):
+        # Once after the large saccade, once after the blink.
+        if len(resumed) != 2:
+            raise lm.LaserReplayError("laser resumed %d times (%s), need 2: after the saccade and "
+                                      "after the blink" % (len(resumed), resumed))
+
+    def placed_closes(self, log):
+        return lm.fast_closes(log, either_way=True)
+
+    def lid(self, t):
+        """How far the lid is down at replay time t: 0 open, 1 closed;
+        down in the first quarter of the blink, up in the last."""
+        s, e = self.blink_start, self.blink_end
+        if t < s or t >= e:
+            return 0.0
+        q = (e - s) / 4.0
+        return min(1.0, (t - s) / q, (e - t) / q)
+
+    def not_visible(self, t):
+        return self.blink_start <= t < self.blink_end
+
+    def extra_frames(self):
+        q = (self.blink_end - self.blink_start) // 4
+        return {self.blink_start, self.blink_start + q, self.blink_end - q, self.blink_end,
+                self.blink_close}
+
+    def retina_labels(self):
+        labels = Shake.retina_labels(self)
+        for n in self.blink_cut:
+            labels[n] = "cut by the blink"
+        for n in self.after_spots:
+            labels[n] = "%.1f µm off target" % self.aim["pulses"][n]["miss"]
+        return labels
+
+    def label_color(self, n):
+        return SPOT_CUT if n in self.blink_cut else Shake.label_color(self, n)
+
+    def label_at(self, n):
+        """The cut spot and the first 3 after the blink are neighbours in a
+        row and their labels are wider than the rings are apart: the 1st
+        after the blink hangs one text line lower, the 2nd goes above its
+        ring (LABEL_LINE_PX, at the scale of the "both" layout); the cut
+        spot's and the 3rd's stay under their rings, three rings apart."""
+        x, y = Shake.label_at(self, n)
+        if n in self.after_spots:
+            line = LABEL_LINE_PX * retina_layout(self, "both")["um_per_px"]
+            k = self.after_spots.index(n)
+            if k == 0:
+                return x, y - line
+            if k == 1:
+                return x, spot_um(self, n)[1] + ring_radius(self) + 5 + line
+        return x, y
+
+    def captions(self):
+        e = self.log["aim_error"]
+        b = self.blink_info
+        out = [c for c in Shake.captions(self) if c[0] != self.done]
+        # At the gate close the cut comes first, so the close is the
+        # caption's headline and the cut the line under it.
+        out += [(self.blink_start, "blink: the eyelid hides the eye for %s ms" % b["length_ms"])]
+        out += [(self.blink_close, "spot %02d cut by the blink, not fired again" % n)
+                for n in self.blink_cut]
+        out += [(self.blink_close, "the tracker reports the eye not visible: shutter closed %s ms "
+                 "after the blink began" % b["delay_ms"])]
+        out += [
+            (self.blink_end, "eye visible again: aiming at its new position"),
+            (self.after_end, "first shots after the blink: off by max %s µm (limit %d)"
+             % (self.log["after_blink_um"], e["limit_um"])),
+            (self.done, "%s · moving shots %d, off by max %s µm"
+             % (self.done_caption(), e["moving_shots"], e["moving_um"])),
+        ]
+        return sorted(out, key=lambda c: c[0])
 
 
 # Every (replay, video) pair logged, for lm.check_one_speed().
@@ -885,6 +1070,7 @@ def shake_frames(take):
     out = set(range(take.start, take.end + 1, FRAME_NS))
     out |= {a for _, a, _ in take.pulses} | {b for _, _, b in take.pulses}
     out |= {c["close"] for c in take.closes} | {c["open"] for c in take.closes}
+    out |= take.extra_frames()
     return sorted(t for t in out if take.start <= t <= take.end)
 
 
@@ -913,8 +1099,12 @@ def log_shake_eye(take, spots, tip, toward, eye):
     front = np.array(eye) + back * 0.05
     contour = circle(front, e1, e2, SPOTS_CONTOUR_MM)
     label_at = (front + e2 * (SPOTS_CONTOUR_MM - 0.35)).tolist()
+    blink = take.scene == "shake-blink"
+    lid_at = np.array(eye) + back * LID_FRONT_MM
     for t in shake_frames(take):
         at(take, t)
+        if blink:
+            rr.log(ROOT + "/lid", lid_mesh(lid_at, e1, e2, take.lid(t)))
         ex, ey = take.eye(t)
         rot = eye_rotation(toward, ex, ey)
         rr.log(ROOT + "/eye", rr.Transform3D(translation=(centre - rot @ centre).tolist(),
@@ -943,6 +1133,18 @@ def log_shake_eye(take, spots, tip, toward, eye):
         rr.log(ROOT + "/contour_label", rr.Points3D(
             [label_at] if text else [], radii=[0.05], colors=[color or MOVING_COLOR],
             labels=[text] if text else [], show_labels=True))
+
+
+def lid_mesh(lid_at, e1, e2, down):
+    """The eyelid, down 0..1: a sheet across the view from the laser head,
+    from LID_TOP_MM to its lower edge (no height when open)."""
+    edge = LID_TOP_MM - down * (LID_TOP_MM - LID_BOTTOM_MM)
+    w = LID_HALF_WIDTH_MM
+    corners = [lid_at + e1 * x + e2 * y for x, y in ((-w, LID_TOP_MM), (w, LID_TOP_MM),
+                                                     (w, edge), (-w, edge))]
+    return rr.Mesh3D(vertex_positions=[c.tolist() for c in corners],
+                     triangle_indices=[[0, 2, 1], [0, 3, 2]],
+                     vertex_colors=[LID_COLOR] * 4)
 
 
 def log_shutter(take, pts, close):
@@ -1046,6 +1248,7 @@ def retina_frames(take):
     out |= {c["close"] for c in take.closes} | {c["open"] for c in take.closes}
     if take.killed is not None:
         out |= {take.killed, take.restart}
+    out |= take.extra_frames()
     return sorted(t for t in out | {take.end} if take.start <= t <= take.end)
 
 
@@ -1245,7 +1448,7 @@ def log_retina(take):
     trails = {n: trail(take, n) for n, _, _ in take.pulses}
     h = CROSS_HALF_UM
     speed_at = {layout: legend_at(take, len(LEGEND), layout) for layout in RETINA_PANEL_PX}
-    # Scene shake-kill: one more line, below the speed line's two.
+    # Scenes shake-kill and shake-blink: one more line, below the speed line's two.
     blind_at = {layout: legend_at(take, len(LEGEND) + BLIND_ROW, layout)
                 for layout in RETINA_PANEL_PX}
     for t in retina_frames(take):
@@ -1263,6 +1466,12 @@ def log_retina(take):
                 rr.log("%s/%s/blind" % (RETINA, layout), rr.Points2D(
                     [p] if blind else [], radii=[0.1], colors=[ALERT_COLOR],
                     labels=[BLIND_TEXT] if blind else [], show_labels=True))
+        if take.scene == "shake-blink":
+            hidden = take.not_visible(t)
+            for layout, p in blind_at.items():
+                rr.log("%s/%s/blink" % (RETINA, layout), rr.Points2D(
+                    [p] if hidden else [], radii=[0.1], colors=[ALERT_COLOR],
+                    labels=[BLINK_TEXT] if hidden else [], show_labels=True))
         for n, a, b in take.pulses:
             if a <= t <= b:
                 pts = [scr(*p) for s, p in trails[n] if s <= t]
@@ -1282,10 +1491,9 @@ def log_retina(take):
         labels = take.retina_labels()
         shown = [n for n in sorted(labels) if n in on]
         rr.log(RETINA + "/eye/moving", rr.Points2D(
-            # Between two rows of rings, under its own (a label hangs below its point).
-            [scr(spot_um(take, n)[0], spot_um(take, n)[1] - r - 5) for n in shown],
+            [scr(*take.label_at(n)) for n in shown],
             radii=[0.1] * len(shown),
-            colors=[MOVING_COLOR if n in take.moving else SPOT_FULL for n in shown],
+            colors=[take.label_color(n) for n in shown],
             labels=[labels[n] for n in shown],
             show_labels=True, draw_order=40.0))
         strips = []
@@ -1323,8 +1531,8 @@ def blueprint(take, eye, toward, panel="both"):
     "retina", or "spots": the spots view with the signal path under it)
     alone between the caption and the clock, for a full-screen take."""
     if panel != "both" and take.scene not in SHAKE_SCENES:
-        raise lm.LaserReplayError("only scenes shake and shake-kill have one-panel layouts, "
-                                  "not %s" % take.scene)
+        raise lm.LaserReplayError("only scenes shake, shake-kill and shake-blink have one-panel "
+                                  "layouts, not %s" % take.scene)
     _, _, b = eye_axes(toward)
     spots_cam = rrb.EyeControls3D(
         kind=rrb.Eye3DKind.Orbital, position=spots_camera(eye, toward)[0].tolist(),
@@ -1338,6 +1546,8 @@ def blueprint(take, eye, toward, panel="both"):
         name = "%s (%s)" % (SPOTS_NAME, SPOTS_NOTE)
         contents = ["$origin/eye/**", "$origin/beam", "$origin/contour",
                     "$origin/contour_label"]
+        if take.scene == "shake-blink":
+            contents.append("$origin/lid")
     else:
         name = SPOTS_NAME
         contents = ["$origin/eye/**", "- $origin/eye/alert", "$origin/beam"]
@@ -1394,6 +1604,8 @@ def make_take(scene, log, pose, faults_path):
         return EyeMoved(log, pose)
     if scene == "shake":
         return Shake(log, pose)
+    if scene == "shake-blink":
+        return ShakeBlink(log, pose)
     if not faults_path:
         raise lm.LaserReplayError("scene %s needs --faults" % scene)
     if scene == "shake-kill":
@@ -1404,7 +1616,7 @@ def make_take(scene, log, pose, faults_path):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--scene", required=True,
-                    choices=("eye-moved", "kill-move", "shake", "shake-kill"))
+                    choices=("eye-moved", "kill-move", "shake", "shake-kill", "shake-blink"))
     ap.add_argument("--log", required=True)
     ap.add_argument("--faults", help="the run's fault marks (kill-move, shake-kill: "
                     "late-faults.txt)")

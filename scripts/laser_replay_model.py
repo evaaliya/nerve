@@ -24,7 +24,10 @@ moving shots and the largest miss over them must agree with the laser
 script's "laser:" lines (to 0.1 um, the count exactly).
 In the shake-kill mode the miss of the first 3 full pulses from the first
 pulse after the silence close must agree with the script's line
-"after the restart, first 3 shots off by max" (after_restart).
+"after the restart, first 3 shots off by max" (after_restart); in the
+shake-blink mode the blink is checked against the sink's gate and pulses
+(blink_of), and the miss of the first 3 full pulses after the blink must
+agree with "after the blink, first 3 shots off by max" (after_blink).
 scripts/laser_replay_rrd.py turns the result into a .rrd.
 
 Time: integer ns of the guest's CLOCK_MONOTONIC as the journal prints
@@ -254,6 +257,8 @@ def parse_lines(lines):
         raise LaserReplayError("%d lines of 'after the restart', need at most 1" % len(found))
     log["after_restart_um"] = found[0].group(1) if found else None
 
+    _parse_blink(log, source, sink, laser)
+
     kills = [int(m.group(1)) for m in
              (re.match(r"^laser: killed relay-b at_ms (\d+)$", l) for l in top) if m]
     log["killed_ns"] = kills[0] * 1_000_000 if len(kills) == 1 else None
@@ -433,6 +438,127 @@ def _parse_eye_model(log, source):
         raise LaserReplayError("eye shake turns out of time order")
 
 
+def _parse_blink(log, source, sink, laser):
+    """Mode shake-blink: the source's blink ("source: eye model blink"), the
+    sink's lines about it (the spot it cut, the hold, the moment it closed
+    the gate) and the laser script's two lines about it."""
+    found = [m for m in (re.match(r"^source: eye model blink start_ns (\d+) blink_ns (\d+)$", l)
+                         for l in source) if m]
+    if len(found) > 1:
+        raise LaserReplayError("%d lines of 'source: eye model blink', need at most 1"
+                               % len(found))
+    log["blink"] = ({"start_ns": int(found[0].group(1)), "blink_ns": int(found[0].group(2))}
+                    if found else None)
+    log["blink_cuts"] = [int(m.group(1)) for m in (re.match(
+        r"^sink: laser shutter closed during spot (\d+): eye not visible \(blink\)$", l)
+        for l in sink) if m]
+    log["blink_holds"] = [int(m.group(1)) for m in (re.match(
+        r"^sink: laser held before spot (\d+): eye not visible \(blink\)$", l)
+        for l in sink) if m]
+    log["not_visible_lines"] = sum(1 for l in sink if "eye not visible (blink)" in l)
+    log["blink_closed"] = [int(m.group(1)) for m in (re.match(
+        r"^sink: laser blink closed_ns (\d+)$", l) for l in sink) if m]
+    found = [m for m in (re.match(
+        r"^laser: blink at source start_ns (\d+) for ([0-9.]+) ms; sink \(gate close after the "
+        r"start ms, pulses begun while not visible, pulses on at the start, of them not cut, "
+        r"allowed ms while not visible, limit ms, close_ns\): ([0-9.]+) (\d+) (\d+) (\d+) "
+        r"([0-9.]+) ([0-9.]+) (\d+)$", l) for l in laser) if m]
+    if len(found) > 1:
+        raise LaserReplayError("%d lines of 'laser: blink at source', need at most 1" % len(found))
+    log["blink_check"] = None
+    if found:
+        g = found[0].groups()
+        log["blink_check"] = {"start_ns": int(g[0]), "length_ms": g[1], "delay_ms": g[2],
+                              "begun": int(g[3]), "on": int(g[4]), "uncut": int(g[5]),
+                              "allowed_ms": g[6], "limit_ms": g[7], "close_ns": int(g[8])}
+    found = [m for m in (re.match(r"^laser: after the blink, first 3 shots off by max "
+                                  r"([0-9.]+|none) um$", l) for l in laser) if m]
+    if len(found) > 1:
+        raise LaserReplayError("%d lines of 'after the blink', need at most 1" % len(found))
+    log["after_blink_um"] = found[0].group(1) if found else None
+
+
+def blink_of(log):
+    """The blink against the sink's gate and pulses, by the laser script's
+    rule (scripts/qnx-laser.sh, mode shake-blink), all on one guest clock:
+    the sink closed the gate once, within the URGENT deadline of the
+    blink's start; a pulse on at the start was cut at that moment and only
+    the spots the sink names as cut by the blink were; no pulse began and
+    the laser was not allowed from the close until one eye sample after
+    the blink's end; the laser script's own line agrees. Returns
+    {"start_ns", "end_ns", "close_ns", "length_ms", "delay_ms", "cut",
+    "on", "sample_ns"}."""
+    b = log.get("blink")
+    if b is None:
+        raise LaserReplayError("the source told no blink ('source: eye model blink')")
+    if len(log["blink_closed"]) != 1:
+        raise LaserReplayError("%d lines of 'sink: laser blink closed_ns', need 1"
+                               % len(log["blink_closed"]))
+    if log["eye_sample_ms"] is None:
+        raise LaserReplayError("a blink but no 'source: eye samples every' line")
+    sample = int(round(float(log["eye_sample_ms"]) * 1e6))
+    start, end = b["start_ns"], b["start_ns"] + b["blink_ns"]
+    close = log["blink_closed"][0]
+    if not start <= close <= start + log["limit_ns"]:
+        raise LaserReplayError("the gate closed %.1f ms after the blink began (limit %.1f ms)"
+                               % ((close - start) / 1e6, log["limit_ns"] / 1e6))
+    hold = end + sample
+    begun = [n for n, a, _ in log["pulses"] if close <= a < hold]
+    if begun:
+        raise LaserReplayError("pulses %s began while the eye was not visible" % begun)
+    allowed = sum(max(0, min(hi, hold) - max(lo, close)) for lo, hi in log["allowed"])
+    if allowed:
+        raise LaserReplayError("the laser was allowed %.1f ms while the eye was not visible"
+                               % (allowed / 1e6))
+    on = [(n, a, e) for n, a, e in log["pulses"] if a < close and e > start]
+    past = [n for n, _, e in on if e > close]
+    if past:
+        raise LaserReplayError("pulses %s ran past the gate close for the blink" % past)
+    cut = [n for n, _, e in on if e == close]
+    if sorted(log["blink_cuts"]) != cut or any(n not in log["cut"] for n in cut):
+        raise LaserReplayError("the sink cut %s for the blink; the pulses cut at its close are %s"
+                               % (log["blink_cuts"], cut))
+    c = log.get("blink_check")
+    if c is None:
+        raise LaserReplayError("no 'laser: blink at source' line")
+    mine = {"start_ns": start, "length_ms": "%.1f" % (b["blink_ns"] / 1e6),
+            "delay_ms": "%.1f" % ((close - start) / 1e6), "begun": 0, "on": len(on),
+            "uncut": 0, "allowed_ms": "0.0", "close_ns": close}
+    theirs = dict((k, c[k]) for k in mine)
+    if theirs != mine:
+        raise LaserReplayError("the laser script's blink line says %s, the log's lines give %s"
+                               % (theirs, mine))
+    return {"start_ns": start, "end_ns": end, "close_ns": close, "length_ms": mine["length_ms"],
+            "delay_ms": c["delay_ms"], "cut": cut, "on": [n for n, _, _ in on],
+            "sample_ns": sample}
+
+
+AFTER_BLINK_SHOTS = 3
+
+
+def after_blink(log, aim):
+    """The laser script's rule: the first 3 full pulses that start at or
+    after the blink's end, and the largest miss over them, computed again
+    from aim (aim_check). Returns (spots, miss); agrees with the line
+    "after the blink, first 3 shots off by max X um" to 0.1 um, or raises."""
+    if log["after_blink_um"] in (None, "none"):
+        raise LaserReplayError("no 'laser: after the blink, first 3 shots off by max' line")
+    b = log.get("blink")
+    if b is None:
+        raise LaserReplayError("the source told no blink ('source: eye model blink')")
+    end = b["start_ns"] + b["blink_ns"]
+    spots = [n for n, a, _ in log["pulses"] if a >= end and n in aim["pulses"]]
+    spots = spots[:AFTER_BLINK_SHOTS]
+    if len(spots) != AFTER_BLINK_SHOTS:
+        raise LaserReplayError("%d full pulses after the blink, need %d"
+                               % (len(spots), AFTER_BLINK_SHOTS))
+    miss = max(aim["pulses"][n]["miss"] for n in spots)
+    if abs(miss - float(log["after_blink_um"])) > AIM_TOLERANCE_UM:
+        raise LaserReplayError("the first 3 shots after the blink miss by %.2f um from the "
+                               "model, the log says %s um" % (miss, log["after_blink_um"]))
+    return spots, miss
+
+
 def _saccade(s, d):
     """(done 0..1, rate per second) of a smooth saccade s ns into its d ns:
     (1 - cos(pi s / d)) / 2, as saccade_done() in src/common/eye_model.c."""
@@ -598,7 +724,7 @@ def mean_speed(log, t, period_ns):
     return math.hypot(x1 - x0, y1 - y0) / (period_ns / 1e9)
 
 
-def fast_closes(log):
+def fast_closes(log, either_way=False):
     """When each "eye moving fast" close happened. The sink's line has no
     time: it gives the expected miss M and the speed V the sink measured
     from its two newest eye samples. So each close is placed on the model
@@ -607,8 +733,11 @@ def fast_closes(log):
     that plus the sample's age, M / V less one period (the sink's rule:
     miss = speed x (age + one period)). It lasts while the model's mean
     speed times (age + period) stays over the limit. Each must fall before
-    the spot its line names. Returns [{"spot", "miss_um", "um_s",
-    "limit_um", "close_ns", "open_ns"}] in guest ns."""
+    the spot its line names. either_way: the newest sample is where the
+    mean speed first passes V, up or down (scene shake-blink: the sink
+    closed a second time while the large saccade slowed down). Returns
+    [{"spot", "miss_um", "um_s", "limit_um", "close_ns", "open_ns"}] in
+    guest ns."""
     if not log["fast_holds"]:
         return []
     if log["eye_sample_ms"] is None:
@@ -627,7 +756,7 @@ def fast_closes(log):
         s = t + AIM_STEP_NS
         while s <= end:
             cur = mean_speed(log, s, period)
-            if prev < v <= cur:
+            if prev < v <= cur or (either_way and prev >= v > cur):
                 found = s
                 break
             prev, s = cur, s + AIM_STEP_NS
