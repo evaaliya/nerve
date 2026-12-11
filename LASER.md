@@ -1,6 +1,6 @@
 # The retinal laser procedure
 
-Every millisecond and micrometre in this file was measured on the emulated QNX 8.0 guest (QEMU, software emulation on a Mac); none was measured on target hardware. The short overview is in [README.md](README.md), "The laser procedure".
+Every millisecond and micrometre in this file was measured on the emulated QNX 8.0 guest (QEMU, software emulation on a Mac); none was measured on target hardware. The one exception is "Error budget from published hardware data" at the end, which estimates a real system from published device values and measures nothing. The short overview is in [README.md](README.md), "The laser procedure".
 
 ## What the procedure does now
 
@@ -24,6 +24,10 @@ The source simulates the eye: positions are in µm on the retina, x and y, as an
 
 "eye moved" is a large saccade: the vector set by `eye jump`, over 30 ms (1000 µm tops at about 52 µm/ms). Every saccade moves smoothly: L × (1 − cos(π·s/D)) / 2 at time s of its duration D, so its top speed π·L / (2·D) comes at its middle, 2.6–26 µm/ms for the microsaccades. `eye drift` (a constant drift) still works.
 
+### Blinks
+
+A blink closes the lid over the eye for a fraction of a second. The tracker cannot see the eye then, and the laser must not fire. `eye shake <seed> blink` lays out the same shake as `eye shake <seed>` plus one blink from the same seed: it starts 300–1000 ms after the command and lasts 200–320 ms, the range between two measurements of spontaneous blinks (about 200 ms, Schuhmann et al. 2024; about 320 ms from the lid going down to it being up again, Nakamura et al. 2008; README.md, "Sources"). `eye blink <ms>` starts a blink of 1–2000 ms at once. Under the lid the eye goes on moving by the same formulas. Every eye sample issued during the blink carries a flag that says the eye is not visible (`SIGNAL_ARM_EYE_HIDDEN`) and no position. The source prints the blink when it stops: `source: eye model blink start_ns S blink_ns D`.
+
 ### The eye position every 2 ms, and the aim
 
 While the laser is asked for, the source issues an extra URGENT with the eye position every 2 ms, from its own periodic QNX timer (`timer_create`, high resolution with `TIMER_TOLERANCE`). The guest's clock tick is 1 ms (`ClockPeriod()`). These are ordinary URGENT signals: numbered, passed along the chain, closed and accounted for like the others, and the URGENT schedule every 20 ms does not change. With them, a run carries about ten times as many URGENT. In calm and flood (2 runs each, 2026-12-10 00:06) the median from issue to arrival stayed at 0.5–0.7 ms and no URGENT was late.
@@ -40,9 +44,12 @@ The sink opens the shutter only while all of these hold:
 - the network state lets the arm move;
 - the eye has not made the large saccade ("eye moved");
 - an URGENT issued within the last 31 ms showed the eye;
+- the eye is visible: the newest eye sample did not say "not visible", and since the last one that did, two visible samples have come;
 - the expected miss is at most 50 µm.
 
 "eye moved" closes the shutter at the moment its URGENT arrives. The fourth condition matters when a relay dies: the network state changes only about 1.5 s later (see "How it got here" below).
+
+A sample that says "not visible" closes the gate at the moment it arrives and cuts a pulse that is on (`sink: laser shutter closed during spot NN: eye not visible (blink)`, or `sink: laser held before spot NN: eye not visible (blink)` in a pause, then `sink: laser blink closed_ns T`). The sink drops the positions it held, because the eye moved under the lid; the speed and the aim are then made again from the two fresh positions only. The cut spot is not fired again.
 
 The expected miss is the eye's speed times the age of the newest position plus 2 ms (the wait for the next one), and the shutter closes when it is over 50 µm. It counts as if the prediction did not help until the next position, so it errs on the safe side. With a position about 1 ms old that is about 16 µm/ms: the slower microsaccades are fired through, the faster ones and the large saccade close the shutter (`eye moving fast`, with the expected miss). The aim must stay within 50 µm of the eye: a quarter of a 200 µm spot and an eighth of the 400 µm spacing.
 
@@ -54,7 +61,7 @@ A tolerance below the tick, set with `TIMER_TOLERANCE` before the timer is first
 
 ## Modes and checks
 
-Commands on `/dev/signal-source`: `arm treat`, `laser start`, and `eye moved` / `eye steady`, which are the same commands as `person in` / `person out`; `eye drift <um_per_s> <angle_deg>`, `eye jump <dx_um> <dy_um>`, `eye shake <seed>` and `eye shake off`.
+Commands on `/dev/signal-source`: `arm treat`, `laser start`, and `eye moved` / `eye steady`, which are the same commands as `person in` / `person out`; `eye drift <um_per_s> <angle_deg>`, `eye jump <dx_um> <dy_um>`, `eye shake <seed>`, `eye shake <seed> blink`, `eye shake off` and `eye blink <ms>`.
 
 ```
 make run-laser LASER_N=1
@@ -62,13 +69,15 @@ make run-laser LASER_N=1
 
 ### The modes
 
-This runs once each in calm, flood, kill, kill-move, shake, shake-flood and shake-kill; `LASER_MODES` picks fewer.
+This runs once each in calm, flood, kill, kill-move, shake, shake-flood, shake-kill and shake-blink; `LASER_MODES` picks fewer.
 
 - **calm** and **flood**: the eye stays still and moves at a random moment 100–1200 ms after the start; flood adds a BACKGROUND flood.
 - **kill**: relay B is killed 600 ms after the start.
 - **kill-move**: relay B is killed the same way, and the eye then moves 650–1200 ms after the start, always while relay B is dead (the supervisor holds its restart for 2 s). The sink never hears the move, and only the silence can close the shutter.
 - **shake** (as calm) and **shake-flood** (as flood): the scenario writes `eye shake <random seed>` after "laser start" and a 1000 µm jump in a random direction for "eye moved".
 - **shake-kill**: shake and kill-move in one run. The eye shakes all the time; relay B is killed 600 ms after the start and restarted 2 s later; the 1000 µm jump comes 650–1200 ms after the start, while relay B is dead, so the sink never hears it. The shutter timer closes the shutter when the eye samples stop. After the restart the laser follows the eye at its new place. On top of the shake and kill-move checks, no pulse may begin between the timer's close and the first new eye sample, and the first 3 full pulses after the restart must miss by at most 50 µm. For the second check the sink prints, with the first pulse after each hold, when the pulse began and the newest eye sample it aims from (`sink: laser first pulse after the hold: ...`). An eye sample issued more than 31 ms after the one before it does not count in the eye's speed: after the 2 s silence the speed is 0 until the second new sample, so the old position before the saccade does not push the aim.
+
+- **shake-blink**: shake plus one blink (`eye shake <random seed> blink`). On top of the shake checks: the sink must close the gate for the blink once, within the URGENT deadline (31 ms) of the blink's start; from that close until two visible samples came after the blink (the second is issued at least 2 ms after the blink ends) no pulse may begin and the laser may not be allowed to fire; a pulse that was on when the blink began may not run past the close; the sink's protocol must say `none while the eye was not visible`; and the first 3 full pulses after the blink must miss by at most 50 µm (`laser: after the blink, first 3 shots off by max <x> um`). Between the blink's start and the arrival of the first "not visible" sample the sink cannot know of the blink; that wait is the tracker's latency and is printed with the check.
 
 In every mode the eye is steady again 300 ms after it moved.
 
@@ -93,6 +102,10 @@ In the series of 2026-12-10 02:24 on the emulated guest (`make run-laser LASER_N
 ### shake-kill, 2026-12-11
 
 In `make run-laser LASER_MODES=shake-kill LASER_N=4` (2026-12-11 00:32, emulated guest; QNX_EVIDENCE.md, "the eye shakes and relay B dies mid-procedure") all 4 runs passed. In each run the shutter timer closed the shutter 29.2–30.5 ms after the newest URGENT before the silence, the close was excused by the kill, and relay B was restarted once. The first pulse after the restart began 0.4–0.7 ms after the first new eye sample arrived, with no pulse in between. The first 3 full pulses after the restart missed by at most 3.4–33.9 µm, and the whole run by 11.5–40.2 µm (without tracking 679–1563 µm). The 4 runs fired 13 moving shots. The laser was allowed 0.0 ms after the unheard saccade.
+
+### shake-blink, 2026-12-11
+
+In `make run-laser LASER_MODES=shake-blink LASER_N=3` (2026-12-11 22:20, emulated guest; QNX_EVIDENCE.md, "the eye blinks") all 3 runs passed, and the shake-blink run of the series of every mode right after passed too. The blinks lasted 239–277 ms. The sink closed the gate 1.3–6.3 ms after a blink began, when the first "not visible" sample arrived. In two of the four runs a pulse was on when the blink began, and it was cut at that moment (spots 11 and 15, after 1.3 and 6.3 ms of the blink). No pulse began and the laser was not allowed to fire while the eye was not visible. The first pulse after a blink began 5.1–8.1 ms after it ended; in one run the large saccade came in the middle of the blink, and the shutter stayed closed until "eye steady". The first 3 full pulses after the blink missed by at most 2.7–16.3 µm.
 
 ### Log lines
 
@@ -222,3 +235,37 @@ Before drawing, `make laser-replay-d-rrd` checks everything scene C checks excep
 **The URGENT schedule on the tick grid.** The shutter timer then closed the shutter in some calm runs with no guest stall: the source's 20 ms URGENT schedule could start half a tick off its 10 ms tick grid, and a fraction of a millisecond of tick jitter then issued URGENTs 30 ms apart, just over the timer's 29 ms. The source now starts its tick timer at a known absolute time and puts the first URGENT on that grid (QNX_EVIDENCE.md, "the URGENT schedule on the source's tick grid").
 
 **From a drifting eye to a shaking one.** The laser could at first only stop on any eye movement. The next version followed a slow constant drift: every URGENT carried the eye position, the aim was fixed for each pulse at the eye predicted for its start, and the shutter closed above 2000 µm/s (QNX_EVIDENCE.md, "following the drifting eye"). An eye under a laser trembles, drifts and makes small jumps all the time, so the procedure now fires during that motion: the eye's position comes every 2 ms, the aim moves during a pulse, and the fixed speed limit gave way to the expected-miss rule above (QNX_EVIDENCE.md, "firing while the eye moves").
+
+## Error budget from published hardware data
+
+Our milliseconds were measured on QNX 8.0 in QEMU under software emulation on a MacBook and do not say how fast a real system is. This section estimates a real system instead, from published values for the devices a tracking laser is made of, and from our deadline as the network's guarantee. It is arithmetic on published numbers; nothing in it was measured by us. The references are in README.md, "Sources".
+
+The latency L is the time from the moment the camera sees the eye to the moment the beam points where the eye was then: "the time elapsed between the measurement moment and the end of effectors system adjustment to the new position is defined as latency", made of "the time required for performing the measurement, the communication time and the effectors" [10]. The aim misses by the eye's speed times L, so the aim stays within our 50 µm while the eye is slower than v = 50 µm / L.
+
+| Part of the latency | Value | Source |
+|---|---|---|
+| Camera exposure (light integrated on the sensor) | 0.5 ms | [8]: "the lines integrate the light intensity for only a short time (for example 0.5 ms)" |
+| Readout and image processing of the eye position | 0.5 ms | [8]: "readout and processing of only a few video lines consumes only a small amount of time (say 0.5 ms)" |
+| Wait for the next frame, at 1000 frames a second | up to 1.0 ms | [9]: "the eye tracker 209 operating at a frame rate of 1000 Hz, with a latency time of less than 1.0 milliseconds" |
+| Scanner mirrors settling after a small step (0.1°, to 99%) | 0.1–0.2 ms | [11]: "Small Angle Step Response 100 μs – 200 μs", "0.1° step and settled to within 99%" |
+| Network, tracker to laser: our guarantee | 0–31 ms | our URGENT deadline: the sink closes the shutter when no eye sample issued within it has come |
+| Network on the emulator, for reference | median about 1 ms | `make measure`, URGENT median 0.81 ms calm (README.md, "Results"); not representative of hardware |
+
+Every part is counted whole, which errs on the safe side (the exposure, for one, catches the eye on average half way through). We have no published latency of QNX message passing on target hardware and did not measure one, so the network is counted at its two ends: not at all, and at the full deadline.
+
+| Case | L | Fastest eye the aim follows within 50 µm | in degrees a second (0.29 mm a degree) |
+|---|---|---|---|
+| Devices only, network 0 ms | 0.5 + 0.5 + 1.0 + 0.2 = 2.2 ms | 50 µm / 2.2 ms = 22.7 mm/s | 78 °/s |
+| Devices and the full 31 ms deadline | 2.2 + 31 = 33.2 ms | 50 µm / 33.2 ms = 1.5 mm/s | 5.2 °/s |
+
+Against the motions of our eye model (above, "The eye model"; the top speed of a saccade of length L and duration D is π·L / (2·D)):
+
+| Motion in the model | Top speed | Network 0 ms (22.7 mm/s) | Network 31 ms (1.5 mm/s) |
+|---|---|---|---|
+| Tremor, 80 Hz, 1 µm on each axis | 2π·80 Hz·1 µm = 0.5 mm/s per axis, 0.7 mm/s both | followed | followed |
+| Wandering drift | 0.3 mm/s | followed | followed |
+| Tremor and drift together | at most about 1.0 mm/s | followed | followed |
+| Microsaccades, 50–250 µm in 15–30 ms | 2.6–26 mm/s | followed, except the fastest: over 22.7 mm/s, that is length / duration over 14.5 µm/ms (250 µm in under 17 ms): shutter closes | shutter closes on every one |
+| Large saccade, 1000 µm in 30 ms | 52 mm/s | shutter closes | shutter closes |
+
+So with the devices of these sources, a network that delivers the eye position in well under the deadline lets the laser fire through most microsaccades. A network that used the whole deadline would still be safe, because the shutter closes on its own rule, but the laser would then fire only through the tremor and the drift and would wait out every microsaccade. The 0.29 mm a degree is the conversion of our eye model (the standard schematic eye), not a separate source.

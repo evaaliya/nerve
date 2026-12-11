@@ -10,6 +10,12 @@ What the runs on QNX 8.0 show (emulated guest in QEMU):
 
 Category: **Robotics & Medical**. The laser, the eye and the arm are simulated models; the network that carries their signals is QNX code running on QNX 8.0.
 
+## What the simulation assumes
+
+The patient's head is held (a chin and forehead rest). The eyeball is not held mechanically: instead of fixing it, the network tracks its motion and stops the laser when it cannot follow. Mechanical fixation of the eye has published side effects. In femtosecond laser cataract surgery, a suction ring holds the eye during the laser step. In one series of the first 100 such procedures the suction broke in 2% of eyes, and 34% had conjunctival redness or haemorrhage [1]; in another series, 71 of 162 eyes (43.8%) developed a subconjunctival haemorrhage after the laser step [2]. The eye pressure rises while the ring holds the eye: in 205 eyes the median went from 17 to 26 mmHg, a rise of 9 mmHg, and the authors name the suction docking as the primary contributor [3]; in 47 other eyes the mean went from 17.5 to 30.2 mmHg right after the laser step, which the authors put down to the pressure of the suction ring and the vacuum of the interface [4]. These numbers are for suction-ring fixation in femtosecond laser cataract surgery, not for every eye laser.
+
+The simulated eye trembles, drifts, makes microsaccades and saccades, and blinks; its microsaccades come about twice as often as in a normal fixating eye, to test the aim under more movement than a patient usually makes. A blink lasts 200–320 ms in the model, the range between two measurements of spontaneous blinks (about 200 ms [5], about 320 ms [6]); people at rest blink about 17 times a minute [7], so a procedure of about 2 s meets a blink now and then. While the lid is down the eye goes on moving, the tracker says it cannot see it, and the laser does not fire.
+
 ## The problem
 
 In a laser eye procedure everything depends on one message: where the eye is now. It travels through software (tracker, relays, controller) and shares that path with ordinary traffic. Two things go wrong:
@@ -214,11 +220,13 @@ All on the emulated guest; each item gives the date of its series (+06) and the 
 
 - Use more of QNX in the network itself: the High Availability Manager (ham) to watch and restart the nodes in place of our own supervisor, and slogger2 for the nodes' logs in place of text files. The kernel trace (tracelogger) is already used for diagnosis (LASER_TRACE=1).
 - Brake the arm on silence by its own timer, as the laser's shutter does, instead of waiting for the network state.
-- Model the scanner's settle time (the mirrors that aim the beam take a fraction of a millisecond) in the aim and the shutter rule.
+- Model the tracker's own latency in the simulation (camera exposure, image processing, the scanner's mirrors), using the published values in the error budget ([LASER.md](LASER.md), "Error budget from published hardware data").
 - Run on real hardware (a Raspberry Pi with QNX 8.0); steps in [PLATFORMS.md](PLATFORMS.md).
 - Replace the simulated eye tracker with a real camera.
 
 ## Known limitations
+
+- All our times were measured on QNX 8.0 in QEMU under software emulation on a MacBook; they are not representative of real hardware. What does not depend on the machine is checked in full: no spot fired twice, none while the eye was not visible or moving too fast, the shutter closed on silence, every signal accounted for. For real hardware we estimate the aim error from published device latencies ([LASER.md](LASER.md), "Error budget from published hardware data").
 
 - The guest runs under software emulation and stops as a whole when the Mac does not give QEMU a core: over 300 s idle the stall probe saw 115–1126 stops over 5 ms depending on what else the Mac was doing, the worst 78 ms; with all Mac cores busy, 626 in 60 s (`scripts/stall-host.sh`). A late URGENT or COMMAND is excused only when the stops on its way can cover how late it was; any other late signal fails the check.
 - The guest sometimes stops as a whole under emulation; the checks then restart it and run the target again.
@@ -248,6 +256,28 @@ LASER.md         the laser procedure in detail: eye model, gate, checks, replays
 QNX_EVIDENCE.md  what ran on QNX, with output
 PLATFORMS.md     Linux, Windows (WSL2) and real boards; the guest address variables
 ```
+
+## Sources
+
+Clinical: fixation of the eye by a suction ring (femtosecond laser cataract surgery)
+
+1. Nagy ZZ, Takacs AI, Filkorn T, Kránitz K, Gyenes A, Juhász É, Sándor GL, Kovacs I, Juhász T, Slade S. Complications of femtosecond laser-assisted cataract surgery. *J Cataract Refract Surg.* 2014;40(1):20–28. doi:[10.1016/j.jcrs.2013.08.046](https://doi.org/10.1016/j.jcrs.2013.08.046)
+2. Chang JS, Chen IN, Chan WM, Ng JC, Chan VK, Law AK. Initial evaluation of a femtosecond laser system in cataract surgery. *J Cataract Refract Surg.* 2014;40(1):29–36. doi:[10.1016/j.jcrs.2013.08.045](https://doi.org/10.1016/j.jcrs.2013.08.045)
+3. Singh S, Sachdev MS, Kumar H, Dabas G, Hikkalagutti KS, Upadhyay A, Kumar R. Fluctuations in intraocular pressure before and after femtosecond laser pretreatment for cataract surgery. *Indian J Ophthalmol.* 2026;74(3):381–388. doi:[10.4103/ijo.ijo_1244_25](https://doi.org/10.4103/ijo.ijo_1244_25)
+4. Chung HS, Lee H, Park SY, Min CH, Kim M, Kim JY, Tchah H. Intraocular pressure changes before and after a femtosecond laser procedure for cataract surgery. *Sci Rep.* 2024;14(1):9020. doi:[10.1038/s41598-024-55961-2](https://doi.org/10.1038/s41598-024-55961-2)
+
+Blinks
+
+5. Schuhmann L, Büchner T, Heinrich M, Volk GF, Denzler J, Guntinas-Lichius O. Automated analysis of spontaneous eye blinking in patients with acute facial palsy or facial synkinesis. *Sci Rep.* 2024;14(1):17726. doi:[10.1038/s41598-024-68707-x](https://doi.org/10.1038/s41598-024-68707-x)
+6. Nakamura Y, Matsuda J, Suzuki K, Toyoda H, Hakamata N, Shimamoto T, Kinoshita S. Measurement of spontaneous blinks with a high-speed blink analyzing system [in Japanese, English abstract]. *Nippon Ganka Gakkai Zasshi.* 2008;112(12):1059–1067. PubMed [19157026](https://pubmed.ncbi.nlm.nih.gov/19157026/)
+7. Bentivoglio AR, Bressman SB, Cassetta E, Carretta D, Tonali P, Albanese A. Analysis of blink rate patterns in normal subjects. *Mov Disord.* 1997;12(6):1028–1034. doi:[10.1002/mds.870120629](https://doi.org/10.1002/mds.870120629)
+
+Hardware latencies (used in [LASER.md](LASER.md), "Error budget from published hardware data")
+
+8. Teiwes W, Grecu H. Multidimensional eye tracking and position measurement system for diagnosis and treatment of the eye. US patent RE42998 E1, reissued 2011-12-06. [patents.google.com/patent/USRE42998E1](https://patents.google.com/patent/USRE42998E1/en)
+9. Lee HM, De Guzman PP, Kardos VJ, Fu H. System and method for ophthalmic laser surgery employing eye tracking without eye docking. International patent application WO 2014/149774 A2, published 2014-09-25. [patents.google.com/patent/WO2014149774A2](https://patents.google.com/patent/WO2014149774A2/en)
+10. Teiwes W, Grecu H. Method and apparatus for eye tracking latency reduction. European patent application EP 1602322 A1, published 2005-12-07. [patents.google.com/patent/EP1602322A1](https://patents.google.com/patent/EP1602322A1/en)
+11. Novanta. 62xxK & 83xxK galvanometer scanners, specifications (small angle step response). Product page, read 2026-12-11. [novanta.com/precision-manufacturing/?p=1643](https://novanta.com/precision-manufacturing/?p=1643)
 
 ## License
 

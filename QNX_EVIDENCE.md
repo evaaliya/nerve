@@ -3230,3 +3230,80 @@ t:0xae8eed7de5 CPU:00 THREAD          :THRUNNING          pid:27475995 tid:1 pri
 Over the 30 runs, gaps over 2 ms with no event on either CPU during the procedure: none in 14 runs, 1–7 in 15 runs (at most 14.7 ms in all), 14 (50.6 ms) in the run with the closes.
 
 What this shows: in the one run where silences came, the URGENT was issued late because the whole guest stood many times for 2–5 ms in a row, each time under the probe's threshold, not because a thread of ours held CPU 0. It is one run, and its closes were excused; the closes that no guest stop explains did not come up in this series, so their cause stays open.
+
+## 2026-12-11 22:09 – 22:23 +06 · the eye blinks
+
+Every millisecond and micrometre in this entry was measured on the emulated guest (QEMU, software emulation on a Mac); none was measured on target hardware.
+
+What changed, and why: a real eye blinks. The lid covers it for a fraction of a second, the tracker cannot see it, and the laser must not fire. The simulated eye can now blink: `eye shake <seed> blink` lays out the same shake as before plus one blink from the same seed, 300–1000 ms after the command and 200–320 ms long; `eye blink <ms>` starts one at once. Under the lid the eye goes on moving. Every eye sample issued during the blink says the eye is not visible (`SIGNAL_ARM_EYE_HIDDEN`) and carries no position. The sink closes the gate when the first such sample arrives, cuts a pulse that is on, drops the positions it held, and fires again only after two visible samples came after the blink. The new laser mode shake-blink checks this on the guest (LASER.md, "The modes").
+
+```
+make test
+make upload
+make run-laser LASER_MODES=shake-blink LASER_N=3
+make run-laser LASER_N=1
+```
+
+`make test` before the runs: 2001 PASS, 0 FAIL. Each new host check was first broken on purpose: with the gate ignoring the blink, with the blink not cutting the pulse, with the track usable after one visible sample, with the source sending no "not visible" flag, without the `eye blink` command, and with the model never hiding the eye, `make test` failed every time; with the code as committed it passes. The four new checks of the scenario were broken the same way on the log of a real run (a pulse added in the middle of the blink, a pulse running past the close, the close moved to 40 ms after the blink's start, an allowed interval inside the blink): each gave FAIL. Source `efa548f7…`, sink `7abca443…` (SHA-256).
+
+### Tries before the series (22:16 – 22:20, not counted)
+
+- `build/laser/runs/20261211-221632`: `LASER_MODES=shake-blink LASER_N=3`, 3 of 3 pass. Not counted because the scenario was changed after it (below); in all three blinks no pulse was on when the blink began.
+- `build/laser/runs/20261211-221732`: `LASER_N=1`; calm, flood, kill and kill-move pass, shake fails: the guest stopped as a whole for 79 ms during the pattern, 6 shutter closures by the timer came in it, and 3 of them lasted 0.7–5.5 ms longer than the stall the probe saw, so the rule did not excuse them. A guest stop; the series was repeated from shake.
+- `build/laser/runs/20261211-221850`: shake, shake-flood and shake-kill pass; shake-blink fails on its own new check. A pulse (spot 16) was on when the blink began and ended whole 0.7 ms into the blink, 5.1 ms before the sink learned of it (1 on, 0 ran past), which the check is meant to pass; the shell code took the exit status of the wrong test (`if [ "$3" -eq 0 ]` replaced the result of `[ "$4" -eq 0 ]`). The check now keeps its result before the `if`; on that run's numbers the old code gives FAIL and the new one ok, and with one pulse running past the close the new code still gives FAIL. Both series below ran with the fixed scenario.
+
+### The series (`make run-laser LASER_MODES=shake-blink LASER_N=3`, 22:20:20 – 22:21:07, one guest boot)
+
+Logs in `build/laser/runs/20261211-222020`. "Gate close" is how long after the blink's start (the source's model) the sink closed the gate (ms, limit 31). "On at the blink" is a pulse that was on when the blink began; it was cut when the sink learned of the blink. "After the blink" is the largest miss of the first 3 full pulses after the blink (µm, limit 50); "first pulse" is how long after the blink ended the first pulse began.
+
+| Run | Full | Cut | Moving | Aim error | Untracked | Blink | Gate close | On at the blink | Begun while not visible | After the blink | First pulse | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 24 | 1 | 5 | 34.7 | 1122.5 | 241.2 | 1.3 | spot 11, cut | 0 | 3.2 | 5.8 | 0 | PASS |
+| 2 | 25 | 0 | 3 | 23.3 | 980.3 | 239.2 | 2.7 | none | 0 | 2.7 | 8.1 | 0 | PASS |
+| 3 | 24 | 1 | 2 | 22.5 | 1102.9 | 258.0 | 6.3 | spot 15, cut | 0 | 3.5 | 291.4 | 0 | PASS |
+
+```text
+run-laser: moving shots over 3 shake runs 10 (need at least 5)
+```
+
+3 of 3 pass, none repeated. The laser was allowed 0.0 ms while the eye was not visible in every run. In run 3 the large saccade ("eye moved") came 222.5 ms into the blink, so the shutter stayed closed until "eye steady"; the first pulse began 2.7 ms after it.
+
+Shake-blink run 1, from its log:
+
+```text
+laser: eye shake seed 515954984 with a blink
+source: eye model blink start_ns 77572489203888 blink_ns 241249144
+sink: laser shutter closed during spot 11: eye not visible (blink)
+sink: laser held: eye not visible (blink)
+sink: laser blink closed_ns 77572490488000
+sink: laser resumed at spot 12
+sink: laser first pulse after the hold: spot 12 at_ns 77572736252000, newest eye sample issued_ns 77572734928992 arrived_ns 77572735528000
+sink: laser done: 25 spots, 24 full, 1 cut, none twice, none while the eye moved, none while the eye was not visible; max exposure after a move 0.0 ms (limit 31 ms)
+laser: ok   the gate closed 1.3 ms after the blink began (limit 31.0 ms)
+laser: ok   no pulse began and the laser was not allowed while the eye was not visible (0 pulses, 0.0 ms allowed)
+laser: ok   no pulse on at the blink ran past the moment the sink learned of it (1 on, 0 ran past)
+laser: ok   no spot fired while the eye was not visible (sink protocol)
+laser: after the blink, first 3 shots off by max 3.2 um
+laser: aim error max 34.7 um (limit 50)
+```
+
+### Every mode with the changed sink (`make run-laser LASER_N=1`, 22:21:07 – 22:22:41)
+
+Logs in `build/laser/runs/20261211-222107`.
+
+| Mode | Full | Cut | Moving | Aim error | Untracked | Fast | unaccounted | Result |
+|---|---|---|---|---|---|---|---|---|
+| calm | 25 | 0 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| flood | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| kill-move | 24 | 1 | 0 | 0.0 | 0.0 | 0 | 0 | PASS |
+| shake | 25 | 0 | 2 | 11.3 | 978.8 | 2 | 0 | PASS |
+| shake-flood | 25 | 0 | 4 | 11.1 | 1277.8 | 2 | 0 | PASS |
+| shake-kill | 25 | 0 | 3 | 35.4 | 1007.9 | 1 | 0 | PASS |
+| shake-blink | 25 | 0 | 2 | 16.3 | 711.7 | 1 | 0 | PASS |
+
+```text
+run-laser: moving shots over 4 shake runs 11 (need at least 5)
+```
+
+8 of 8 pass, none repeated. In shake-blink the gate closed 1.4 ms after the blink (276.5 ms) began, no pulse was on then, and the first 3 full pulses after it missed by at most 16.3 µm.
