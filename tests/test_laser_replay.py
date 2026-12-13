@@ -1124,15 +1124,19 @@ class ShakeBlinkScene(unittest.TestCase):
         self.assertEqual([c["spot"] for c in t.closes], [8, 8])
 
     def test_the_lid_is_closed_exactly_in_the_blink(self):
+        """Down in the first third of the blink, closed at its middle, up
+        in the last half: closing is faster than opening."""
         t = self.take(self.lines)
         s, e = t.blink_start, t.blink_end
-        q = (e - s) / 4.0
+        d = float(e - s)
         self.assertEqual((t.lid(s - 1), t.lid(s), t.lid(e), t.lid(e + MS)), (0.0, 0.0, 0.0, 0.0))
-        self.assertAlmostEqual(t.lid(s + q / 2), 0.5, delta=1e-6)
-        self.assertAlmostEqual(t.lid(e - q / 2), 0.5, delta=1e-6)
+        self.assertAlmostEqual(t.lid(s + d / 6), 0.5, delta=1e-6)
+        self.assertAlmostEqual(t.lid(e - d / 4), 0.5, delta=1e-6)
         for k in range(0, 101):
-            u = s + q + (e - s - 2 * q) * k / 100.0
+            u = s + d / 3 + (d / 2 - d / 3) * k / 100.0
             self.assertEqual(t.lid(u), 1.0, u)
+        self.assertLess(t.lid(s + d / 3 - MS), 1.0)
+        self.assertLess(t.lid(s + d / 2 + MS), 1.0)
         self.assertTrue(t.not_visible(s) and t.not_visible(e - 1))
         self.assertFalse(t.not_visible(s - 1) or t.not_visible(e))
 
@@ -1782,7 +1786,7 @@ class Recording(unittest.TestCase):
                 self.assertEqual(lay["queries"][spots],
                                  ["$origin/eye/**", "$origin/beam", "$origin/contour",
                                   "$origin/contour_label"] +
-                                 (["$origin/lid"] if self.scene_e else []), panel)
+                                 (["$origin/lid/**"] if self.scene_e else []), panel)
             if panel == "both":
                 self.assertEqual(lay["columns"], [60.0, 40.0])
             # The retina view shows its own layout's labels, not the other's.
@@ -1863,67 +1867,114 @@ class Recording(unittest.TestCase):
 
     # Scene E.
 
-    def lid_rows(self):
-        return self.rows["/laser/scene/lid"]
+    def lid_geometry(self):
+        """The eye, the direction to it and the spots view's camera, as the
+        recording was built (the sink's arm model)."""
+        if not hasattr(type(self), "_lid_geometry"):
+            lr = self.lr
+            pose = lr.treat_pose(os.path.join(ROOT, "build", "replay", "arm-replay-pose"))
+            pts = lr.rp.arm_points(pose["joints"])
+            eye = lr.rp.mm(pose["eye_point"])
+            toward = [eye[0] - pts[3][0], eye[1] - pts[3][1], 0.0]
+            type(self)._lid_geometry = (eye, toward, lr.spots_camera(eye, toward)[0])
+        return self._lid_geometry
 
-    def lid_down(self, verts):
-        """How far the lid's lower edge is down, 0..1, from its 4 corners."""
+    def lid_edge_at(self, t):
+        """The upper lid's edge (theta, degrees) shown at real time t, from
+        the middle of the lashes, or None when no lid is shown."""
         import numpy as np
-        top, edge = np.array(verts[0]), np.array(verts[3])
-        return float(np.linalg.norm(top - edge)) / (self.lr.LID_TOP_MM - self.lr.LID_BOTTOM_MM)
+        strips = self.at("/laser/scene/lid/lashes", t)["LineStrips3D:strips"]
+        if not strips:
+            return None
+        eye, toward, _ = self.lid_geometry()
+        centre = np.array(eye) + self.lr.rp.unit(toward) * self.lr.rp.EYE_RADIUS_MM
+        return self.lr.lid_angles(centre, toward, strips[0][len(strips[0]) // 2])[0]
 
     def test_e_the_lid_comes_down_in_the_blink_by_the_model(self):
+        """No lid outside the log's blink; inside it the upper edge is where
+        the closing (a third of the blink) and the opening (a half) put it."""
         self.e_only()
+        lr = self.lr
         s, e = self.rel(E_BLINK_START_NS), self.rel(E_BLINK_END_NS)
-        q = (e - s) / 4.0
-        rows = self.lid_rows()
+        d = float(e - s)
+        rows = self.rows["/laser/scene/lid/lashes"]
         times = [t for t, _, _ in rows]
-        for edge in (s, int(s + q), e):
+        for edge in (s, s + int(d) // 3, s + int(d) // 2, e):
             self.assertIn(edge, times)
-        closed = 0
-        for t, _, d in rows:
-            down = self.lid_down(d["Mesh3D:vertex_positions"])
-            want = 0.0 if t < s or t >= e else min(1.0, (t - s) / q, (e - t) / q)
-            self.assertAlmostEqual(down, want, delta=1e-3, msg=t)
-            self.assertEqual(len(d["Mesh3D:vertex_colors"]), 4)
-            self.assertTrue(all(c == rgba(self.lr.LID_COLOR) for c in d["Mesh3D:vertex_colors"]))
-            closed += down > 0.999
-        # Closed for the middle half of the blink, a frame every 0.5 ms.
-        self.assertGreater(closed, (e - s) / 2 / self.lr.FRAME_NS - 2)
+        for t, _, dd in rows:
+            on = s <= t < e
+            self.assertEqual(bool(dd["LineStrips3D:strips"]), on, t)
+            for part in ("upper", "lower"):
+                n = len(self.at("/laser/scene/lid/" + part, t)["Mesh3D:vertex_positions"] or [])
+                self.assertEqual(n > 0, on, (part, t))
+            if on:
+                closed = min(1.0, (t - s) / (d / 3), (e - t) / (d / 2))
+                self.assertAlmostEqual(self.lid_edge_at(t), lr.lid_edges(closed)[0], delta=1e-3,
+                                       msg=t)
+        # Closing is shorter than opening.
+        shut = [t for t in times if s <= t < e and
+                abs(self.lid_edge_at(t) - lr.LID_MEET_DEG) < 1e-3]
+        self.assertTrue(shut)
+        self.assertLess(shut[0] - s, e - shut[-1])
+        self.assertAlmostEqual((shut[0] - s) / d, 1 / 3, delta=0.01)
+        self.assertAlmostEqual((e - shut[-1]) / d, 1 / 2, delta=0.01)
 
-    def test_e_the_spots_are_hidden_under_the_closed_lid(self):
-        """A ray from the spots view's camera to each spot of the turned eye
-        meets the closed lid before the spot."""
+    def covered(self, t, p):
+        """The lids shown at t hide point p from the spots view's camera.
+        Each lid is read back from the recording: the sphere its vertices
+        lie on and the theta and phi they span; the ray from the camera to
+        p must meet that sphere before p, inside one lid's span."""
+        import numpy as np
+        lr = self.lr
+        eye, toward, cam = self.lid_geometry()
+        centre = np.array(eye) + lr.rp.unit(toward) * lr.rp.EYE_RADIUS_MM
+        for part in ("upper", "lower"):
+            verts = self.at("/laser/scene/lid/" + part, t)["Mesh3D:vertex_positions"] or []
+            if not verts:
+                continue
+            angles = [lr.lid_angles(centre, toward, q) for q in verts]
+            r = float(np.mean([np.linalg.norm(np.asarray(q) - centre) for q in verts]))
+            v = np.asarray(p) - cam
+            f = cam - centre
+            a, b, c = v.dot(v), 2 * f.dot(v), f.dot(f) - r * r
+            disc = b * b - 4 * a * c
+            if disc < 0:
+                continue
+            k = (-b - math.sqrt(disc)) / (2 * a)
+            if not 0.0 < k < 1.0:
+                continue
+            th, ph = lr.lid_angles(centre, toward, cam + k * v)
+            if (min(x for x, _ in angles) <= th <= max(x for x, _ in angles) and
+                    abs(ph) <= max(abs(y) for _, y in angles)):
+                return True
+        return False
+
+    def test_e_the_closed_lid_hides_the_pupil_and_the_spots(self):
+        """While the lid is closed (the log's blink, from a third to a
+        half) the pupil and every spot of the turned eye are hidden; outside
+        the blink nothing hides the pupil."""
         self.e_only()
         import numpy as np
         lr = self.lr
-        pose = lr.treat_pose(os.path.join(ROOT, "build", "replay", "arm-replay-pose"))
-        pts = lr.rp.arm_points(pose["joints"])
-        eye = lr.rp.mm(pose["eye_point"])
-        tip = pts[3]
-        toward = [eye[0] - tip[0], eye[1] - tip[1], 0.0]
-        cam = lr.spots_camera(eye, toward)[0]
+        eye, toward, _ = self.lid_geometry()
         spots = lr.spot_points(self.take(), eye, toward)
         centre = np.array(eye) + lr.rp.unit(toward) * lr.rp.EYE_RADIUS_MM
+        s, e = self.rel(E_BLINK_START_NS), self.rel(E_BLINK_END_NS)
+        d = e - s
         checked = 0
-        for t, _, d in self.lid_rows()[::20]:
-            v = [np.array(p) for p in d["Mesh3D:vertex_positions"]]
-            if self.lid_down(v) < 0.999:
-                continue
+        for t, _, _ in self.rows["/laser/scene/lid/lashes"][::10]:
             ex, ey = self.eye_c(t)
             rot = lr.eye_rotation(toward, ex, ey)
-            u1, u2 = v[1] - v[0], v[3] - v[0]
-            normal = np.cross(u1, u2)
-            for n in range(1, 26):
-                p = rot @ (np.array(spots[n]) - centre) + centre
-                k = normal.dot(v[0] - cam) / normal.dot(p - cam)
-                self.assertTrue(0.0 < k < 1.0, (t, n, k))
-                x = cam + k * (p - cam) - v[0]
-                a = x.dot(u1) / u1.dot(u1)
-                b = x.dot(u2) / u2.dot(u2)
-                self.assertTrue(0.0 <= a <= 1.0 and 0.0 <= b <= 1.0, (t, n, a, b))
+            pupil = rot @ (np.array(eye) - centre) + centre
+            if s + d / 3 <= t <= s + d / 2:
+                self.assertTrue(self.covered(t, pupil), t)
+                for n in range(1, 26):
+                    self.assertTrue(self.covered(t, rot @ (np.array(spots[n]) - centre) + centre),
+                                    (t, n))
                 checked += 1
-        self.assertGreater(checked, 25 * 5)
+            elif not s <= t < e:
+                self.assertFalse(self.covered(t, pupil), t)
+        self.assertGreater(checked, 5)
 
     def test_e_no_shot_while_the_eye_is_not_visible(self):
         self.e_only()
@@ -1974,7 +2025,7 @@ class Recording(unittest.TestCase):
         for panel in ("spots", "both"):
             self.assertEqual(self.layout(panel)["queries"][spots],
                              ["$origin/eye/**", "$origin/beam", "$origin/contour",
-                              "$origin/contour_label", "$origin/lid"], panel)
+                              "$origin/contour_label", "$origin/lid/**"], panel)
 
 
 if __name__ == "__main__":

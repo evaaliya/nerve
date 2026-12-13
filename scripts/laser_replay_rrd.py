@@ -57,9 +57,9 @@ sink's allowed intervals (lm.held_in_gaps), not placed on the model.
 
 Scene "shake-blink" (shake-blink run 1 of 2026-12-11 22:20): the eye
 shakes as in scene "shake" and blinks once. In the view from the laser
-head the eyelid comes down over the eye in the first quarter of the
-blink, stays, and goes up in the last quarter; the spots under it are
-hidden. On the retina the eye goes on moving under the lid by the model,
+head the upper eyelid comes down over the eye in the first third of the
+blink, is closed at its middle, and goes up in the last half; the lower
+lid rises a little to meet it; the spots under it are hidden. On the retina the eye goes on moving under the lid by the model,
 no shot is fired, and the legend says "eye not visible (blink)" in red
 for the blink. The pulse that was on when the tracker reported the eye
 not visible is cut ("cut by the blink" at its ring) and not fired again;
@@ -86,9 +86,10 @@ by the model's angle (offset / EYE_UM_PER_DEG) times EYE_DRAW_GAIN, and
 the screen says so; the beam ends where the aim held then points, turned the same way;
 the times of the "eye moving fast" closes, which the sink's lines do not
 carry, are placed on the model eye (lm.fast_closes). Scene
-"shake-blink": the eyelid, a flat skin-coloured sheet across the view
-from the laser head just in front of the eye, its edge moving straight
-down and up (the blink's start and length are the source's). Retina panel: the
+"shake-blink": the eyelids, two skin-coloured caps of a sphere a little
+larger than the eye, fixed to the head, their edges arcs over the eye,
+dark lashes on the upper edge (the blink's start and length are the
+source's; the shape and the thirds and halves are drawing). Retina panel: the
 ring radius is the 50 um aim limit; a trail is a burn on the retina, so
 it rides with the retina, and so does a cross; widths and sizes.
 The panel's y axis points up: y is logged negated, because a Rerun 2D
@@ -227,18 +228,28 @@ LEGEND_TEXT_UP_PX = 30
 
 # Scenes with the retina panel and the eye turned by the model.
 SHAKE_SCENES = ("shake", "shake-kill", "shake-blink")
-# Scene shake-blink, the eyelid in the view from the laser head: a sheet
-# across the view's line of sight, LID_FRONT_MM in front of the eye's
-# front point (in front of every spot of the turned eye), wider than the
-# view; its lower edge comes down from LID_TOP_MM to LID_BOTTOM_MM in the
-# first quarter of the blink and goes back up in the last quarter. After
-# the large saccade the eye is turned about 17 degrees (drawn 5x), so the
-# spots sit up to 3.8 mm above the view's centre: the lid reaches below.
-LID_FRONT_MM = 0.6
-LID_HALF_WIDTH_MM = 20.0
-LID_TOP_MM = 6.0
-LID_BOTTOM_MM = -4.0
-LID_COLOR = [122, 84, 68]
+# Scene shake-blink, the eyelids in the view from the laser head: caps of
+# a sphere LID_GAP_MM larger than the eye about its centre, fixed to the
+# head (the eye turns under them). A point of the cap is given by its
+# angle about the eye's horizontal axis, from the front of the eye up
+# (theta), and its angle out of that turn toward the side (phi, up to
+# LID_SIDE_DEG). A line theta = const is a great circle through the
+# corners of the eye: seen from the front, an arc. The upper lid covers
+# theta above its edge, the lower lid theta below its edge. The upper
+# edge comes down from LID_UPPER_OPEN_DEG and the lower one rises from
+# LID_LOWER_OPEN_DEG; closed, both are at LID_MEET_DEG and the caps
+# cover the whole front of the eye. The eye turned by the model (drawn
+# 5x) puts the pupil up to about 20 degrees above the front: the open
+# upper edge is above that.
+LID_GAP_MM = 0.3
+LID_SIDE_DEG = 80.0
+LID_UPPER_OPEN_DEG = 45.0
+LID_LOWER_OPEN_DEG = -35.0
+LID_MEET_DEG = -10.0
+LID_FAR_DEG = 100.0
+LID_COLOR = [206, 150, 124]
+LASH_COLOR = [38, 26, 22]
+LASH_RADIUS_MM = 0.05
 # The legend line while the eye is not visible, where scene shake-kill
 # has its "sink is blind" line.
 BLINK_TEXT = "eye not visible (blink)"
@@ -842,21 +853,22 @@ class ShakeBlink(Shake):
         return lm.fast_closes(log, either_way=True)
 
     def lid(self, t):
-        """How far the lid is down at replay time t: 0 open, 1 closed;
-        down in the first quarter of the blink, up in the last."""
+        """How far the lids are closed at replay time t: 0 open, 1 closed.
+        A lid closes faster than it opens: down in the first third of the
+        blink, closed at its middle, up in the last half."""
         s, e = self.blink_start, self.blink_end
         if t < s or t >= e:
             return 0.0
-        q = (e - s) / 4.0
-        return min(1.0, (t - s) / q, (e - t) / q)
+        d = float(e - s)
+        return min(1.0, (t - s) / (d / 3.0), (e - t) / (d / 2.0))
 
     def not_visible(self, t):
         return self.blink_start <= t < self.blink_end
 
     def extra_frames(self):
-        q = (self.blink_end - self.blink_start) // 4
-        return {self.blink_start, self.blink_start + q, self.blink_end - q, self.blink_end,
-                self.blink_close}
+        d = self.blink_end - self.blink_start
+        return {self.blink_start, self.blink_start + d // 3, self.blink_start + d // 2,
+                self.blink_end, self.blink_close}
 
     def retina_labels(self):
         labels = Shake.retina_labels(self)
@@ -1100,11 +1112,10 @@ def log_shake_eye(take, spots, tip, toward, eye):
     contour = circle(front, e1, e2, SPOTS_CONTOUR_MM)
     label_at = (front + e2 * (SPOTS_CONTOUR_MM - 0.35)).tolist()
     blink = take.scene == "shake-blink"
-    lid_at = np.array(eye) + back * LID_FRONT_MM
     for t in shake_frames(take):
         at(take, t)
         if blink:
-            rr.log(ROOT + "/lid", lid_mesh(lid_at, e1, e2, take.lid(t)))
+            log_lids(eye, toward, take.not_visible(t), take.lid(t))
         ex, ey = take.eye(t)
         rot = eye_rotation(toward, ex, ey)
         rr.log(ROOT + "/eye", rr.Transform3D(translation=(centre - rot @ centre).tolist(),
@@ -1135,16 +1146,70 @@ def log_shake_eye(take, spots, tip, toward, eye):
             labels=[text] if text else [], show_labels=True))
 
 
-def lid_mesh(lid_at, e1, e2, down):
-    """The eyelid, down 0..1: a sheet across the view from the laser head,
-    from LID_TOP_MM to its lower edge (no height when open)."""
-    edge = LID_TOP_MM - down * (LID_TOP_MM - LID_BOTTOM_MM)
-    w = LID_HALF_WIDTH_MM
-    corners = [lid_at + e1 * x + e2 * y for x, y in ((-w, LID_TOP_MM), (w, LID_TOP_MM),
-                                                     (w, edge), (-w, edge))]
-    return rr.Mesh3D(vertex_positions=[c.tolist() for c in corners],
-                     triangle_indices=[[0, 2, 1], [0, 3, 2]],
-                     vertex_colors=[LID_COLOR] * 4)
+def lid_edges(closed):
+    """(upper edge, lower edge) theta in degrees for lids closed 0..1."""
+    return (LID_UPPER_OPEN_DEG + closed * (LID_MEET_DEG - LID_UPPER_OPEN_DEG),
+            LID_LOWER_OPEN_DEG + closed * (LID_MEET_DEG - LID_LOWER_OPEN_DEG))
+
+
+def lid_point(centre, toward, theta_deg, phi_deg, radius):
+    """The point of the sphere about centre at (theta, phi), and its
+    direction from the centre: theta about the eye's horizontal axis from
+    the front up, phi toward the side (lid caps, LID_* above)."""
+    u, a, b = eye_axes(toward)
+    th, ph = math.radians(theta_deg), math.radians(phi_deg)
+    d = math.cos(ph) * (math.cos(th) * -u + math.sin(th) * b) + math.sin(ph) * a
+    return centre + radius * d, d
+
+
+def lid_angles(centre, toward, p):
+    """(theta, phi) in degrees of point p about the eye's centre."""
+    u, a, b = eye_axes(toward)
+    d = rp.unit(np.asarray(p) - centre)
+    return (math.degrees(math.atan2(d.dot(b), d.dot(-u))),
+            math.degrees(math.asin(max(-1.0, min(1.0, d.dot(a))))))
+
+
+def lid_cap(centre, toward, th0, th1, n_th=24, n_ph=48):
+    """A cap of the lid sphere from theta th0 to th1, shaded (normals out)."""
+    r = rp.EYE_RADIUS_MM + LID_GAP_MM
+    pos, nrm = [], []
+    for i in range(n_th + 1):
+        th = th0 + (th1 - th0) * i / n_th
+        for j in range(n_ph + 1):
+            ph = -LID_SIDE_DEG + 2.0 * LID_SIDE_DEG * j / n_ph
+            p, d = lid_point(centre, toward, th, ph, r)
+            pos.append(p.tolist())
+            nrm.append(d.tolist())
+    tri = []
+    w = n_ph + 1
+    for i in range(n_th):
+        for j in range(n_ph):
+            p0 = i * w + j
+            tri += [[p0, p0 + w, p0 + w + 1], [p0, p0 + w + 1, p0 + 1]]
+    return rr.Mesh3D(vertex_positions=pos, vertex_normals=nrm,
+                     vertex_colors=[LID_COLOR] * len(pos), triangle_indices=tri)
+
+
+def log_lids(eye, toward, on, closed):
+    """The upper and lower lids and the lashes on the upper edge; nothing
+    outside the blink (on False)."""
+    centre = np.array(eye) + rp.unit(toward) * rp.EYE_RADIUS_MM
+    if not on:
+        empty = rr.Mesh3D(vertex_positions=np.zeros((0, 3)), triangle_indices=np.zeros((0, 3)))
+        rr.log(ROOT + "/lid/upper", empty)
+        rr.log(ROOT + "/lid/lower", empty)
+        rr.log(ROOT + "/lid/lashes", rr.LineStrips3D([], radii=[LASH_RADIUS_MM],
+                                                      colors=[LASH_COLOR]))
+        return
+    up, low = lid_edges(closed)
+    rr.log(ROOT + "/lid/upper", lid_cap(centre, toward, up, LID_FAR_DEG))
+    rr.log(ROOT + "/lid/lower", lid_cap(centre, toward, -LID_FAR_DEG, low))
+    r = rp.EYE_RADIUS_MM + LID_GAP_MM + LASH_RADIUS_MM
+    lashes = [lid_point(centre, toward, up, -LID_SIDE_DEG + 2.0 * LID_SIDE_DEG * j / 64, r)[0]
+              .tolist() for j in range(65)]
+    rr.log(ROOT + "/lid/lashes", rr.LineStrips3D([lashes], radii=[LASH_RADIUS_MM],
+                                                 colors=[LASH_COLOR]))
 
 
 def log_shutter(take, pts, close):
@@ -1547,7 +1612,7 @@ def blueprint(take, eye, toward, panel="both"):
         contents = ["$origin/eye/**", "$origin/beam", "$origin/contour",
                     "$origin/contour_label"]
         if take.scene == "shake-blink":
-            contents.append("$origin/lid")
+            contents.append("$origin/lid/**")
     else:
         name = SPOTS_NAME
         contents = ["$origin/eye/**", "- $origin/eye/alert", "$origin/beam"]
