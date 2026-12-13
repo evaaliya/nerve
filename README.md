@@ -12,9 +12,9 @@ Category: **Robotics & Medical**. The laser, the eye and the arm are simulated m
 
 ## What the simulation assumes
 
-The patient's head is held (a chin and forehead rest). The eyeball is not held mechanically: instead of fixing it, the network tracks its motion and stops the laser when it cannot follow. Mechanical fixation of the eye has published side effects. In femtosecond laser cataract surgery, a suction ring holds the eye during the laser step. The suction ring came off in 2% of the first 100 procedures in one series [1] and in 2.5% of a group of 4000 eyes [3]. Subconjunctival haemorrhage followed in 34% (conjunctival redness or haemorrhage) [1] and in 71 of 162 eyes (43.8%) [2]. The eye pressure rises while the ring holds the eye: in 205 eyes the median went from 17 to 26 mmHg, a rise of 9 mmHg, and the authors name the suction docking as the primary contributor [4]. These numbers are for suction-ring fixation in femtosecond laser cataract surgery, not for every eye laser.
+The procedure is retinal laser treatment: the laser fires spots on the back of the eye. In it the eye is not docked to the device: the patient sits at the device with the head on a chin and forehead rest, and the eye keeps moving and blinking. So the laser has to follow the eye: the network tracks its motion and stops the laser when it cannot follow.
 
-The simulated eye trembles, drifts, makes microsaccades and saccades, and blinks; its microsaccades come about twice as often as in a normal fixating eye, to test the aim under more movement than a patient usually makes. A blink lasts 200–320 ms in the model, the range between two measurements of spontaneous blinks (about 200 ms [5], about 320 ms [6]); people at rest blink about 17 times a minute [7], so a procedure of about 2 s meets a blink now and then. While the lid is down the eye goes on moving, the tracker says it cannot see it, and the laser does not fire.
+The simulated eye trembles, drifts, makes microsaccades and saccades, and blinks; its microsaccades come about twice as often as in a normal fixating eye, to test the aim under more movement than a patient usually makes. A blink lasts 200–320 ms in the model, the range between two measurements of spontaneous blinks (about 200 ms [1], about 320 ms [2]); people at rest blink about 17 times a minute [3], so a procedure of about 2 s meets a blink now and then. While the lid is down the eye goes on moving, the tracker says it cannot see it, and the laser does not fire.
 
 ## The problem
 
@@ -86,7 +86,7 @@ In the live network the source closes issued numbers while it runs, so a run has
 
 ## The laser procedure
 
-The arm holds the laser head 30 mm from the eye, and a scanner fires 25 spots (5 × 5, 400 µm apart), each a 20 ms pulse.
+The arm holds the laser head 30 mm from the eye, and a scanner fires 25 spots (5 × 5, 400 µm apart; a square grid is one of the standard spot patterns, real devices also use arcs, rings and single spots), each a 20 ms pulse.
 
 - **The eye shakes.** It trembles, drifts and makes small jumps several times a second, and once a large saccade. The source simulates it and sends its position as an URGENT signal every 2 ms.
 - **The aim follows.** The sink predicts the eye from its two newest positions and moves the aim on every new position, also in the middle of a pulse.
@@ -265,29 +265,22 @@ PLATFORMS.md     Linux, Windows (WSL2) and real boards; the guest address variab
 
 ## Sources
 
-Clinical: fixation of the eye by a suction ring (femtosecond laser cataract surgery)
-
-1. Nagy ZZ, Takacs AI, Filkorn T, Kránitz K, Gyenes A, Juhász É, Sándor GL, Kovacs I, Juhász T, Slade S. Complications of femtosecond laser-assisted cataract surgery. *J Cataract Refract Surg.* 2014;40(1):20–28. doi:[10.1016/j.jcrs.2013.08.046](https://doi.org/10.1016/j.jcrs.2013.08.046)
-2. Chang JS, Chen IN, Chan WM, Ng JC, Chan VK, Law AK. Initial evaluation of a femtosecond laser system in cataract surgery. *J Cataract Refract Surg.* 2014;40(1):29–36. doi:[10.1016/j.jcrs.2013.08.045](https://doi.org/10.1016/j.jcrs.2013.08.045)
-3. Abell RG, Darian-Smith E, Kan JB, Allen PL, Ewe SY, Vote BJ. Femtosecond laser-assisted cataract surgery versus standard phacoemulsification cataract surgery: outcomes and safety in more than 4000 cases at a single center. *J Cataract Refract Surg.* 2015;41(1):47–52. doi:[10.1016/j.jcrs.2014.06.025](https://doi.org/10.1016/j.jcrs.2014.06.025) (the 2.5% suction loss for this group as given in the summary table of *Review of Ophthalmology*)
-4. Singh S, Sachdev MS, Kumar H, Dabas G, Hikkalagutti KS, Upadhyay A, Kumar R. Fluctuations in intraocular pressure before and after femtosecond laser pretreatment for cataract surgery. *Indian J Ophthalmol.* 2026;74(3):381–388. doi:[10.4103/ijo.ijo_1244_25](https://doi.org/10.4103/ijo.ijo_1244_25)
-
 Blinks
 
-5. Schuhmann L, Büchner T, Heinrich M, Volk GF, Denzler J, Guntinas-Lichius O. Automated analysis of spontaneous eye blinking in patients with acute facial palsy or facial synkinesis. *Sci Rep.* 2024;14(1):17726. doi:[10.1038/s41598-024-68707-x](https://doi.org/10.1038/s41598-024-68707-x)
-6. Nakamura Y, Matsuda J, Suzuki K, Toyoda H, Hakamata N, Shimamoto T, Kinoshita S. Measurement of spontaneous blinks with a high-speed blink analyzing system [in Japanese, English abstract]. *Nippon Ganka Gakkai Zasshi.* 2008;112(12):1059–1067. PubMed [19157026](https://pubmed.ncbi.nlm.nih.gov/19157026/)
-7. Bentivoglio AR, Bressman SB, Cassetta E, Carretta D, Tonali P, Albanese A. Analysis of blink rate patterns in normal subjects. *Mov Disord.* 1997;12(6):1028–1034. doi:[10.1002/mds.870120629](https://doi.org/10.1002/mds.870120629)
+1. Schuhmann L, Büchner T, Heinrich M, Volk GF, Denzler J, Guntinas-Lichius O. Automated analysis of spontaneous eye blinking in patients with acute facial palsy or facial synkinesis. *Sci Rep.* 2024;14(1):17726. doi:[10.1038/s41598-024-68707-x](https://doi.org/10.1038/s41598-024-68707-x)
+2. Nakamura Y, Matsuda J, Suzuki K, Toyoda H, Hakamata N, Shimamoto T, Kinoshita S. Measurement of spontaneous blinks with a high-speed blink analyzing system [in Japanese, English abstract]. *Nippon Ganka Gakkai Zasshi.* 2008;112(12):1059–1067. PubMed [19157026](https://pubmed.ncbi.nlm.nih.gov/19157026/)
+3. Bentivoglio AR, Bressman SB, Cassetta E, Carretta D, Tonali P, Albanese A. Analysis of blink rate patterns in normal subjects. *Mov Disord.* 1997;12(6):1028–1034. doi:[10.1002/mds.870120629](https://doi.org/10.1002/mds.870120629)
 
 Hardware latencies (used in [LASER.md](LASER.md), "Error budget from published hardware data")
 
-8. Teiwes W, Grecu H. Multidimensional eye tracking and position measurement system for diagnosis and treatment of the eye. US patent RE42998 E1, reissued 2011-12-06. [patents.google.com/patent/USRE42998E1](https://patents.google.com/patent/USRE42998E1/en)
-9. Lee HM, De Guzman PP, Kardos VJ, Fu H. System and method for ophthalmic laser surgery employing eye tracking without eye docking. International patent application WO 2014/149774 A2, published 2014-09-25. [patents.google.com/patent/WO2014149774A2](https://patents.google.com/patent/WO2014149774A2/en)
-10. Teiwes W, Grecu H. Method and apparatus for eye tracking latency reduction. European patent application EP 1602322 A1, published 2005-12-07. [patents.google.com/patent/EP1602322A1](https://patents.google.com/patent/EP1602322A1/en)
-11. Novanta. 62xxK & 83xxK galvanometer scanners, specifications (small angle step response). Product page, read 2026-12-11. [novanta.com/precision-manufacturing/?p=1643](https://novanta.com/precision-manufacturing/?p=1643)
+4. Teiwes W, Grecu H. Multidimensional eye tracking and position measurement system for diagnosis and treatment of the eye. US patent RE42998 E1, reissued 2011-12-06. [patents.google.com/patent/USRE42998E1](https://patents.google.com/patent/USRE42998E1/en)
+5. Lee HM, De Guzman PP, Kardos VJ, Fu H. System and method for ophthalmic laser surgery employing eye tracking without eye docking. International patent application WO 2014/149774 A2, published 2014-09-25. [patents.google.com/patent/WO2014149774A2](https://patents.google.com/patent/WO2014149774A2/en)
+6. Teiwes W, Grecu H. Method and apparatus for eye tracking latency reduction. European patent application EP 1602322 A1, published 2005-12-07. [patents.google.com/patent/EP1602322A1](https://patents.google.com/patent/EP1602322A1/en)
+7. Novanta. 62xxK & 83xxK galvanometer scanners, specifications (small angle step response). Product page, read 2026-12-11. [novanta.com/precision-manufacturing/?p=1643](https://novanta.com/precision-manufacturing/?p=1643)
 
 The eye
 
-12. Drasdo N, Fowler CW. Non-linear projection of the retinal image in a wide-angle schematic eye. *Br J Ophthalmol.* 1974;58(8):709–714. doi:[10.1136/bjo.58.8.709](https://doi.org/10.1136/bjo.58.8.709)
+8. Drasdo N, Fowler CW. Non-linear projection of the retinal image in a wide-angle schematic eye. *Br J Ophthalmol.* 1974;58(8):709–714. doi:[10.1136/bjo.58.8.709](https://doi.org/10.1136/bjo.58.8.709)
 
 ## License
 
